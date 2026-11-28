@@ -4374,7 +4374,13 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const m = /→\s*([+\-−]?[0-9.]+)\s*SOL\s*\(([+\-−]?[0-9.]+)%\)/.exec(msg || "");
     if (m) { const pnl = num(m[1]), pct = num(m[2]), inv = pct ? Math.abs(pnl / (pct / 100)) : null;
       return { pnl, pct, inv, out: inv ? inv + pnl : null, up: pnl > 0 }; }
-    const b = /compra (?:automática|manual)[^:]*:\s*\S+\s+([0-9.]+)\s*SOL/i.exec(msg || "");
+    // 0.32.517 (pedido do dono, 28/11): venda em partes ("realizou 50% em +24.3% líquido → 0.0892 SOL") ganha o resultado em
+    // destaque, como o fechamento; a parte vendida é a que entrou nessa venda (recebido ÷ (1 + %))
+    const pt = /vend(?:eu|endo)\s+([0-9.]+)%[^]*?em\s+([+\-−]?[0-9.]+)%\s*líquido\)(?:\s*→\s*([0-9.]+)\s*SOL)?/i.exec(msg || "");
+    if (pt) { const frac = num(pt[1]), pct = num(pt[2]), out = pt[3] != null ? num(pt[3]) : null, inv = out != null ? out / (1 + pct / 100) : null;
+      return { part: true, frac, pct, out, inv, pnl: inv != null ? out - inv : null, up: pct > 0, wait: out == null }; }
+    // compra da fictícia ("compra automática: X 0.110 SOL") e da REAL ("comprou X: 0.1554 SOL")
+    const b = /compra (?:automática|manual)[^:]*:\s*\S+\s+([0-9.]+)\s*SOL/i.exec(msg || "") || /comprou\s+[^:]+:\s*([0-9.]+)\s*SOL/i.exec(msg || "");
     return b ? { buy: num(b[1]) } : null;
   }
   // 0.32.56 (pedido do dono): a notificação diz de qual aba veio o trade (Explorar, barrados, Aba do Bruxo, Top traders…)
@@ -4397,12 +4403,16 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     }
     const KN = { buy: ["Compra", "sim"], win: ["Lucro", "win"], loss: ["Prejuízo", "loss"], sell: ["Venda", "neutral"], alert: ["Aviso", "pause"], error: ["Erro", "loss"], stop: ["Stop", "loss"], trader: ["Traders", "neutral"] };
     // 0.32.459 (pedido do dono): cada notificação é um cartão — moeda grande, resultado em destaque, REAL/FICTÍCIA, aba e a explicação embaixo
-    const ICO = { win: "▲", loss: "▼", buy: "＋", sell: "–", alert: "!", error: "!", stop: "▼" };
+    const ICO = { win: "▲", part: "▲", loss: "▼", buy: "＋", sell: "–", alert: "!", error: "!", stop: "▼" };
     $("ntfL").innerHTML = NTFL.length ? NTFL.map((n) => { const kk = /compra autom|comprou|compra manual/i.test(n.msg) && !/NÃO feita|não copiou/i.test(n.msg) && !n.k ? ["Compra", "sim"] : KN[n.k] || ["Aviso", "neutral"];
-      const isReal = /^\[PUMP REAL\]/.test(n.msg || ""), mk = mascKind(n.msg), kind = /compra autom|comprou|compra manual/i.test(n.msg) && !n.k ? "buy" : (n.k || "info");
-      const nome = mk ? String(mk[2]).replace(/ \(REAL\)$/, "") : kk[0], sym = ntfSymbol(n.msg), M = ntfMoney(n.msg);
+      const isReal = /^\[PUMP REAL\]/.test(n.msg || ""), mk = mascKind(n.msg), M = ntfMoney(n.msg);
+      const kind = M && M.part && M.up ? "part" : /compra autom|comprou|compra manual/i.test(n.msg) && !n.k ? "buy" : (n.k || "info");
+      const nome = mk ? String(mk[2]).replace(/ \(REAL\)$/, "") : kk[0], sym = ntfSymbol(n.msg);
       const when = n.at ? new Date(n.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
-      const money = !M ? "" : M.buy != null ? '<div class="nc-money"><b>Investiu ' + s4(M.buy) + ' SOL</b></div>'
+      const money = !M ? "" : M.buy != null ? '<div class="nc-money buy"><b>Investiu ' + s4(M.buy) + ' SOL</b></div>'
+        : M.part ? '<div class="nc-money part ' + (M.up ? "up" : "down") + '">' + (M.pnl != null ? "<b>" + (M.pnl >= 0 ? "+" : "") + s4(M.pnl) + " SOL</b>" : "<b>Realizando " + f(M.frac, 0) + "%</b>") +
+          '<span class="nc-pct">' + (M.up ? "+" : "") + f(M.pct, 1) + "%</span>" +
+          "<small>" + (M.wait ? "vendendo " + f(M.frac, 0) + "% da posição…" : "vendeu " + f(M.frac, 0) + "% da posição · recebeu " + s4(M.out) + " SOL" + (M.inv != null ? " (entrou " + s4(M.inv) + ")" : "")) + "</small></div>"
         : '<div class="nc-money ' + (M.up ? "up" : "down") + '"><b>' + (M.up ? "+" : "") + s4(M.pnl) + " SOL</b><span>" + (M.up ? "+" : "") + f(M.pct, 1) + "%</span>" + (M.inv ? "<small>investiu " + s4(M.inv) + " → recebeu " + s4(M.out) + " SOL</small>" : "") + "</div>";
       return '<div class="ntfc k-' + kind + (isReal ? " is-real" : "") + '" data-ntfi="' + NTFL.indexOf(n) + '" title="Clique para ver o que aconteceu">' +
         '<div class="nc-top"><span class="nc-ico">' + (ICO[kind] || "•") + '</span><span class="nc-tk">' + (sym ? esc(sym) : esc(nome)) + '</span>' + (isReal ? '<span class="tag real">REAL</span>' : '<span class="tag sim">FICTÍCIA</span>') + '<span class="sp"></span><time>' + esc(when) + "</time></div>" +

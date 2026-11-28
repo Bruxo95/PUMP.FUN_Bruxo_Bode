@@ -1384,4 +1384,12 @@ label.chgrp{cursor:pointer}
 .perrc li.falta{border-left:3px solid #ef4444}.perrc li.ok{border-left:3px solid #22c55e}
 .perrc .perrc-n{min-width:0}.perrc .perrc-v{text-align:right}
 @media (max-width:560px){.perrc li{flex-direction:column}.perrc .perrc-v{text-align:left}}
+/* 0.32.517 (pedido do dono, 28/11): valor da compra grande e branco (fictícia e REAL); lucro realizado em partes com fundo verde */
+.nc-money.buy b{font-size:20px;color:#fff}
+.ntfc.k-part,.ntfc.k-part.is-real{border-color:rgba(34,197,94,.55);border-left-color:var(--up);background:linear-gradient(100deg,rgba(34,197,94,.30),rgba(34,197,94,.08) 75%)}
+.ntfc.k-part .nc-ico{color:var(--up)}
+.nc-money.part b{font-size:22px;color:#fff}
+.nc-money.part .nc-pct{font-size:15px;color:#fff;background:#16a34a;padding:1px 8px;border-radius:99px}
+.nc-money.part.down .nc-pct{background:#b91c1c}
+.nc-money.part small{color:#d1fae5}
 

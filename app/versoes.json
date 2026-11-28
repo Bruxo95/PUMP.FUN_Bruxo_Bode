@@ -3340,6 +3340,11 @@
    "versao": "0.32.516",
    "inicio": "2026-11-28T15:00:00+00:00",
    "titulo": "BOOST: quanto falta para voltar ao saldo de cada período"
+  },
+  {
+   "versao": "0.32.517",
+   "inicio": "2026-11-28T15:30:00+00:00",
+   "titulo": "Avisos: valor da compra REAL em destaque e lucro em partes com fundo verde"
   }
  ]
 }
