@@ -2019,15 +2019,6 @@
       '<button type="button" class="btn sm primary" data-bmc="peeroff">' + (k === "all" ? "Desligar o meu BOOST" : "Desligar a minha REAL") + "</button>" +
       '<button type="button" class="btn sm" data-bmc="peerkeep">' + (k === "all" ? "Manter ligado" : "Manter ligada") + "</button></div>";
   }
-  async function bmcPeerOff() {
-    const r = BMC.r, k = bmcOffKind(r); if (!k) return;
-    const c = cfg() || {}, body = k === "all" ? { pump_bm_on: false } : {};
-    if (c.pump_bm_real) body.pump_bm_real = false;
-    const res = await BB.api("/api/pump/settings", { body: { ...body, _why: (k === "all" ? "desligou o BOOST" : "desligou a REAL do BOOST") + " como " + r.nome } });
-    if (res.error) { toast(res.error); return; }
-    toast(k === "all" ? "Seu BOOST foi desligado." : "Sua REAL do BOOST foi desligada.");
-    await poll(true); if (VIEW === "boost") loadBm(); bmcBar(true);
-  }
   // 0.32.513 (pedido do dono, 28/11: "uma pequena informação lá em cima de quanta % está usando, para não estourar o limite"):
   // só CoinGecko e o Helius mais perto do limite; rota leve, no máximo 1 leitura por minuto
   const APIL = { t: 0, r: null };
@@ -2043,6 +2034,15 @@
       return "<span><b>" + esc(x.api) + "</b> " + (parts.join(" · ") || "sem limite publicado") + "</span>"; };
     el.innerHTML = '<span class="muted">Limite das APIs:</span> ' + L.map(one).join('<span class="muted"> · </span>');
     el.hidden = false;
+  }
+  async function bmcPeerOff() {
+    const r = BMC.r, k = bmcOffKind(r); if (!k) return;
+    const c = cfg() || {}, body = k === "all" ? { pump_bm_on: false } : {};
+    if (c.pump_bm_real) body.pump_bm_real = false;
+    const res = await BB.api("/api/pump/settings", { body: { ...body, _why: (k === "all" ? "desligou o BOOST" : "desligou a REAL do BOOST") + " como " + r.nome } });
+    if (res.error) { toast(res.error); return; }
+    toast(k === "all" ? "Seu BOOST foi desligado." : "Sua REAL do BOOST foi desligada.");
+    await poll(true); if (VIEW === "boost") loadBm(); bmcBar(true);
   }
   async function bmcBar(force) {
     const box = $("bmCmp"); if (!box) return;
