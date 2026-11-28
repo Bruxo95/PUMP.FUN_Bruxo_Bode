@@ -1377,4 +1377,11 @@ label.chgrp{cursor:pointer}
 .card[data-bmt="regras"] .bmrules:not(.bmreal){box-shadow:inset 3px 0 0 #a78bfa;padding-left:8px}
 .card[data-bmt="regras"] .bmrules.bmreal{box-shadow:inset 3px 0 0 #fbbf24;padding-left:8px}
 @media (max-width:560px){.bmrsel .bmrstabs{flex:1 1 100%;display:flex}.bmrsel .bmrstabs button{flex:1 1 50%;justify-content:center;padding:9px 8px}}
+/* 0.32.516: quanto falta para voltar ao saldo de cada período (histórico dos períodos do BOOST) */
+.perrc header h3{margin:0;font-size:15px}.perrc .perrc-top{margin:8px 0}
+.perrc ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.perrc li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:8px 10px;border-radius:10px;border:1px solid var(--line,#2a2f3a)}
+.perrc li.falta{border-left:3px solid #ef4444}.perrc li.ok{border-left:3px solid #22c55e}
+.perrc .perrc-n{min-width:0}.perrc .perrc-v{text-align:right}
+@media (max-width:560px){.perrc li{flex-direction:column}.perrc .perrc-v{text-align:left}}
 

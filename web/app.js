@@ -2456,6 +2456,34 @@
       '<div class="perchart"><small class="muted">resultado acumulado do período, trade a trade</small>' + perSpark(p.serie, 420, 70, ini) + "</div>" + perHorarios(p.horarios, false) +
       (p.lista && p.lista.length ? '<details class="perdet"><summary>Ver os ' + p.lista.length + " trades</summary><ul>" + p.lista.slice().reverse().map((t) => "<li><span>" + pfM(t.mint || "", t.symbol) + "</span><span>" + sg(t.pnl_sol, "") + " <small>" + pc(t.pnl_pct) + "</small> <small>" + solUsd(t.pnl_sol) + "</small></span></li>").join("") + "</ul></details>" : "") + "</section>";
   }
+  // 0.32.516 (pedido do dono, 28/11: "quanto falta, em %, SOL e dólar, para voltar ao que eu tinha no período 3, no 2…"):
+  // compara o saldo de agora com o saldo do começo de cada período. % = quanto a carteira de agora ainda precisa subir.
+  function perIni(p, anchor) { return anchor == null || p.antes_do_recomeco ? null : anchor + (p.antes_sol || 0); }
+  function perFalta(alvo, agora) {
+    if (alvo == null || agora == null || !(agora > 0)) return null;
+    const d = alvo - agora;
+    return { d, pct: d / agora * 100 };
+  }
+  function perRecup(L, anchor) {
+    const ord = L.slice().sort((a, b) => a.ini - b.ini), last = ord[ord.length - 1];
+    if (!last) return "";
+    const li = perIni(last, anchor), agora = li == null ? null : li + (last.saldo_carteira_sol == null ? last.saldo_sol || 0 : last.saldo_carteira_sol);
+    if (agora == null) return "";
+    const preco = (D && D.sol_usd) || 0;
+    const rows = ord.map((p) => {
+      const ini = perIni(p, anchor), fx = perFalta(ini, agora); if (!fx) return "";
+      const dia = new Date(p.ini * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Berlin" });
+      const falta = fx.d > 1e-9;
+      return '<li class="' + (falta ? "falta" : "ok") + '"><span class="perrc-n"><b>Período ' + esc(p.rotulo) + "</b> <small class=\"muted\">" + dia + " · começou com " + s4(ini) + " SOL</small></span>" +
+        (falta ? '<span class="perrc-v">faltam <b>' + s4(fx.d) + " SOL</b>" + (preco ? " ≈ " + usd(fx.d * preco, 2) : "") + ' · <b class="down">+' + f(fx.pct, 1) + "%</b> na carteira</span>"
+          : '<span class="perrc-v up">✔ já passou: ' + sg(-fx.d, " SOL") + (preco ? " ≈ " + usd(-fx.d * preco, 2) : "") + "</span>") + "</li>";
+    }).join("");
+    const pico = ord.reduce((m, p) => { const v = perIni(p, anchor); return v != null && (m == null || v > m) ? v : m; }, null), fp = perFalta(pico, agora);
+    return '<section class="percard perrc"><header><h3>Para voltar ao saldo de cada período</h3><span class="sp"></span><span class="muted small">carteira agora: <b>' + s4(agora) + " SOL</b>" + (preco ? " ≈ " + usd(agora * preco, 2) : "") + "</span></header>" +
+      (fp && fp.d > 1e-9 ? '<p class="perrc-top">Para voltar ao <b>maior saldo</b> (' + s4(pico) + " SOL) faltam <b>" + s4(fp.d) + " SOL</b>" + (preco ? " ≈ " + usd(fp.d * preco, 2) : "") + ': a carteira precisa subir <b class="down">+' + f(fp.pct, 1) + "%</b>.</p>"
+        : '<p class="perrc-top up">A carteira está no maior saldo desde o período 01.</p>') +
+      "<ul>" + rows + '</ul><small class="muted">% = quanto a carteira de agora precisa subir para ficar igual ao saldo do começo daquele período. Dólar pela cotação do SOL de agora.</small></section>';
+  }
   async function openBmPer() {
     const rm = realMode();
     ovShow("Histórico dos períodos do BOOST · " + (rm ? "REAL" : "FICTÍCIA"), "carregando…", "");
@@ -2468,7 +2496,7 @@
     PER_PLOT = [];
     const tot = L.reduce((a, p) => a + (p.saldo_sol || 0), 0), g = L.reduce((a, p) => a + (p.ganhos || 0), 0), e = L.reduce((a, p) => a + (p.perdas || 0), 0);
     const gs = L.reduce((a, p) => a + (p.ganhos_sol || 0), 0), es = L.reduce((a, p) => a + (p.perdas_sol || 0), 0);   // 0.32.490: em dólar também
-    $("jtMB").innerHTML = L.length ? '<div class="perhead"><div><small>Períodos</small><b>' + L.length + '</b></div><div><small>Resultado de todos</small><b>' + sg(tot, " SOL") + '<small class="perusd">' + solUsd(tot) + '</small></b></div><div><small>Acertos</small><b class="up">' + g + '</b><small class="perusd">' + sg(gs, " SOL") + (solUsd(gs) ? " · " + solUsd(gs) : "") + '</small></div><div><small>Erros</small><b class="down">' + e + '</b><small class="perusd">' + sg(es, " SOL") + (solUsd(es) ? " · " + solUsd(es) : "") + "</small></div></div>" + (r.horarios ? '<section class="percard pergeral">' + perHorarios(r.horarios, true) + "</section>" : "") + L.map((p) => perCard(p, anchor)).join("")
+    $("jtMB").innerHTML = L.length ? '<div class="perhead"><div><small>Períodos</small><b>' + L.length + '</b></div><div><small>Resultado de todos</small><b>' + sg(tot, " SOL") + '<small class="perusd">' + solUsd(tot) + '</small></b></div><div><small>Acertos</small><b class="up">' + g + '</b><small class="perusd">' + sg(gs, " SOL") + (solUsd(gs) ? " · " + solUsd(gs) : "") + '</small></div><div><small>Erros</small><b class="down">' + e + '</b><small class="perusd">' + sg(es, " SOL") + (solUsd(es) ? " · " + solUsd(es) : "") + "</small></div></div>" + perRecup(L, anchor) + (r.horarios ? '<section class="percard pergeral">' + perHorarios(r.horarios, true) + "</section>" : "") + L.map((p) => perCard(p, anchor)).join("")
       : '<p class="muted">Ainda não há trade fechado do BOOST nesta carteira. O período 01 começa no primeiro.</p>';
   }
   document.addEventListener("click", (e) => { if (e.target.closest("#bmPerBtn")) openBmPer(); });
