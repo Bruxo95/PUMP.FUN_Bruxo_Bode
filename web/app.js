@@ -1485,7 +1485,8 @@
     renderBmQ(r);
     renderBmNext();
     const R = r.resumo || {}, ex = Number((cfg() || {}).pump_bm_exit_pct || 80);
-    $("bmSub").textContent = (r.ws ? "ouvindo as migrações (PumpPortal)" : "PumpPortal desconectada: nenhuma migração chega") +
+    $("bmSub").dataset.warn = r.ws ? "" : "PumpPortal desconectada: nenhuma migração chega";   // 0.32.532: só o aviso que para o BOOST
+    $("bmSub").title = (r.ws ? "ouvindo as migrações (PumpPortal)" : "PumpPortal desconectada: nenhuma migração chega") +
       " · " + (r.ultima_migracao_s == null ? "nenhuma migração desde que o servidor subiu" : "última há " + hmsTxt(r.ultima_migracao_s)) +
       " · janela de " + Math.round((r.janela_s || 300) / 60) + " min · " + ((r.monitor || {}).cotacoes || 0) + " cotações Jupiter" +
       ((r.novos || {}).on ? " · tokens novos: " + ((r.monitor || {}).novos_vistos || 0) + " vistos, " + ((r.monitor || {}).novos_entraram_lista || 0) + " passaram do volume, " + ((r.monitor || {}).novos_sem_dados || 0) + " sem dados na DexScreener" : "") +
@@ -2028,18 +2029,21 @@
   // 0.32.513 (pedido do dono, 28/11: "uma pequena informação lá em cima de quanta % está usando, para não estourar o limite"):
   // só CoinGecko e o Helius mais perto do limite; rota leve, no máximo 1 leitura por minuto
   const APIL = { t: 0, r: null };
+  // 0.32.532 (pedido do dono, 28/11: "aqui em cima no BOOST eu só quero a informação de porcentagem de uso"): o subtítulo do BOOST
+  // mostra só o uso das APIs (Helius e CoinGecko, com a barrinha da tela do admin); o texto técnico de antes fica no "i" (title).
+  // Se a PumpPortal cair (nenhuma migração chega), o aviso aparece na frente, porque aí o BOOST para.
   async function bmApiLim() {
-    const el = $("bmApiLim"); if (!el) return;
-    if (!ME || ME.role !== "admin" || ME.view_by) { el.hidden = true; return; }
+    const el = $("bmSub"); if (!el) return;
+    const old = $("bmApiLim"); if (old) old.hidden = true;
+    if (!ME || ME.role !== "admin" || ME.view_by) return;
     if (Date.now() - APIL.t > 60000) { APIL.t = Date.now(); APIL.r = await BB.api("/api/admin/api-usage/limite", { quiet: true }).catch(() => null); }
-    const L = (APIL.r && APIL.r.apis) || []; if (!L.length) { el.hidden = true; return; }
-    const pc = (p) => (p == null ? null : +p), cls = (p) => (p >= 80 ? "down" : p >= 50 ? "warn" : "up");
-    const one = (x) => { const m = pc(x.pct_mes), pj = pc(x.pct_projecao), mi = pc(x.pct_min);
-      const parts = [m != null ? '<b class="' + cls(m) + '">' + f(m, 0) + "%</b> do mês" + (pj != null ? " (fecha em " + '<span class="' + cls(pj) + '">' + f(pj, 0) + "%</span>)" : "") : "",
-        mi != null ? '<span class="' + cls(mi) + '">' + f(mi, 0) + "%</span> por minuto" : ""].filter(Boolean);
-      return "<span><b>" + esc(x.api) + "</b> " + (parts.join(" · ") || "sem limite publicado") + "</span>"; };
-    el.innerHTML = '<span class="muted">Limite das APIs:</span> ' + L.map(one).join('<span class="muted"> · </span>');
-    el.hidden = false;
+    const L = (APIL.r && APIL.r.apis) || [];
+    const bar = (p) => p == null ? '<span class="muted">sem limite</span>' : '<span class="apibar ' + (p >= 80 ? "down" : p >= 50 ? "warn" : "up") + '"><span class="trk"><i style="width:' + Math.min(100, Math.max(2, +p)) + '%"></i></span><b>' + f(p, 0) + "%</b></span>";
+    const one = (x) => '<span class="bmapi"><b>' + esc(x.api) + '</b><span class="muted">mês</span>' + bar(x.pct_mes == null ? null : +x.pct_mes) +
+      (x.pct_projecao != null && +x.pct_projecao > +x.pct_mes ? '<small class="muted">fecha em ' + f(+x.pct_projecao, 0) + "%</small>" : "") + '<span class="muted">por minuto</span>' + bar(x.pct_min == null ? null : +x.pct_min) + "</span>";
+    const warn = el.dataset.warn ? '<span class="bmwarn">⛔ ' + esc(el.dataset.warn) + "</span>" : "";
+    const html = warn + (L.length ? '<span class="bmapis">' + L.map(one).join("") + "</span>" : '<span class="muted">carregando o uso das APIs…</span>');
+    if (el.dataset.h !== html || !el.querySelector(".bmapis,.bmwarn,.muted")) { el.dataset.h = html; el.innerHTML = html; }   // o erro da rota troca o texto
   }
   async function bmcPeerOff() {
     const r = BMC.r, k = bmcOffKind(r); if (!k) return;

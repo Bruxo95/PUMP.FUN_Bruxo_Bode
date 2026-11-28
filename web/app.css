@@ -1485,4 +1485,9 @@ tr.apig.open .apich{transform:rotate(90deg)}
 /* 0.32.530: hora da compra e da venda em "Ver os N trades" do período */
 .perdet li>span:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
 .pertm{font-size:12px;color:var(--muted);font-family:var(--mono)}
+/* 0.32.532: no topo do BOOST, só o % de uso das APIs */
+#bmSub .bmapis{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+#bmSub .bmapi{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:4px 10px;border:1px solid var(--line,#2a2f3a);border-radius:10px;background:rgba(255,255,255,.02)}
+#bmSub .bmapi>b{color:var(--text)}#bmSub .bmapi small{font-size:11.5px}
+#bmSub .bmwarn{display:inline-block;margin:0 10px 6px 0;padding:3px 10px;border-radius:8px;background:rgba(239,68,68,.15);color:#fecaca;font-weight:700}
 

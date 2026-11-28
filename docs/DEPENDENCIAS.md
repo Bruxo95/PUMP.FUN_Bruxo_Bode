@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
-Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.531 · 2026-11-28 · Histórico de config enxuto com detalhe em janela, aviso da carteira REAL no BOOST e horários nos trades do período**.
-Referência Git na emissão: `facde1a0df307b3592a712582b17551affff353d`; fontes locais identificadas por SHA-256 no JSON.
+Emissão: **2026-11-29**; revisão documental **2.0**.
+Aplicação: **0.32.532 · 2026-11-28 · BOOST: no topo só o % de uso das APIs (Helius e CoinGecko)**.
+Referência Git na emissão: `c0b190187e962a7db3915a3ffaa8e4aa392edeaf`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

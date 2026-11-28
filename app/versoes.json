@@ -3410,6 +3410,11 @@
    "versao": "0.32.531",
    "inicio": "2026-11-28T23:40:00+00:00",
    "titulo": "Histórico de config enxuto com detalhe em janela, aviso da carteira REAL no BOOST e horários nos trades do período"
+  },
+  {
+   "versao": "0.32.532",
+   "inicio": "2026-11-29T00:05:00+00:00",
+   "titulo": "BOOST: no topo só o % de uso das APIs (Helius e CoinGecko)"
   }
  ]
 }
