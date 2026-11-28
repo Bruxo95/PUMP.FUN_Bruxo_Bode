@@ -3405,6 +3405,11 @@
    "versao": "0.32.530",
    "inicio": "2026-11-28T23:00:00+00:00",
    "titulo": "Administração em abas e Uso das APIs agrupado por API"
+  },
+  {
+   "versao": "0.32.531",
+   "inicio": "2026-11-28T23:40:00+00:00",
+   "titulo": "Histórico de config enxuto com detalhe em janela, aviso da carteira REAL no BOOST e horários nos trades do período"
   }
  ]
 }

@@ -2259,7 +2259,12 @@
     BMC.view = "real";
     $("cfgDiffT").textContent = "Ligar o BOOST na REAL";
     $("cfgDiffS").textContent = "dinheiro de verdade · só funciona com a Execução real ligada";
-    $("cfgDiffB").innerHTML = '<div class="decbox">' + esc(btn.dataset.confirm || "Cada entrada do BOOST também compra na carteira REAL (dinheiro de verdade).") + "</div>" +
+    // 0.32.530 (pedido do dono, 28/11: "liga no BOOST mas não liga na REAL, está confuso"): a janela diz se a carteira REAL está
+    // ligada; se não estiver, avisa e leva até o botão dela (que pisca), e depois mostra o que compra na REAL.
+    const RR = (D && D.real) || {}, semReal = !RR.wallet_configured ? "a carteira REAL não está configurada" : !RR.enabled ? "a carteira REAL está desligada" : "";
+    const realBox = semReal ? '<div class="realoff"><b>⛔ Atenção: ' + semReal + ".</b> Ligando só o BOOST, <b>nada compra na REAL</b> até você ligar a carteira REAL.<br>" +
+      '<button type="button" class="btn primary" data-goreal="1">Ir ligar a carteira REAL →</button></div>' : '<div class="realok">✅ A carteira REAL está <b>ligada</b>: com "Também na REAL" o BOOST compra nela.</div>';
+    $("cfgDiffB").innerHTML = realBox + '<div class="decbox">' + esc(btn.dataset.confirm || "Cada entrada do BOOST também compra na carteira REAL (dinheiro de verdade).") + "</div>" +
       (V ? '<p class="bmrq"><b>' + nm + "</b> está entrando com <b>" + s4(his) + " SOL</b> por entrada na REAL" + ((r.reais || {}).pump_bm_real ? "" : ' <span class="muted">(com a REAL do BOOST desligada)</span>') + ". Você hoje: <b>" + s4(now) + " SOL</b>.</p>" : '<p class="muted">Não consegui ler o valor de outro usuário agora.</p>') +
       '<div class="bmrq-opts">' +
       (V ? '<label><input type="radio" name="bmrq" value="same" checked> Copiar o mesmo de ' + nm + " (" + s4(his) + " SOL)</label>" : "") +
@@ -2270,6 +2275,29 @@
     $("cfgDiff").hidden = false; $("cfgDiffX").focus();
     BMC.realHis = his; BMC.realKey = mine;
   }
+  let REAL_GUIDE = false;
+  function realFlash() {
+    const b = $("realB"); if (!b) return;
+    b.scrollIntoView({ block: "center" });
+    b.classList.add("flashme");
+    let tip = $("realTip"); if (!tip) { tip = document.createElement("div"); tip.id = "realTip"; tip.className = "realtip"; b.parentElement.after(tip); }
+    tip.innerHTML = "👉 <b>Ligue aqui a carteira REAL.</b> Sem ela, nenhuma tela compra com dinheiro de verdade (nem o BOOST).";
+    tip.hidden = false;
+  }
+  function realGuideDone() {
+    if (!REAL_GUIDE) return; REAL_GUIDE = false;
+    const b = $("realB"), tip = $("realTip"); if (b) b.classList.remove("flashme");
+    const c = cfg() || {};
+    if (tip) { tip.innerHTML = "✅ <b>Carteira REAL ligada.</b> BOOST também na REAL: <b>" + (c.pump_bm_real ? "ligado" : "desligado") + "</b>" + (c.pump_bm_on ? "" : " (o BOOST está com \"Entrar sozinho\" desligado)") + ". Abaixo, o que cada tela compra na REAL agora."; tip.classList.add("ok"); }
+    const box = $("rwAmt"); if (box) { box.scrollIntoView({ block: "center" }); box.classList.add("flashok"); setTimeout(() => box.classList.remove("flashok"), 4000); }
+  }
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-goreal]")) return;
+    e.preventDefault(); $("cfgDiff").hidden = true; BMC.view = null; REAL_GUIDE = true;
+    WALT = "real"; try { localStorage.setItem("pf_walt", WALT); } catch (er) { /* */ }
+    if (location.hash !== "#carteiras") location.hash = "#carteiras"; else walTab(WALT);
+    setTimeout(realFlash, 500);
+  });
   async function bmRealGo() {
     const pick = (document.querySelector('input[name="bmrq"]:checked') || {}).value;
     const v = pick === "same" ? BMC.realHis : parseFloat(($("bmrqV") || {}).value);
@@ -2484,6 +2512,13 @@
   }
   // 0.32.526 (pedido do dono, 28/11: "investido 20 dólares e foi ganho 2 ou 3, e diz ganho x% do valor investido no dia"):
   // uma frase em dólar (e SOL) logo abaixo do título do período. Investido = soma das entradas do dia (o mesmo SOL pode voltar a entrar).
+  // 0.32.530 (pedido do dono, 28/11): em "Ver os N trades", hora da compra → hora da venda (as transações), quanto segurou e o investido
+  function perTimes(t) {
+    const hm = (x) => new Date(x * 1000).toLocaleTimeString("pt-BR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    if (!t.closed) return "";
+    const seg = t.opened ? Math.max(0, t.closed - t.opened) : null;
+    return '<small class="pertm">' + (t.opened ? "comprou " + hm(t.opened) + " → " : "") + "vendeu " + hm(t.closed) + (seg != null ? " · " + hms(seg) : "") + (t.sol_in ? " · " + s4(t.sol_in) + " SOL" : "") + "</small>";
+  }
   function perInvLine(p, preco) {
     const inv = +p.investido_sol || 0, r = +p.saldo_sol || 0; if (!p.trades || !inv) return "";
     const d = (v) => (preco ? usd(Math.abs(v) * preco, 2) : s4(Math.abs(v)) + " SOL"), pct = r / inv * 100, up = r >= 0;
@@ -2512,7 +2547,7 @@
       kp("Melhor trade", p.melhor ? esc(p.melhor.symbol || "") : "–", p.melhor ? sg(p.melhor.sol, " SOL") + " (" + pc(p.melhor.pct) + ")" + res(p.melhor.sol) : "") +
       kp("Pior trade", p.pior ? esc(p.pior.symbol || "") : "–", p.pior ? sg(p.pior.sol, " SOL") + " (" + pc(p.pior.pct) + ")" + res(p.pior.sol) : "") + "</div>" +
       '<div class="perchart"><small class="muted">resultado acumulado do período, trade a trade</small>' + perSpark(p.serie, 420, 70, ini) + "</div>" + perHorarios(p.horarios, false) +
-      (p.lista && p.lista.length ? '<details class="perdet"><summary>Ver os ' + p.lista.length + " trades</summary><ul>" + p.lista.slice().reverse().map((t) => "<li><span>" + pfM(t.mint || "", t.symbol) + "</span><span>" + sg(t.pnl_sol, "") + " <small>" + pc(t.pnl_pct) + "</small> <small>" + solUsd(t.pnl_sol) + "</small></span></li>").join("") + "</ul></details>" : "") + "</section>";
+      (p.lista && p.lista.length ? '<details class="perdet"><summary>Ver os ' + p.lista.length + " trades</summary><ul>" + p.lista.slice().reverse().map((t) => "<li><span>" + pfM(t.mint || "", t.symbol) + perTimes(t) + "</span><span>" + sg(t.pnl_sol, "") + " <small>" + pc(t.pnl_pct) + "</small> <small>" + solUsd(t.pnl_sol) + "</small></span></li>").join("") + "</ul></details>" : "") + "</section>";
   }
   // 0.32.516 (pedido do dono, 28/11: "quanto falta, em %, SOL e dólar, para voltar ao que eu tinha no período 3, no 2…"):
   // compara o saldo de agora com o saldo do começo de cada período. % = quanto a carteira de agora ainda precisa subir.
@@ -6644,13 +6679,15 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   const CHF_KEYS = new Set(["pump_copy_sol", "pump_real_max_sol", "pump_max_open", "pump_real_max_open", "pump_copy_other", "pump_copy_other_real", "pump_copy_enabled", "pump_other_min_liq_usd"]);
   async function loadCfgHist() {
     const r = await BB.api("/api/pump/config/historico", { quiet: true }); if (!r || r.error) { if ($("chT")) table("chT", ["Versão"], [], (r && r.error) || "Não consegui carregar."); return; }
-    CHV.versoes = r.versoes || [];
+    CHV.versoes = r.versoes || []; CHV.atual = r.atual;
     document.querySelectorAll("#chF [data-chf]").forEach((b) => b.classList.toggle("on", b.dataset.chf === CHF));
     const VV = CHF === "carteiras" ? (r.versoes || []).filter((v) => v.origem === "aplicou a configuração da FICTÍCIA na REAL" || (v.mudou || []).some((m) => CHF_KEYS.has(m.k))) : (r.versoes || []);
-    table("chT", ["Versão", "Quando", "O que aconteceu", "Abas e o que mudou", ""], VV.map((v) => {
-      const M = v.mudou || [], atual = v.n === r.atual;
-      return ["<b>" + v.n + "</b>" + (atual ? ' <span class="tag win">atual</span>' : ""), dt(v.em), esc(v.origem || "–"),
-        M.length ? chWhat(M) : "–",
+    // 0.32.530 (pedido do dono, 28/11: "tira as abas e o que mudou da tabela, rolagem gigante; clicando no que aconteceu abre uma
+    // janela com tudo"): a linha fica só com versão, quando e o que aconteceu; o detalhe completo abre no clique
+    table("chT", ["Versão", "Quando", "O que aconteceu", ""], VV.map((v) => {
+      const M = v.mudou || [], atual = v.n === r.atual, G = M.length ? chGroups(M) : [];
+      return ["<b>" + v.n + "</b>" + (atual ? ' <span class="tag win">atual</span>' : ""), dt(v.em),
+        M.length ? '<button type="button" class="chdet" data-chdet="' + v.n + '"><span>' + esc(v.origem || "mudou") + '</span><small>' + chOpts(M.length) + " em " + G.length + (G.length === 1 ? " aba" : " abas") + " · " + esc(G.slice(0, 2).map((g) => g.aba).join(", ")) + (G.length > 2 ? "…" : "") + " ▸</small></button>" : esc(v.origem || "–"),
         (v.origem === "aplicou a configuração da FICTÍCIA na REAL" ? '<button type="button" class="btn sm" data-rsundo="' + v.n + '">Desfazer esta aplicação</button> ' : "") +
         (atual ? "" : '<button type="button" class="btn sm" data-chback="' + v.n + '">Voltar para esta</button>')];
     }), CHF === "carteiras" ? "Nenhuma mudança nas opções das carteiras FICTÍCIA e REAL ainda." : "Nenhuma versão guardada ainda. A primeira aparece assim que o servidor carregar a sua conta.");
@@ -6659,6 +6696,14 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     table("chA", ["Quando", "Configuração aceita", "Abas", ""], A.map((a) => [dt(a.em), esc((a.de || "outra conta") + (a.parte ? " · " + a.parte : "")), '<span class="wrapcell">' + esc(chGroups((a.keys || []).map((k) => ({ k }))).map((g) => g.aba).join(" · ") || "–") + " (" + a.n + (a.n === 1 ? " opção" : " opções") + ")</span>", '<button type="button" class="btn sm" data-choffer="' + a.id + '">Voltar para antes</button>']));
   }
   const chOpts = (n) => n + (n === 1 ? " opção" : " opções");
+  function chDetail(n) {
+    const v = CHV.versoes.find((x) => x.n === +n); if (!v) return;
+    const G = chGroups(v.mudou || []);
+    ovShow("Versão " + v.n + " · " + (v.origem || "mudou"), dt(v.em) + " · " + chOpts((v.mudou || []).length) + " em " + G.length + (G.length === 1 ? " aba" : " abas"),
+      G.map((g) => '<div class="chgrp"><b>' + esc(g.aba) + '</b> <span class="muted">' + chOpts(g.items.length) + '</span></div><ul class="chlist">' + g.items.map((x) => "<li>" + chItem(x) + "</li>").join("") + "</ul>").join("") +
+      '<div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">' + (v.n === CHV.atual ? '<span class="tag win">esta é a versão atual</span>' : '<button type="button" class="btn primary" data-chback="' + v.n + '">Voltar para esta versão</button>') + "</div>");
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-chdet]"); if (b) { e.preventDefault(); chDetail(b.dataset.chdet); } });
   async function chAsk(q, body, only) {
     const d = await BB.api("/api/pump/config/historico/diff?" + q); if (!d || d.error) { toast((d && d.error) || "Não consegui comparar."); return; }
     const inOnly = (x) => !only || only.includes(x.k), M = (d.mudaria || []).filter(inOnly), F = (d.fora || []).filter(inOnly), G = chGroups(M), marcar = !only && G.length > 1;
@@ -6720,6 +6765,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       const ok = await askLigar("Ligar a carteira REAL", "<p>As compras passam a usar <b>dinheiro de verdade</b>: até <b>" + esc(s4(c.pump_real_max_sol)) + " SOL</b> cada, até " + esc(c.pump_real_max_open) + " posições. Continua ligada até você desligar, mesmo se o servidor reiniciar.</p>");
       if (!ok) { toast("Carteira REAL continua desligada."); return; }
       const r = await BB.api("/api/pump/real", { body: { enabled: true, confirm: "LIGAR" } }); toast(r.error || "Carteira REAL ligada.");
+      if (!r.error) { await poll(true); realGuideDone(); return; }      // 0.32.530: veio do aviso do BOOST, mostra o que ficou ligado
     } else { const r = await BB.api("/api/pump/real", { body: { enabled: false } }); toast(r.error || "Execução real desligada."); }
     poll(true);
   }
