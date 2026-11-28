@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "fca465fb432ffc7d4320ccc055cba219eaa90ff6",
-    "application_version": "0.32.515 · 2026-11-28 · BOOST: mudar o valor depois de 6, 7 e 8 trades e abas FICTÍCIA roxo / REAL amarelo",
+    "repository_reference": "a420e03c5dae40268e9a9b8bc4305ef276f73bd3",
+    "application_version": "0.32.516 · 2026-11-28 · BOOST: mudar o valor depois de 6, 7 e 8 trades e abas FICTÍCIA roxo / REAL amarelo",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "fa692ca4d0224bda35727d850bc215676bebfd12cbad2f542259f598930b6953",
+      "app/version.py": "79eb5c931089068ae8eda155b1a59c3a2482b3017dda0c6f21e88e406a2cab33",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "860480e5c70c089dd22d4e180c0fb703a60a20a1a49aec5d9ab3e9719f743448"
+  "pdf_sha256": "b17b49ac5fad7c76de05cd118614a8197a3d6bee8b90da57279cf23ca42e6127"
 }
