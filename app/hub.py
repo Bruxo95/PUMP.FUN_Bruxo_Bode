@@ -2029,7 +2029,7 @@ class PumpHub:
                 # 0.32.521 (pedido do dono, 28/11: "modo pânico"): no horário escolhido a entrada vai com X% a menos (FICTÍCIA e REAL)
                 try:
                     from . import bmcurfew
-                    if bmcurfew.panic_on(now, bool(getattr(c, "pump_bm_panic_on", False)), getattr(c, "pump_bm_panic_ini", 1015),
+                    if bmcurfew.panic_on(now, bool(getattr(c, "pump_bm_panic_on", False)), getattr(c, "pump_bm_panic_ini", 1075),
                                          getattr(c, "pump_bm_panic_fim", 480)):
                         pp = int(getattr(c, "pump_bm_panic_pct", 70) or 70)
                         amt0, amt = amt, bmcurfew.panic_amount(amt, pp)

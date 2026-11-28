@@ -36,12 +36,12 @@ def test_religar_as_8_so_o_que_o_horario_desligou():
 
 
 def test_modo_panico():
-    """0.32.521 (pedido do dono, 28/11): no horário escolhido (padrão 16:55 → 08:00, Berlim) a entrada do BOOST vai com 70% a menos."""
+    """0.32.521 (pedido do dono, 28/11): no horário escolhido (padrão 17:55 → 08:00, Berlim) a entrada do BOOST vai com 70% a menos."""
     assert USER_KEYS["pump_bm_panic_on"][1] is False and USER_KEYS["pump_bm_panic_pct"][1] == 70
     ini, fim = USER_KEYS["pump_bm_panic_ini"][1], USER_KEYS["pump_bm_panic_fim"][1]
-    assert (ini, fim) == (16 * 60 + 55, 8 * 60)
-    assert bmcurfew.panic_on(_t(16, 54), True, ini, fim) is False
-    assert bmcurfew.panic_on(_t(16, 55), True, ini, fim) is True
+    assert (ini, fim) == (17 * 60 + 55, 8 * 60)
+    assert bmcurfew.panic_on(_t(17, 54), True, ini, fim) is False
+    assert bmcurfew.panic_on(_t(17, 55), True, ini, fim) is True
     assert bmcurfew.panic_on(_t(3, 0, 29), True, ini, fim) is True          # passa da meia-noite
     assert bmcurfew.panic_on(_t(8, 0, 29), True, ini, fim) is False
     assert bmcurfew.panic_on(_t(18, 0), False, ini, fim) is False           # desligado

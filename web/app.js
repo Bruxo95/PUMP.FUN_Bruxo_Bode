@@ -2209,7 +2209,7 @@
   function bmPanicDraw() {
     const b = $("bmPanicBtn"), st = $("bmPanicSt"); if (!b || !st) return;
     const c = cfg() || {}, on = !!c.pump_bm_panic_on;
-    const t = on ? "−" + (+c.pump_bm_panic_pct || 70) + "% das " + pnHM(c.pump_bm_panic_ini ?? 1015) + " às " + pnHM(c.pump_bm_panic_fim ?? 480) : "desligado";
+    const t = on ? "−" + (+c.pump_bm_panic_pct || 70) + "% das " + pnHM(c.pump_bm_panic_ini ?? 1075) + " às " + pnHM(c.pump_bm_panic_fim ?? 480) : "desligado";
     if (st.textContent !== t) st.textContent = t;
     b.classList.toggle("on", on);
   }
@@ -2220,7 +2220,7 @@
     $("cfgDiffS").textContent = "BOOST · entra com menos no horário escolhido (horário de Berlim)";
     $("cfgDiffB").innerHTML = '<div class="decbox">No horário escolhido, <b>cada entrada do BOOST</b> (FICTÍCIA e REAL) vai com a porcentagem abaixo <b>a menos</b> que o valor por entrada, para evitar perdas grandes. Posições abertas não mudam.</div>' +
       '<div class="bmrow"><span>Modo pânico</span><span class="seg" id="bmpOn"><button type="button" data-bmpon="1"' + (on ? ' class="on"' : "") + '>Ligado</button><button type="button" data-bmpon="0"' + (on ? "" : ' class="on"') + ">Desligado</button></span></div>" +
-      '<div class="bmrow"><label for="bmpIni">A partir de</label><input class="in" id="bmpIni" type="time" value="' + pnHM(c.pump_bm_panic_ini ?? 1015) + '"></div>' +
+      '<div class="bmrow"><label for="bmpIni">A partir de</label><input class="in" id="bmpIni" type="time" value="' + pnHM(c.pump_bm_panic_ini ?? 1075) + '"></div>' +
       '<div class="bmrow"><label for="bmpFim">Até</label><input class="in" id="bmpFim" type="time" value="' + pnHM(c.pump_bm_panic_fim ?? 480) + '"></div>' +
       '<div class="bmrow"><span>Reduzir a entrada em</span><span class="bmstbtns" id="bmpPct">' + [50, 60, 70, 80, 90].map((x) => '<button type="button" class="btn sm' + (x === pct ? " primary" : "") + '" data-bmpp="' + x + '">−' + x + "%</button>").join("") + "</span></div>" +
       '<p class="small muted" id="bmpEx"></p>' +

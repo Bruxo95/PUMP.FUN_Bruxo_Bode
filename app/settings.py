@@ -88,9 +88,9 @@ USER_KEYS: dict[str, tuple] = {
     "pump_bm_real_wake": (bool, False, 0, 1),
     "pump_bm_real_curfew_off": (bool, False, 0, 1),
     # 0.32.521 (pedido do dono, 28/11: "modo pânico"): das `ini` às `fim` (minutos do dia, horário de Berlim) cada entrada do BOOST
-    # (FICTÍCIA e REAL) vai com `pct`% a menos. Começa OFF; padrão 16:55 até 08:00, −70%.
+    # (FICTÍCIA e REAL) vai com `pct`% a menos. Começa OFF; padrão 17:55 até 08:00 (dono corrigiu: 17:55, não 16:55), −70%.
     "pump_bm_panic_on": (bool, False, 0, 1),
-    "pump_bm_panic_ini": (int, 16 * 60 + 55, 0, 1439),
+    "pump_bm_panic_ini": (int, 17 * 60 + 55, 0, 1439),
     "pump_bm_panic_fim": (int, 8 * 60, 0, 1439),
     "pump_bm_panic_pct": (int, 70, 10, 90),
     "pump_bm_sol": (float, 0.05, 0.001, 5.0),
