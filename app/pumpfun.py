@@ -2165,6 +2165,30 @@ class PumpFun:
         """0.32.524 (pedido do dono, 28/11: "ir armando a compra"): o BOOST pede para deixar a compra REAL montada enquanto o token
         está quase passando nos filtros. Não envia nada: só monta, confere e assina em segundo plano (PumpReal.arm_buy). Não
         espera nada (o bm_tick segue na hora). Devolve por que não armou, ou "armando"."""
+        why = self._bm_arm_try(mint, amt, pool)
+        if why not in ("armando", "já armada"):
+            self.__dict__.setdefault("_bm_arm_why", {})[mint] = (why, time.time())
+        return why
+
+    def bm_arm_status(self, mint: str) -> dict | None:
+        """0.32.527 (pedido do dono): o que aparece na coluna "Compra armada" da lista do BOOST."""
+        real = getattr(self, "real", None)
+        info = dict((real.arm_info().get(mint) or {}) if real is not None and hasattr(real, "arm_info") else {})
+        w = (self.__dict__.get("_bm_arm_why") or {}).get(mint)
+        if w and (not info or w[1] > float(info.get("t") or 0)):
+            info = {"estado": "não armou", "motivo": w[0], "t": w[1]}
+        task = (self.__dict__.get("_bm_arming") or {}).get(mint)
+        if task is not None and not task.done():
+            info = {"estado": "armando", "motivo": "montando a compra", "t": time.time()}
+        if info.get("estado") == "armada" and real is not None:
+            a = real._armed_map().get(mint)
+            if not a:
+                return info
+            info["idade_s"] = round(time.time() - float(a["t"]), 1)
+            info["vence_s"] = round(max(0.0, real.ARM_TTL_S - info["idade_s"]), 1)
+        return info or None
+
+    def _bm_arm_try(self, mint: str, amt: float, pool: str) -> str:
         real = getattr(self, "real", None)
         if real is None or not hasattr(real, "arm_buy"):
             return "sem execução real"
@@ -6279,8 +6303,29 @@ class PumpReal:
         a = self._armed_map().get(mint)
         return bool(a) and time.time() - float(a.get("t") or 0) < self.ARM_REFRESH_S
 
+    def arm_info(self) -> dict:
+        """0.32.527: situação da compra armada de cada token (coluna "Compra armada" do BOOST)."""
+        return self.__dict__.setdefault("_arm_info", {})
+
+    def _arm_note(self, mint: str, estado: str, motivo: str = "", pool: str | None = None) -> None:
+        info = self.arm_info()
+        info[mint] = {"estado": estado, "motivo": motivo, "pool": pool, "t": time.time(),
+                      **({"montada_t": info.get(mint, {}).get("montada_t")} if estado != "armada" else {"montada_t": time.time()})}
+        if len(info) > 300:
+            for k in sorted(info, key=lambda k: info[k].get("t") or 0)[:100]:
+                info.pop(k, None)
+
     async def arm_buy(self, mint: str, amt: float, pool: str) -> str:
-        """Monta e guarda a compra armada (não envia nada). Devolve o que aconteceu (para o log e os testes)."""
+        """Monta e guarda a compra armada (não envia nada). Devolve o que aconteceu (para o log e os testes).
+        pool: "auto" (curva, PumpPortal) ou "jupiter" (token na PumpSwap, 0.32.527)."""
+        res = await self._arm_buy(mint, amt, pool)
+        if res == "armada":
+            self._arm_note(mint, "armada", f"{amt:g} SOL · " + ("Jupiter" if pool == "jupiter" else "PumpPortal " + pool), pool)
+        elif res not in ("já armada", "armando"):
+            self._arm_note(mint, "não armou", res, pool)
+        return res
+
+    async def _arm_buy(self, mint: str, amt: float, pool: str) -> str:
         armed = self._armed_map()
         arming = self.__dict__.setdefault("_arming", set())
         if not getattr(self.cfg, "pump_real_enabled", False) or not self.wallet or not self.wallet.keypair:
@@ -6305,7 +6350,18 @@ class PumpReal:
             if t0 > 0:
                 armed.pop(mint, None)
                 return "a carteira já tem o token"
-            pr = await self._prepare({"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool})
+            if pool == "jupiter":
+                if self.jup is None or not hasattr(self.jup, "prepare_swap"):
+                    return "Jupiter indisponível"
+                base = float(getattr(self.cfg, "pump_real_slippage_pct", 15))
+                jslip = int(float(getattr(self.cfg, "pump_other_slip_pct", 1.0)) * 100) + 100
+                js = await self.jup.prepare_swap(SOL_MINT, mint, int(amt * 1e9), max(jslip, int(base * 100)), prio="high")
+                if not js.get("ok"):
+                    armed.pop(mint, None)
+                    return str(js.get("reason") or "Jupiter não montou")
+                pr = {"prepared": True, "raw": js["raw"], "blockhash": js["blockhash"], "simulated": False, "lat": js.get("lat") or {}}
+            else:
+                pr = await self._prepare({"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool})
             if not pr.get("prepared"):
                 armed.pop(mint, None)
                 return str(pr.get("reason") or pr.get("status") or "não montou")
@@ -6315,7 +6371,8 @@ class PumpReal:
             arming.discard(mint)
 
     def disarm(self, mint: str) -> None:
-        self._armed_map().pop(mint, None)
+        if self._armed_map().pop(mint, None) is not None:
+            self._arm_note(mint, "descartada", "o token saiu da lista do BOOST")
 
     def _armed_take(self, mint: str, amt: float, pool: str) -> dict | None:
         a = self._armed_map().pop(mint, None)
@@ -6635,7 +6692,9 @@ class PumpReal:
             # 0.32.526: na PumpSwap a Jupiter vem primeiro; se ela não comprou (sem rota, preço), tenta a PumpPortal na PumpSwap uma vez
             pp = ("pumpportal", "pump-amm", None)
             return pp if pool == "pump-amm-first" and pp not in done and not pp_down and not self.other_quote(rs) else None
-        if via == "armada":
+        if via == "armada" and pool == "jupiter":
+            cand = [jup]                                  # monta de novo na hora; depois a PumpPortal (pump-amm-first)
+        elif via == "armada":
             cand = [("pumpportal", pool, None), jup]
         elif pp_down or self.other_quote(rs):
             cand = [jup]
@@ -6675,7 +6734,8 @@ class PumpReal:
         base = float(getattr(self.cfg, "pump_real_slippage_pct", 15))
         hint = (getattr(self, "pool_hint", None) or {}).pop(mint, None)
         pool0 = "pump-amm" if hint == "pump-amm" else "auto"
-        armed = None if other else self._armed_take(mint, amt, pool0)
+        arm_pool = "jupiter" if pool0 == "pump-amm" else pool0       # 0.32.527: na PumpSwap a compra armada é da Jupiter
+        armed = None if other else self._armed_take(mint, amt, arm_pool)
         if armed is not None and bal_task.done():
             try:
                 if bal_task.result()[0] < amt + 0.02:
@@ -6685,7 +6745,7 @@ class PumpReal:
         if other:
             route = ("jupiter", None, None)
         elif armed is not None:
-            route = ("armada", pool0, None)
+            route = ("armada", arm_pool, None)
         elif pool0 == "pump-amm":
             # 0.32.526 (dono, 28/11: AID, DEBTCAT, PEPMAS e LEOPOLD): desde que o valor da REAL passou para 0,05 SOL, TODA compra
             # pela PumpPortal na PumpSwap foi recusada com 0x1774 (armada e montada na hora, 4 de 4), e antes ela gastava ~25% a
@@ -6711,8 +6771,12 @@ class PumpReal:
             done.add(route)
             ta = time.monotonic()
             if via == "armada":
-                r = await self._send_prepared({**armed, "lat": {"armada": True,
-                                                                "armada_idade_ms": round((time.time() - float(armed["t"])) * 1000)}})
+                age = round((time.time() - float(armed["t"])) * 1000)
+                if pool == "jupiter":
+                    r = await self.jup.send_prepared(armed["raw"], armed["blockhash"])
+                    r["lat"] = dict(r.get("lat") or {}, armada=True, armada_idade_ms=age)
+                else:
+                    r = await self._send_prepared({**armed, "lat": {"armada": True, "armada_idade_ms": age}})
             elif via == "jupiter":
                 # 0.31.48: token da pump.fun na Jupiter (reserva) usa a slippage da carteira real; com 3% fixo a compra do
                 # SPAWN falhou com "slippage excedido (0x1771)" em 27/10/2026
@@ -6759,13 +6823,15 @@ class PumpReal:
             if r.get("status") == "pendente":
                 await asyncio.sleep(3)
             (sol1, tok1), dsol = await asyncio.gather(self.balances(mint), self._sol_change(r.get("signature") if r.get("ok") else None))
-            label = ("compra armada " + str(pool) if via == "armada" else via if via == "jupiter" else "PumpPortal " + str(pool)) + (
+            label = (("compra armada Jupiter" if pool == "jupiter" else "compra armada " + str(pool)) if via == "armada" else via if via == "jupiter" else "PumpPortal " + str(pool)) + (
                 f" {slip:.0f}%" if slip is not None else "")
             expl = self.explain(r.get("reason"))
             got = tok1 - tok0 > 0
             tried.append(f"{label}: {expl or r.get('status')}")
             tries.append({"via": label, "ms": ms, "res": "comprou" if got else str(r.get("status") or "falhou"),
                           "erro": None if got else (expl or r.get("reason") or None), "t_ms": round((time.monotonic() - t_buy) * 1000)})
+            if via == "armada":                          # 0.32.527: o que a compra armada fez (coluna do BOOST)
+                self._arm_note(mint, "usada" if got else "recusada", f"comprou em {ms} ms" if got else str(expl or r.get("reason") or r.get("status"))[:120], pool)
             if got:
                 break
             if r.get("status") == "pendente":     # SEC-04: ainda pode entrar — outra rota compraria duas vezes

@@ -305,6 +305,29 @@ class JupiterWallet:
                 "lat": {"jup_cotar_ms": round((t1 - t0) * 1000), "jup_montar_ms": round((t2 - t1) * 1000),
                         "saldo_ms": round((t3 - t2) * 1000), "confirmar_ms": round((time.monotonic() - t3) * 1000)}}
 
+    async def prepare_swap(self, inp: str, out: str, amount: int, slip_bps: int, prio: str | None = "high", urgent: bool = False) -> dict:
+        """0.32.527 (compra armada na PumpSwap): cota e monta a troca (conferida pelo txguard e assinada) SEM enviar."""
+        t0 = time.monotonic()
+        q = await self.dex._quote(inp, out, amount, None, direct=False, urgent=urgent)
+        if not q:
+            return {"ok": False, "reason": "Jupiter sem cotação para esse token"}
+        t1 = time.monotonic()
+        try:
+            raw, blockhash = await self._swap_tx(dict(q, slippageBps=slip_bps), prio=prio, amount=amount, urgent=urgent)
+        except Exception as e:
+            return {"ok": False, "reason": f"erro ao montar a transação ({str(e)[:100]})"}
+        return {"ok": True, "raw": raw, "blockhash": blockhash, "out": int(q.get("outAmount") or 0),
+                "lat": {"jup_cotar_ms": round((t1 - t0) * 1000), "jup_montar_ms": round((time.monotonic() - t1) * 1000)}}
+
+    async def send_prepared(self, raw: str, blockhash: str) -> dict:
+        """Envia a troca montada por prepare_swap e espera confirmar (confere a cada 0,3 s)."""
+        t0 = time.monotonic()
+        sig, st, err = await self._send_and_confirm(raw, fast=True)
+        if st == "pendente":
+            st, err = await txguard.reconcile(self._rpc, sig, blockhash)
+        return {"ok": st == "confirmada", "signature": sig, "status": st, "reason": err,
+                "lat": {"confirmar_ms": round((time.monotonic() - t0) * 1000)}}
+
     async def usdc_to_sol(self, usdc: float, preview: bool = False) -> dict:
         """Troca USDC por SOL na carteira do bot (melhor rota/DEX). preview=True só cota, não troca."""
         if self.wallet is None or not self.wallet.keypair:

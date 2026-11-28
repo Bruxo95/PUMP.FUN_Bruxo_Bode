@@ -1511,11 +1511,17 @@
     const its = (r.itens || []).filter((x) => { const e = (x.sua || {}).estado;
       return F === "todos" || (F === "novo" && x.kind === "novo") || (F === "mig" && x.kind !== "novo") || (F === "ativo" && (x.progress || 0) < 100) || (F === "entrou" && (RM ? x.entrou_real : (x.entrou_sim || e === "entrou"))) || (F === "esperar" && e === "esperar") ||
         (F === "fora" && e === "fora") || (F === "scam" && (x.scam || x.safety_ok === false)); });
-    table("bmT", ["Token", "Início", "BOOST", "Situação", "Você", "Trava de venda", "Carteiras", "Compras × vendas 5 min", "Topo / dump", "Resultado"], its.slice(0, 150).map((x) => {
+    // 0.32.527 (pedido do dono): situação da compra REAL armada (montada e assinada antes; na hora de entrar só é enviada)
+    const ARM_EST = { armada: ["PRONTA", "win"], armando: ["ARMANDO", "neutral"], usada: ["USADA", "win"], recusada: ["RECUSADA", "loss"], "não armou": ["NÃO ARMOU", "neutral"], descartada: ["DESCARTADA", "neutral"] };
+    const bmArm = (a) => { if (!a || !a.estado) return '<span class="dim">–</span>'; const E = ARM_EST[a.estado] || [a.estado, "neutral"];
+      return '<span class="tag ' + E[1] + '">' + esc(E[0]) + "</span>" + (a.estado === "armada" && a.idade_s != null ? '<br><span class="small muted">montada há ' + f(a.idade_s, 0) + " s · vale mais " + f(a.vence_s || 0, 0) + " s</span>" : "") +
+        (a.motivo ? '<br><span class="wrapcell small muted">' + esc(a.motivo) + "</span>" : ""); };
+    table("bmT", ["Token", "Início", "BOOST", "Situação", "Você", "Compra armada (REAL)", "Trava de venda", "Carteiras", "Compras × vendas 5 min", "Topo / dump", "Resultado"], its.slice(0, 150).map((x) => {
       const u = x.sua || {}, E = BM_EST[u.estado] || [u.estado ? u.estado : "–", "neutral"], res = x.result;
       return ["<b>" + pfM(x.mint, x.symbol || x.name) + "</b>" + (x.name && x.symbol && x.name !== x.symbol ? ' <small class="muted">' + esc(x.name) + "</small>" : "") + bmKind(x) + bmDev(x), bmIni(x), bmBar(x, ex), bmSit(x),
         (u.estado ? '<span class="tag ' + E[1] + '">' + esc(E[0]) + "</span> " : "") + '<span class="wrapcell small">' + esc(u.motivo || ((cfg() || {}).pump_bm_on ? "" : "BOOST desligado para você")) + "</span>" +
           (x.sua_real && x.sua_real.estado ? '<br><span class="small muted">REAL:</span> <span class="tag ' + (BM_EST[x.sua_real.estado] || ["", "neutral"])[1] + '">' + esc((BM_EST[x.sua_real.estado] || [x.sua_real.estado])[0]) + '</span> <span class="wrapcell small">' + esc(x.sua_real.motivo || "") + "</span>" : ""),
+        bmArm(x.armada),
         x.safety_ok === true ? '<span class="up">sem trava</span>' : x.safety_ok === false ? '<span class="down">TRAVA</span>' : '<span class="dim">' + (x.safety_why || (x.progress || 0) > 60 ? "não conferido" : "conferindo…") + "</span>",
         bmSy(x.sybil, x.mint, r.sybil, x),
         x.buys_m5 == null ? "–" : (x.buys_m5 || 0) + " × " + (x.sells_m5 || 0) + (x.buys_src === "blockchain" ? ' <span class="tag up" title="Contado ao vivo pela blockchain desde que o token entrou no BOOST (0.32.458)">ao vivo</span>' : ""), bmTrk(x.track),

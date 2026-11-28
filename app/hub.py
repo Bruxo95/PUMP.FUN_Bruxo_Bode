@@ -1879,7 +1879,9 @@ class PumpHub:
             if getattr(pf.cfg, "pump_bm_on", False):
                 if hasattr(pf, "bm_step_sync"):
                     pf.bm_step_sync()
-                await self._bm_user(uid, pf, now)
+                # 0.32.527 (ALYA, 28/11 22:57: "fila" de 0,3 s): o `now` foi marcado antes de buscar os preços da volta (bm.tick, que
+                # espera a rede); a decisão e a hora de entrada usam a hora de agora — a FICTÍCIA não fica 0,3 s "adiantada"
+                await self._bm_user(uid, pf, max(now, time.time()))
             if getattr(pf, "bm_step_dirty", False) and not getattr(pf, "bm_step_saving", None):
                 # 0.32.473: a contagem é gravada POR FORA — o BOOST nunca espera o banco para procurar, entrar ou conferir
                 pf.bm_step_saving = asyncio.get_running_loop().create_task(self._bm_step_save(pf))
@@ -1945,10 +1947,11 @@ class PumpHub:
                 return
             if not (why.startswith(PumpHub.BM_ARM_NEAR) or "conferindo as carteiras" in why):
                 return
-            if b.get("kind") != "novo":
-                # 0.32.526: token na PumpSwap compra primeiro pela Jupiter (a PumpPortal recusava todas, 0x1774); a montagem da
-                # Jupiter leva ~50 ms, então só o token novo (curva, PumpPortal) fica com a compra armada
-                pf.bm_disarm(m)
+            novo = b.get("kind") == "novo"
+            if not novo and not ("conferindo as carteiras" in why or why.startswith("aguardando cotação")):
+                # 0.32.527 (pedido do dono: "quando for consultar a Alchemy já deve armar a compra"): na PumpSwap a compra armada é
+                # da Jupiter e só é montada no último passo (análise das carteiras, ~6 s, ou a cotação), para não gastar a fila
+                # de consultas da Jupiter (50/min, a mesma das cotações do BOOST) com token que ainda está longe de entrar
                 return
             amt = float(getattr(c, "pump_bm_sol", 0.05))
             if hasattr(pf, "bm_step_peek"):
@@ -1960,7 +1963,7 @@ class PumpHub:
                     amt = bmcurfew.panic_amount(amt, int(getattr(c, "pump_bm_panic_pct", 70) or 70))
             except Exception:
                 pass
-            pf.bm_arm(m, float(amt), "auto" if b.get("kind") == "novo" else "pump-amm")
+            pf.bm_arm(m, float(amt), "auto" if novo else "jupiter")
         except Exception as e:                          # nunca para o BOOST
             log.warning("boost (compra armada): %s", str(e)[:160])
 
@@ -2531,6 +2534,11 @@ class PumpHub:
             note = (getattr(pf, "bm_real_note", None) or {}).get(m)
             if note and (not v.get("sua_real") or v["sua_real"].get("estado") == "entrou"):
                 v["sua_real"] = {"estado": note["estado"], "motivo": note["motivo"]}   # 0.32.398: o que a compra REAL fez de verdade
+            if hasattr(pf, "bm_arm_status"):                # 0.32.527: coluna "Compra armada"
+                try:
+                    v["armada"] = pf.bm_arm_status(m)
+                except Exception:
+                    v["armada"] = None
             v["vip"] = bool((bm.dev_stats(b.get("creator")) or {}).get("vip"))
             v["scam"] = bool(b.get("creator") in bm.scam_devs)
             if v["sua"].get("estado") is None and m in in_sim:

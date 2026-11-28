@@ -97,13 +97,13 @@ def test_compra_armada_so_envia():
         bal["tok"] = 77.0
         return {"status": "confirmada", "signature": "sa", "ok": True, "lat": dict(prd["lat"], confirmar_ms=900)}
     pr._prepare, pr._send_prepared = prepare, send
-    assert asyncio.run(pr.arm_buy(M, 0.05, "pump-amm")) == "armada"
-    assert pr.armed_fresh(M) and asyncio.run(pr.arm_buy(M, 0.05, "pump-amm")) == "já armada"
-    PumpReal.pool_hint[M] = "pump-amm"
+    assert asyncio.run(pr.arm_buy(M, 0.05, "auto")) == "armada"
+    assert pr.armed_fresh(M) and asyncio.run(pr.arm_buy(M, 0.05, "auto")) == "já armada"
+    PumpReal.pool_hint.pop(M, None)                   # token na curva (PumpPortal)
     r = asyncio.run(pr.buy(M, 0.05))
     assert r["ok"] and r["tokens"] == 77.0 and sent[0]["raw"] == "RAW"
-    assert calls == [("prepare", "pump-amm")]                       # nada de PumpPortal na hora: só o envio
-    assert r["tentativas"][0]["via"] == "compra armada pump-amm" and r["lat"]["armada"] is True
+    assert calls == [("prepare", "auto")]                       # nada de PumpPortal na hora: só o envio
+    assert r["tentativas"][0]["via"] == "compra armada auto" and r["lat"]["armada"] is True
     assert not pr.armed_fresh(M)                                      # usada uma vez só
 
 
@@ -126,10 +126,10 @@ def test_compra_armada_que_falha_monta_de_novo_na_mesma_rota():
     async def send(prd):
         return {"status": "falhou", "signature": "x", "ok": False, "reason": "Blockhash not found", "lat": {}}
     pr._send_prepared = send
-    pr._armed = {M: {"raw": "R", "blockhash": "B", "amt": 0.05, "pool": "pump-amm", "t": time.time(), "sol": 1.0, "tok": 0.0}}
-    PumpReal.pool_hint[M] = "pump-amm"
+    pr._armed = {M: {"raw": "R", "blockhash": "B", "amt": 0.05, "pool": "auto", "t": time.time(), "sol": 1.0, "tok": 0.0}}
+    PumpReal.pool_hint.pop(M, None)
     r = asyncio.run(pr.buy(M, 0.05))
-    assert r["ok"] and [x["via"] for x in r["tentativas"]] == ["compra armada pump-amm", "PumpPortal pump-amm"]
+    assert r["ok"] and [x["via"] for x in r["tentativas"]] == ["compra armada auto", "PumpPortal auto"]
 
 
 def test_armar_nao_monta_sem_saldo_ou_com_a_real_desligada():
@@ -175,16 +175,18 @@ def test_boost_arma_quando_falta_pouco_e_desarma_quando_sai():
     h = hub_stub()
     h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "aguardando compras: 50 de 80 nos últimos 5 min"}, legs, False, time.time())
     assert armed == [(M, 0.07, "auto")]
-    # 0.32.526: token que migrou (PumpSwap) compra pela Jupiter primeiro — não arma a PumpPortal
+    # 0.32.527: token que migrou (PumpSwap) arma a compra da Jupiter só no último passo (análise das carteiras ou cotação)
     h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "observando 10/30 s"}, legs, False, time.time())
-    assert len(armed) == 1 and dis == [M]
+    assert len(armed) == 1
+    h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "passou nos filtros em 8% do BOOST · conferindo as carteiras (Alchemy) antes de entrar, faltam 6 s"}, legs, False, time.time())
+    assert armed[-1] == (M, 0.07, "jupiter")
     h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "aguardando o DEV do token"}, legs, False, time.time())
-    assert len(armed) == 1                                             # longe de passar: não arma
+    assert len(armed) == 2                                             # longe de passar: não arma
     h._bm_arm_check(pf, M, {}, {"estado": "fora", "motivo": "DEV scam"}, legs, False, time.time())
-    assert dis == [M, M]
+    assert dis == [M]
     cfg.pump_bm_armada = False
     h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "observando 1/30 s"}, legs, False, time.time())
-    assert len(armed) == 1
+    assert len(armed) == 2
 
 
 def test_boost_com_regras_proprias_usa_o_estado_da_real():
@@ -291,3 +293,52 @@ def test_compra_real_do_boost_comeca_sem_passar_pela_fila():
         await asyncio.sleep(0)
     asyncio.run(go())
     assert ran == [("buy", "A", None)] and stub._rq.qsize() == 1      # a do BOOST já rodou; a outra ficou na fila
+
+
+def test_compra_armada_da_jupiter_na_pumpswap():
+    """0.32.527 (pedido do dono: armar quando começa a análise das carteiras): na PumpSwap a armada é a troca da Jupiter."""
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [])
+
+    class FakeJ:
+        async def prepare_swap(self, inp, out, amount, slip_bps, prio=None, urgent=False):
+            calls.append(("prep", slip_bps, urgent))
+            return {"ok": True, "raw": "JRAW", "blockhash": "BH", "lat": {"jup_cotar_ms": 30}}
+
+        async def send_prepared(self, raw, blockhash):
+            calls.append(("send", raw))
+            bal["tok"] = 90.0
+            return {"ok": True, "status": "confirmada", "signature": "js", "lat": {"confirmar_ms": 900}}
+    pr.jup = FakeJ()
+    assert asyncio.run(pr.arm_buy(M, 0.05, "jupiter")) == "armada"
+    assert pr.arm_info()[M]["estado"] == "armada" and calls == [("prep", 1500, False)]
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and calls[-1] == ("send", "JRAW") and r["tentativas"][0]["via"] == "compra armada Jupiter"
+    assert r["lat"]["armada"] is True and pr.arm_info()[M]["estado"] == "usada"
+
+
+def test_compra_armada_da_jupiter_recusada_monta_de_novo_e_depois_pumpportal():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"ok": True, "status": "confirmada", "signature": "p"}], jup_ok=False)
+
+    async def send_prepared(raw, blockhash):
+        return {"ok": False, "status": "falhou", "reason": "0x1771", "lat": {}}
+    pr.jup = types.SimpleNamespace(send_prepared=send_prepared)
+    pr._armed = {M: {"raw": "J", "blockhash": "B", "amt": 0.05, "pool": "jupiter", "t": time.time(), "sol": 1.0, "tok": 0.0}}
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and [x["via"] for x in r["tentativas"]] == ["compra armada Jupiter", "jupiter", "PumpPortal pump-amm"]
+    assert pr.arm_info()[M]["estado"] == "recusada"
+
+
+def test_status_da_compra_armada_para_a_coluna():
+    pr = real()
+    pf = types.SimpleNamespace(real=pr)
+    pr._arm_note(M, "armada", "0.05 SOL · Jupiter", "jupiter")
+    pr._armed = {M: {"t": time.time() - 5}}
+    st = PumpFun.bm_arm_status(pf, M)
+    assert st["estado"] == "armada" and 4 <= st["idade_s"] <= 6 and st["vence_s"] > 20
+    pf._bm_arm_why = {"Outro": ("limite de 3 compras armadas", time.time())}
+    assert PumpFun.bm_arm_status(pf, "Outro")["estado"] == "não armou"
+    assert PumpFun.bm_arm_status(pf, "Nada") is None
