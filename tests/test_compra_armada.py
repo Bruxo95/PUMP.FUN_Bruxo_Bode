@@ -44,17 +44,28 @@ def wire(pr, bal, calls, tx_res, jup_ok=True):
     pr.balances, pr._tx, pr._jup, pr._sol_change = balances, tx, jup, solc
 
 
-def test_slippage_na_pumpswap_vai_para_a_jupiter_e_guarda_as_tentativas():
+def test_pumpswap_compra_primeiro_pela_jupiter_e_guarda_as_tentativas():
+    """0.32.526 (AID, DEBTCAT, PEPMAS, LEOPOLD: a PumpPortal recusou todas na PumpSwap com 0x1774): Jupiter primeiro."""
     pr, bal, calls = real(), {"tok": 0.0}, []
-    wire(pr, bal, calls, [{"status": "falhou", "reason": "{'InstructionError': [3, {'Custom': 6004}]}"}])
+    wire(pr, bal, calls, [])
     PumpReal.pool_hint[M] = "pump-amm"
     r = asyncio.run(pr.buy(M, 0.05))
-    # antes: PumpSwap 15% → PumpSwap 30% → Jupiter; agora vai direto para a Jupiter, sem subir a slippage
-    assert r["ok"] and [c[0] for c in calls] == ["pp", "jupiter"] and calls[0][1] == "pump-amm"
-    t = r["tentativas"]
-    assert [x["via"] for x in t] == ["PumpPortal pump-amm", "jupiter"]
-    assert t[0]["res"] == "falhou" and "6004" not in str(t[1]) and t[1]["res"] == "comprou"
-    assert all(isinstance(x["ms"], int) for x in t)
+    assert r["ok"] and [c[0] for c in calls] == ["jupiter"] and calls[0][1] == 1500
+    assert [x["via"] for x in r["tentativas"]] == ["jupiter"] and r["tentativas"][0]["res"] == "comprou"
+    assert isinstance(r["tentativas"][0]["ms"], int) and r["t_conf"] > 0
+
+
+def test_jupiter_sem_comprar_tenta_a_pumpportal_na_pumpswap_uma_vez():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"ok": True, "status": "confirmada", "signature": "s"}], jup_ok=False)
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and [c[0] for c in calls] == ["jupiter", "pp"] and calls[1][1] == "pump-amm"
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"status": "falhou", "reason": "{'Custom': 6004}"}], jup_ok=False)
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert not r["ok"] and len(r["tentativas"]) == 2
 
 
 def test_curva_completa_vai_para_a_pumpswap():
@@ -162,17 +173,18 @@ def test_boost_arma_quando_falta_pouco_e_desarma_quando_sai():
     pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=dis.append)
     legs = [("sim", cfg)]
     h = hub_stub()
-    h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "aguardando compras: 50 de 80 nos últimos 5 min"}, legs, False, time.time())
-    assert armed == [(M, 0.07, "pump-amm")]
-    h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "observando 10/30 s"}, legs, False, time.time())
-    assert armed[-1][2] == "auto"
-    h._bm_arm_check(pf, M, {}, {"estado": "esperar", "motivo": "aguardando o DEV do token"}, legs, False, time.time())
-    assert len(armed) == 2                                             # longe de passar: não arma
+    h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "aguardando compras: 50 de 80 nos últimos 5 min"}, legs, False, time.time())
+    assert armed == [(M, 0.07, "auto")]
+    # 0.32.526: token que migrou (PumpSwap) compra pela Jupiter primeiro — não arma a PumpPortal
+    h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "observando 10/30 s"}, legs, False, time.time())
+    assert len(armed) == 1 and dis == [M]
+    h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "aguardando o DEV do token"}, legs, False, time.time())
+    assert len(armed) == 1                                             # longe de passar: não arma
     h._bm_arm_check(pf, M, {}, {"estado": "fora", "motivo": "DEV scam"}, legs, False, time.time())
-    assert dis == [M]
+    assert dis == [M, M]
     cfg.pump_bm_armada = False
-    h._bm_arm_check(pf, M, {}, {"estado": "esperar", "motivo": "observando 1/30 s"}, legs, False, time.time())
-    assert len(armed) == 2
+    h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "observando 1/30 s"}, legs, False, time.time())
+    assert len(armed) == 1
 
 
 def test_boost_com_regras_proprias_usa_o_estado_da_real():
@@ -181,8 +193,8 @@ def test_boost_com_regras_proprias_usa_o_estado_da_real():
     rc = types.SimpleNamespace(pump_bm_sol=0.12, pump_bm_panic_on=False)
     pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=lambda m: None)
     uu = {"estado": "fora", "motivo": "x", "real": {"estado": "esperar", "motivo": "10 maiores com 35% (máximo 30%)"}}
-    hub_stub()._bm_arm_check(pf, M, {}, uu, [("sim", cfg), ("real", rc)], True, time.time())
-    assert armed == [(M, 0.12, "pump-amm")]
+    hub_stub()._bm_arm_check(pf, M, {"kind": "novo"}, uu, [("real", rc), ("sim", cfg)], True, time.time())
+    assert armed == [(M, 0.12, "auto")]
 
 
 def test_opcao_comeca_ligada_e_aparece_nas_regras():
@@ -239,3 +251,43 @@ def test_pumpreal_usa_a_jupiter_rapida_na_compra():
     assert r["ok"] and calls == [("fast", 1500)] and r["lat"]["confirmar_ms"] == 500
     asyncio.run(pr._jup(M, SOL_MINT, 10, 1500))             # venda continua pelo caminho de antes
     assert calls[-1] == ("lento",)
+
+
+def test_saldo_baixo_nao_envia_pela_jupiter_e_e_lido_em_paralelo():
+    """0.32.526: na compra pela Jupiter o saldo é lido junto com a cotação e conferido só antes de enviar."""
+    pr = real()
+    order = []
+
+    async def balances(mint, zero_ok=False):
+        order.append("saldo")
+        return 0.03, 0.0
+
+    class FakeJ:
+        async def fast_swap(self, inp, out, amount, slip_bps, prio=None, gate=None):
+            order.append("cotou")
+            why = await gate()
+            if why:
+                return {"ok": False, "status": "não executou", "reason": why, "gate": True}
+            order.append("enviou")
+            return {"ok": True}
+    pr.balances, pr.jup = balances, FakeJ()
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert not r["ok"] and "saldo insuficiente" in r["reason"] and "enviou" not in order and "cotou" in order
+
+
+def test_compra_real_do_boost_comeca_sem_passar_pela_fila():
+    """0.32.526: com o laço da REAL rodando, a compra do BOOST vira tarefa na hora (não espera a volta do BOOST terminar)."""
+    ran = []
+    stub = types.SimpleNamespace(_rq=None, _real_loop_on=True)
+
+    async def run(kind, it, lock, sem):
+        ran.append((kind, it["mint"], sem))
+    stub._real_run = run
+
+    async def go():
+        PumpFun._rq_put(stub, ("buy", {"mint": "A", "pos_cfg": {"origem": "boostmig"}}))
+        PumpFun._rq_put(stub, ("buy", {"mint": "B", "pos_cfg": {"origem": "explorar"}}))
+        await asyncio.sleep(0)
+    asyncio.run(go())
+    assert ran == [("buy", "A", None)] and stub._rq.qsize() == 1      # a do BOOST já rodou; a outra ficou na fila

@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "4ab8ff6e6c70e133c3826be8524da6b71da2a1cb",
-    "application_version": "0.32.525 · 2026-11-28 · Compra REAL pela Jupiter sem fila (de ~9 s para ~1–2 s)",
+    "repository_reference": "341838e1fe66414ab129809c55b0d82bedb44a98",
+    "application_version": "0.32.526 · 2026-11-28 · Compra REAL do BOOST: Jupiter primeiro na PumpSwap e sem fila",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "1e00d16644b44e28b63c2ea611eedf1443970123db852b858a3a83c0373ee113",
+      "app/version.py": "a74eb3d1dcb2a7749e90d90342314f356780bcaa247783f3a394fbd645b8cd2f",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "ba3fc6047a8efc4b177e48af08b730d14b0209514eff76243ba91c61315f1e16"
+  "pdf_sha256": "c34ae8f66ded01b19334aeb60c45d01074226be77a8a6a1af1244460c7a34971"
 }

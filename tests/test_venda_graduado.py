@@ -96,14 +96,15 @@ def _prb(results, real_on=True):
 def test_compra_de_graduado_vai_na_pumpswap_e_depois_na_jupiter():
     """0.32.430 (DESPAIR do BOOST, 21/11 18:14): compra de token graduado não tenta a curva. 0.32.524 (pedido do dono: não perder
     tempo repetindo a mesma rota com mais slippage): preço andou na PumpSwap → Jupiter com a mesma slippage; Jupiter é a última."""
-    pr, calls = _prb([{"ok": False, "reason": "{'Custom': 6004}"}, {"ok": True, "signature": "j"}])
+    # 0.32.526: na PumpSwap a Jupiter vem primeiro (a PumpPortal recusava todas com 0x1774); a PumpPortal fica de reserva
+    pr, calls = _prb([{"ok": True, "signature": "j"}])
     PumpReal.pool_hint[M] = "pump-amm"
     r = asyncio.run(pr.buy(M, 0.05))
-    assert r["ok"] and calls == [("pp", "pump-amm", None), ("jupiter", None, 15.0)]
-    pr, calls = _prb([{"ok": False, "reason": "{'Custom': 6004}"}, {"ok": False, "reason": "0x1771"}])
+    assert r["ok"] and calls == [("jupiter", None, 15.0)]
+    pr, calls = _prb([{"ok": False, "reason": "0x1771"}, {"ok": False, "reason": "{'Custom': 6004}"}])
     PumpReal.pool_hint[M] = "pump-amm"
     r = asyncio.run(pr.buy(M, 0.05))
-    assert not r["ok"] and len(calls) == 2 and len(r["tentativas"]) == 2
+    assert not r["ok"] and calls == [("jupiter", None, 15.0), ("pp", "pump-amm", None)] and len(r["tentativas"]) == 2
 
 
 def test_saldo_lido_em_paralelo_com_a_montagem():
@@ -127,11 +128,11 @@ def test_saldo_lido_em_paralelo_com_a_montagem():
         return {"ok": True, "signature": "s", "status": "confirmada"}
     pr.balances, pr._tx = balances, tx
     pr._sol = 1.0
-    PumpReal.pool_hint[M] = "pump-amm"
+    PumpReal.pool_hint.pop(M, None)                       # 0.32.526: PumpPortal (curva); na PumpSwap a Jupiter vem primeiro
     r = asyncio.run(pr.buy(M, 0.05))
     assert r["ok"] and order.index("montou") < order.index("saldo:terminou") < order.index("enviou")
     order.clear()
     pr._sol = 0.03
-    PumpReal.pool_hint[M] = "pump-amm"
+    PumpReal.pool_hint.pop(M, None)
     r = asyncio.run(pr.buy(M, 0.05))
     assert not r["ok"] and "saldo insuficiente" in r["reason"] and "enviou" not in order

@@ -5375,6 +5375,23 @@ class PumpFun:
                    action="FICTÍCIA desfeita", reason=f"cópia exata: a real não comprou ({why})", sim_id=sim_id)
 
     def _rq_put(self, item) -> None:
+        # 0.32.526 (dono, LEOPOLD 28/11: "deixar 1 s no máximo"): a compra REAL do BOOST não passa pela fila — a tarefa é criada
+        # aqui mesmo e começa na próxima volta do laço (a fila só era lida depois que a volta inteira do BOOST terminava: ~0,3 s)
+        kind, it = item
+        if (kind == "buy" and self.__dict__.get("_real_loop_on") and isinstance(it, dict)
+                and (it.get("pos_cfg") or {}).get("origem") == "boostmig"):
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+            if loop is not None:
+                locks = self.__dict__.setdefault("_real_locks", {})
+                lock = locks.setdefault(it.get("mint") or "", asyncio.Lock())
+                tasks = self.__dict__.setdefault("_real_tasks", set())
+                task = apiusage.run_as("Execução real", self._real_run(kind, it, lock, None))
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+                return
         if self._rq is None:
             self._rq = asyncio.Queue()
         self._rq.put_nowait(item)
@@ -5421,7 +5438,8 @@ class PumpFun:
         O SOL gasto/recebido vem da própria transação (`_sol_change`), então ordens simultâneas não se misturam."""
         if self._rq is None:
             self._rq = asyncio.Queue()
-        sem, locks, tasks = asyncio.Semaphore(self.REAL_PARALLEL), {}, set()
+        sem, locks, tasks = asyncio.Semaphore(self.REAL_PARALLEL), self.__dict__.setdefault("_real_locks", {}), set()
+        self._real_loop_on = True
         while True:
             kind, it = await self._rq.get()
             mint = it.get("mint") or next((p["mint"] for p in self.positions() if p["id"] == it.get("id")), None) or str(it.get("id"))
@@ -6459,15 +6477,21 @@ class PumpReal:
         r = str(reason or "")
         return "'Custom': 6063" in r or "0x17af" in r or "UnsupportedQuoteMint" in r
 
-    async def _jup(self, inp: str, out: str, amount: int, slip_bps: int) -> dict:
+    async def _jup(self, inp: str, out: str, amount: int, slip_bps: int, gate=None) -> dict:
         """Troca pela Jupiter (melhor rota entre as DEXs) — para tokens fora da pump.fun."""
         if self.jup is None:
             return {"status": "não executou", "reason": "Jupiter indisponível"}
         # 0.32.525: compra REAL pela Jupiter com UMA cotação e sem esperar a fila de consultas (fast_swap)
         fast = getattr(self.jup, "fast_swap", None) if inp == SOL_MINT else None
-        r = await (fast(inp, out, amount, slip_bps, prio="high") if fast else self.jup._dex_swap(inp, out, amount, slip_bps=slip_bps, prio="high"))
+        if fast is not None:
+            r = await (fast(inp, out, amount, slip_bps, prio="high", gate=gate) if gate is not None
+                       else fast(inp, out, amount, slip_bps, prio="high"))
+        else:
+            if gate is not None and (why := await gate()):
+                return {"status": "não executou", "reason": why, "gate": True, "ok": False}
+            r = await self.jup._dex_swap(inp, out, amount, slip_bps=slip_bps, prio="high")
         return {"status": r.get("status") or ("confirmada" if r.get("ok") else "falhou"), "signature": r.get("signature"),
-                "reason": r.get("reason"), "ok": bool(r.get("ok")), "lat": r.get("lat")}
+                "reason": r.get("reason"), "ok": bool(r.get("ok")), "lat": r.get("lat"), "gate": r.get("gate")}
 
     TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
     CLOSE_FEE_SOL = 0.000005                     # taxa base de uma transação com 1 assinatura
@@ -6608,7 +6632,9 @@ class PumpReal:
         rs = str(reason or "")
         jup = ("jupiter", None, None)
         if via == "jupiter":
-            return None
+            # 0.32.526: na PumpSwap a Jupiter vem primeiro; se ela não comprou (sem rota, preço), tenta a PumpPortal na PumpSwap uma vez
+            pp = ("pumpportal", "pump-amm", None)
+            return pp if pool == "pump-amm-first" and pp not in done and not pp_down and not self.other_quote(rs) else None
         if via == "armada":
             cand = [("pumpportal", pool, None), jup]
         elif pp_down or self.other_quote(rs):
@@ -6660,6 +6686,12 @@ class PumpReal:
             route = ("jupiter", None, None)
         elif armed is not None:
             route = ("armada", pool0, None)
+        elif pool0 == "pump-amm":
+            # 0.32.526 (dono, 28/11: AID, DEBTCAT, PEPMAS e LEOPOLD): desde que o valor da REAL passou para 0,05 SOL, TODA compra
+            # pela PumpPortal na PumpSwap foi recusada com 0x1774 (armada e montada na hora, 4 de 4), e antes ela gastava ~25% a
+            # mais que o pedido (0,125–0,15 SOL). A Jupiter gastou exatamente o pedido (0,0515 · 0,064 · 0,1015) e, com uma cotação
+            # só, comprou em 1,4 s. Token que já está na PumpSwap compra primeiro pela Jupiter; a PumpPortal fica de reserva.
+            route = ("jupiter", None, None)
         else:
             # pump.fun: curva → se a curva já completou (token graduou), PumpSwap → se ainda falhar, Jupiter.
             # 0.32.430 (DESPAIR do BOOST, 21/11 18:14): token que já graduou compra direto na PumpSwap
@@ -6682,15 +6714,23 @@ class PumpReal:
                 r = await self._send_prepared({**armed, "lat": {"armada": True,
                                                                 "armada_idade_ms": round((time.time() - float(armed["t"])) * 1000)}})
             elif via == "jupiter":
-                if not gated:
-                    gated = True
-                    why = await gate()
-                    if why:
-                        return fail(why)
                 # 0.31.48: token da pump.fun na Jupiter (reserva) usa a slippage da carteira real; com 3% fixo a compra do
                 # SPAWN falhou com "slippage excedido (0x1771)" em 27/10/2026
                 pslip = int(float(slip if slip is not None else base) * 100)
-                r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip))
+                import inspect
+                if not gated and "gate" in inspect.signature(self._jup).parameters:
+                    # 0.32.526: o saldo é conferido em paralelo com a cotação e a montagem, só antes de enviar
+                    gated = True
+                    r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip), gate=gate)
+                    if r.get("gate"):
+                        return fail(r.get("reason"))
+                else:
+                    if not gated:
+                        gated = True
+                        why = await gate()
+                        if why:
+                            return fail(why)
+                    r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip))
             else:
                 body = {"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool}
                 if slip is not None:
@@ -6730,7 +6770,8 @@ class PumpReal:
                 break
             if r.get("status") == "pendente":     # SEC-04: ainda pode entrar — outra rota compraria duas vezes
                 break
-            route = self._next_buy_route(via, pool, r.get("reason"), pp_down, done)
+            route = self._next_buy_route(via, "pump-amm-first" if (via == "jupiter" and pool0 == "pump-amm" and not other) else pool,
+                                         r.get("reason"), pp_down, done)
         self._tacc = None                                # 0.32.402: a compra pode ter criado uma conta de token: lista de novo
         if not bal_task.done():
             bal_task.cancel()

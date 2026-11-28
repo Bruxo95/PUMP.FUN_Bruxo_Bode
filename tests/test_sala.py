@@ -125,7 +125,7 @@ def test_sala_usa_o_visual_da_sala_live():
     html = open(os.path.join(WEB, "sala.html"), encoding="utf-8").read()
     assert "const HI = true;" in js and "function salaFit()" in js and 'box.classList.contains("logline")' in js
     assert '<div class="log logline" id="log"></div>' in html and 'class="box logb"' not in html
-    assert "calc((100cqi - 36px) / 14)" in html and ".grid.fit{" in html
+    assert "calc((100cqi - 36px) / 17)" in html and ".grid.fit{" in html
 
 
 def test_botao_sala_de_toda_pagina_abre_a_sala_e_trocar_rede_lista_todos():

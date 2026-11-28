@@ -1330,7 +1330,7 @@
     else {
       const sorted = P.slice().sort((a, b) => (b.pnl_now_pct || 0) - (a.pnl_now_pct || 0));
       // 0.32.300 (pedido do dono): coluna Hora com o horário de entrada
-      const hr = (p) => { const t = tms(p.opened_at); return t ? hms(t, { hour: "2-digit", minute: "2-digit" }) : "–"; };
+      const hr = (p) => { const t = tms(p.opened_at); return t ? hms(t, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–"; };   // 0.32.526: com segundos
       box.innerHTML = '<div class="ph"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Hora", "Time") + "</span><span>" + tr("Entrada", "In") + "</span><span>" + tr("Agora", "Now") + "</span><span>%</span></div>" +
         sorted.map((p) => { const ins = +p.sol_in || 0, nowv = ins + (+p.pnl_now_sol || 0);
           return '<div class="pr"><span>' + symL(p) + '</span><span class="hr" title="' + tr("entrou às ", "bought at ") + esc(new Date(tms(p.opened_at) || 0).toLocaleString("pt-BR")) + '">' + hr(p) + "</span><span>" + $v(ins) + '</span><span class="' + cls(p.pnl_now_sol) + '">' + $v(nowv) +
@@ -1342,7 +1342,7 @@
       $("holdN").textContent = HL.length ? "(" + HL.length + ")" : "";
       $("hold").innerHTML = '<div class="ph"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Hora", "Time") + "</span><span>" + tr("Custou", "Cost") + "</span><span>" + tr("Agora", "Now") + "</span><span>%</span></div>" +
         HL.slice().sort((a, b) => (b.pnl_now_pct || 0) - (a.pnl_now_pct || 0)).map((p) => { const ins = +p.sol_in || 0, nowv = ins + (+p.pnl_now_sol || 0), t = tms(p.opened_at);
-          return '<div class="pr" title="' + tr("parte guardada no alvo: só sai quando você vende (Carteira → Shitcoin hold)", "kept part") + '"><span>' + symL(p) + '</span><span class="hr">' + (t ? hms(t, { hour: "2-digit", minute: "2-digit" }) : "–") + "</span><span>" + $v(ins) +
+          return '<div class="pr" title="' + tr("parte guardada no alvo: só sai quando você vende (Carteira → Shitcoin hold)", "kept part") + '"><span>' + symL(p) + '</span><span class="hr">' + (t ? hms(t, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–") + "</span><span>" + $v(ins) +
             '</span><span class="' + cls(p.pnl_now_sol) + '">' + $v(nowv) + '</span><span class="pc ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span></div>"; }).join("");
     }
     // 0.32.305 (pedido do dono): Histórico das posições fechadas embaixo das abertas
@@ -1354,7 +1354,7 @@
       HS.map((t) => { const ins = +t.sol_in || 0, out = ins + (+t.pnl_sol || 0), lu = +t.pnl_sol || 0;
         // 0.32.498 (pedido do dono): lucro na mesma moeda escolhida (US$, SOL ou ETH), com o sinal
         const luTxt = PRIV() ? "•••" : (lu > 0 ? "+" : lu < 0 ? "−" : "") + $v(Math.abs(lu));
-        return '<div class="pr h6" title="' + esc((EN() ? motivo(t.motivo) : (t.motivo || "")) + tr(" · entrou ", " · in ") + hm(t.opened_at) + tr(", saiu ", ", out ") + hm(t.closed_at)) + '"><span>' + symL(t) + '</span><span class="hr">' + hm(t.closed_at) +
+        return '<div class="pr h6" title="' + esc((EN() ? motivo(t.motivo) : (t.motivo || "")) + tr(" · entrou ", " · in ") + hms(tms(t.opened_at) || 0, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + tr(", saiu ", ", out ") + hm(t.closed_at)) + '"><span>' + symL(t) + '</span><span class="hr">' + hm(t.closed_at) +
           "</span><span>" + (ins ? $v(ins) : "–") + '</span><span class="' + cls(t.pnl_sol) + '">' + (ins ? $v(out) : sol(t.pnl_sol)) + '</span><span class="' + cls(lu) + '">' + luTxt + '</span><span class="pc ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span></div>" + mcLineT(t); }).join("");
     const items = S.trades.slice(0, 8).map((t) => ({ t: tms(t.closed_at), h: '<span class="' + cls(t.pnl_sol) + '">' + icon((t.pnl_sol || 0) > 0 ? "trophy" : "skull", 1) + "SELL " + sym(t) + " " + pct(t.pnl_pct) + " (" + sol(t.pnl_sol) + ")</span>" }))
       .concat(P.slice(0, 8).map((p) => ({ t: tms(p.opened_at), h: '<span class="up">' + icon("coin", 1) + "BUY " + sym(p) + (PRIV() ? "" : " " + Number(p.sol_in || 0).toFixed(DEC) + " " + U) + "</span>" })))

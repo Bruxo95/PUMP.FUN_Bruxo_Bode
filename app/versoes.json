@@ -3380,6 +3380,11 @@
    "versao": "0.32.525",
    "inicio": "2026-11-28T20:50:40+00:00",
    "titulo": "Compra REAL pela Jupiter sem fila (de ~9 s para ~1–2 s)"
+  },
+  {
+   "versao": "0.32.526",
+   "inicio": "2026-11-28T21:22:20+00:00",
+   "titulo": "Compra REAL do BOOST: Jupiter primeiro na PumpSwap e sem fila"
   }
  ]
 }

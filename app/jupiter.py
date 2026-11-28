@@ -277,7 +277,7 @@ class JupiterWallet:
         return {"ok": st == "confirmada", "signature": sig, "status": st, "reason": err,
                 "out": int(q.get("outAmount") or 0), "venue": venue, "quotes": allq}
 
-    async def fast_swap(self, inp: str, out: str, amount: int, slip_bps: int, prio: str | None = "high") -> dict:
+    async def fast_swap(self, inp: str, out: str, amount: int, slip_bps: int, prio: str | None = "high", gate=None) -> dict:
         """0.32.525 (AID do BOOST, 28/11 21:43: a compra REAL pela Jupiter levou 9,4 s). O _dex_swap cota em 4 lugares, um
         depois do outro (Raydium, Orca, Meteora e a rota da Jupiter; os 3 primeiros nunca têm o pool de um token da pump.fun
         e ainda tentam de novo), e cada consulta espera a vez na fila de 50 por minuto (1,2 s cada) junto com as cotações do
@@ -293,12 +293,17 @@ class JupiterWallet:
         except Exception as e:
             return {"ok": False, "status": "falhou", "reason": f"erro ao montar a transação ({str(e)[:100]})"}
         t2 = time.monotonic()
+        if gate is not None:                     # 0.32.526: o saldo é lido em paralelo e conferido só antes de enviar
+            why = await gate()
+            if why:
+                return {"ok": False, "status": "não executou", "reason": why, "gate": True}
+        t3 = time.monotonic()
         sig, st, err = await self._send_and_confirm(raw, fast=True)
         if st == "pendente":
             st, err = await txguard.reconcile(self._rpc, sig, blockhash)
         return {"ok": st == "confirmada", "signature": sig, "status": st, "reason": err, "out": int(q.get("outAmount") or 0),
                 "lat": {"jup_cotar_ms": round((t1 - t0) * 1000), "jup_montar_ms": round((t2 - t1) * 1000),
-                        "confirmar_ms": round((time.monotonic() - t2) * 1000)}}
+                        "saldo_ms": round((t3 - t2) * 1000), "confirmar_ms": round((time.monotonic() - t3) * 1000)}}
 
     async def usdc_to_sol(self, usdc: float, preview: bool = False) -> dict:
         """Troca USDC por SOL na carteira do bot (melhor rota/DEX). preview=True só cota, não troca."""

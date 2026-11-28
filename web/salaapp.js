@@ -28,6 +28,7 @@
     return n + (u == null ? "" : ' <small class="sau">' + usd(u, sign) + "</small>");
   };
   const hm = (t) => (t ? new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "–");
+  const hms = (t) => (t ? new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–");   // 0.32.526: entrada com segundos
   const dur = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min"; };
   const dayLab = (t) => {
     const d = new Date(t), h = new Date(); h.setHours(0, 0, 0, 0);
@@ -101,7 +102,7 @@
         const t = tms(p.opened_at), ins = +p.sol_in || 0;
         return '<button type="button" class="sacard ' + cls(p.pnl_now_pct) + '" data-sadet="' + esc(id) + '"><span class="sct"><b>' + sy(p) + "</b>" +
           (p.aba ? '<em class="saab">' + esc(p.aba) + "</em>" : "") + '</span><span class="scp ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span>" +
-          '<span class="scl">entrou ' + hm(t) + " · há " + dur((Date.now() - t) / 1000) + "</span>" +
+          '<span class="scl">entrou ' + hms(t) + " · há " + dur((Date.now() - t) / 1000) + "</span>" +
           '<span class="scv">' + amt(ins) + ' → <span class="' + cls(p.pnl_now_sol) + '">' + amt(ins + (+p.pnl_now_sol || 0)) + "</span></span>" + bmTag(p) +
           (SA().mcLine ? SA().mcLine(p) : "") + "</button>";                    // 0.32.487: market cap na entrada × agora
       }).join("");
@@ -152,7 +153,7 @@
       const ins = +t.sol_in || 0;
       html += '<button type="button" class="sacard ' + cls(t.pnl_sol) + '" data-sadet="' + esc(id) + '"><span class="sct"><b>' + sy(t) + "</b>" +
         (t.aba ? '<em class="saab">' + esc(t.aba) + "</em>" : "") + '</span><span class="scp ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span>" +
-        '<span class="scl">' + hm(tms(t.opened_at)) + " → " + hm(ct) + (t.motivo ? " · " + esc(String(t.motivo).slice(0, 60)) : "") + "</span>" +
+        '<span class="scl">' + hms(tms(t.opened_at)) + " → " + hm(ct) + (t.motivo ? " · " + esc(String(t.motivo).slice(0, 60)) : "") + "</span>" +
         '<span class="scv">' + (ins ? amt(ins) + " · " : "") + '<span class="' + cls(t.pnl_sol) + '">' + amt(+t.pnl_sol || 0, true) + "</span></span>" + bmTag(t) + "</button>";
     });
     if (!R.length) html = '<p class="saempty">Nenhum trade fechado com esse filtro.</p>';

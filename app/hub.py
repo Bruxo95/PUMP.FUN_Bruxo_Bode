@@ -1935,7 +1935,7 @@ class PumpHub:
         com a compra REAL montada e assinada (refeita a cada ~20 s). Quando o BOOST decide entrar, a REAL só envia. Token que
         saiu da lista ("fora") perde a compra armada. Usa o estado da volta anterior; nunca espera nem para o BOOST."""
         try:
-            leg, c = legs[-1] if own else legs[0]
+            leg, c = next(x for x in legs if x[0] == "real") if own else next(x for x in legs if x[0] == "sim")
             u = uu.get("real", {}) if own else uu
             est, why = u.get("estado"), str(u.get("motivo") or "")
             if est == "fora":
@@ -1944,6 +1944,11 @@ class PumpHub:
             if est != "esperar" or not getattr(pf.cfg, "pump_real_enabled", False) or not getattr(pf.cfg, "pump_bm_armada", True):
                 return
             if not (why.startswith(PumpHub.BM_ARM_NEAR) or "conferindo as carteiras" in why):
+                return
+            if b.get("kind") != "novo":
+                # 0.32.526: token na PumpSwap compra primeiro pela Jupiter (a PumpPortal recusava todas, 0x1774); a montagem da
+                # Jupiter leva ~50 ms, então só o token novo (curva, PumpPortal) fica com a compra armada
+                pf.bm_disarm(m)
                 return
             amt = float(getattr(c, "pump_bm_sol", 0.05))
             if hasattr(pf, "bm_step_peek"):
@@ -1967,7 +1972,9 @@ class PumpHub:
         # 0.32.394 (pedido do dono): com "REAL usa regras próprias", a REAL decide a entrada e a saída com as regras da REAL
         # (pump_bmr_*), separada da fictícia; sem ela, a REAL vai junto com a fictícia como antes.
         own = real and bool(getattr(pf.cfg, "pump_bmr_on", False))
-        legs = [("sim", pf.cfg)] + ([("real", RealCfg(pf.cfg))] if own else [])
+        # 0.32.526 (dono: "1 s no máximo"): com regras próprias a REAL é decidida primeiro (a compra dela sai antes da fictícia
+        # registrar a dela; são milissegundos para a fictícia, que nunca espera a REAL)
+        legs = ([("real", RealCfg(pf.cfg))] if own else []) + [("sim", pf.cfg)]
         if getattr(pf, "bm_real_note", None):
             pf.bm_real_note = {k: v for k, v in pf.bm_real_note.items() if now - float(v.get("t") or now) < 86400}
         for m, b in list(bm.items.items()):
@@ -2073,6 +2080,8 @@ class PumpHub:
                     log.warning("boost (modo pânico): %s", str(e)[:160])
                 r = pf.manual_buy(m, t=now, auto=auto, origem="boostmig", target=target, amt_sol=amt, pos_rules=rules)
                 sim, rr = str(r.get("sim") or ""), str(r.get("real") or "")
+                if rr.startswith("enviando"):
+                    await asyncio.sleep(0)             # 0.32.526: deixa a compra REAL (tarefa já criada) começar agora, não no fim da volta
                 later = False
                 if real and (leg == "real" or not own) and not rr.startswith("enviando") and not r.get("error"):
                     # 0.32.442 (dono, BRUISER 24/11: "liguei a REAL e só comprou na fictícia"): a REAL não ser enviada era silencioso

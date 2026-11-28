@@ -50,6 +50,6 @@ def test_compra_pula_para_a_jupiter_quando_a_pumpportal_nao_responde():
     async def solc(sig):
         return -0.05
     pr.balances, pr._tx, pr._jup, pr._sol_change = balances, tx, jup, solc
-    PumpReal.pool_hint[M] = "pump-amm"
+    PumpReal.pool_hint.pop(M, None)                  # 0.32.526: token na curva (na PumpSwap a Jupiter já vem primeiro)
     r = asyncio.run(pr.buy(M, 0.05))
-    assert r["ok"] and calls == [("pp", "pump-amm"), ("jupiter",)]
+    assert r["ok"] and calls == [("pp", "auto"), ("jupiter",)]
