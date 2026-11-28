@@ -1,2 +1,2 @@
 """Versão mostrada no rodapé do painel e em /health (para conferir se o redeploy pegou)."""
-VERSION = "0.32.528 · 2026-11-28 · BOOST: compra armada na PumpSwap também quando a análise das carteiras começa cedo"
+VERSION = "0.32.529 · 2026-11-28 · BOOST: sanfona do Para voltar ao saldo, investido × ganho do dia em dólar e etiqueta do BOOST na Sala do PC"

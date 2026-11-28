@@ -550,6 +550,18 @@
     const up = b >= a, d = a ? (b / a - 1) * 100 : 0;
     return '<div class="prmc">MC ' + tr("entrada", "entry") + ' <b class="prmc-in">' + kfmt(a) + '</b> · ' + rot + ' <span class="' + (up ? "up" : "down") + '"><b>' + kfmt(b) + "</b>" + (up ? " ▲ +" : " ▼ ") + d.toFixed(1) + "%</span></div>";
   }
+  // 0.32.526 (pedido do dono, 28/11: "o do BOOST da Sala tem que ter no desktop também"): na linha de baixo de cada moeda,
+  // se o trade do BOOST entrou com o BOOST EXTRA (+%), com menos (−%) ou com o valor normal (igual ao celular, 0.32.521)
+  function bmTagS(x) {
+    const st = x.bm_step || null, v = x.bm_pct != null ? +x.bm_pct : st ? +(st.esp ? st.pct : 0) || 0 : null;
+    if (v == null || isNaN(v)) return "";
+    const t = v > 0 ? tr("BOOST EXTRA +", "BOOST EXTRA +") + v + "%" : v < 0 ? "BOOST " + v + "%" : tr("valor normal", "normal size");
+    return '<span class="prbm ' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + (v > 0 ? "▲ " : "") + t + "</span>";
+  }
+  function withBm(line, x) {
+    const tag = bmTagS(x); if (!tag) return line;
+    return line ? line.replace(/<\/div>$/, " " + tag + "</div>") : '<div class="prmc">' + tag + "</div>";
+  }
   function mcLine(p) {
     if (!MCDESK) return "";
     const mc = mcOf(p);
@@ -1334,7 +1346,7 @@
       box.innerHTML = '<div class="ph"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Hora", "Time") + "</span><span>" + tr("Entrada", "In") + "</span><span>" + tr("Agora", "Now") + "</span><span>%</span></div>" +
         sorted.map((p) => { const ins = +p.sol_in || 0, nowv = ins + (+p.pnl_now_sol || 0);
           return '<div class="pr"><span>' + symL(p) + '</span><span class="hr" title="' + tr("entrou às ", "bought at ") + esc(new Date(tms(p.opened_at) || 0).toLocaleString("pt-BR")) + '">' + hr(p) + "</span><span>" + $v(ins) + '</span><span class="' + cls(p.pnl_now_sol) + '">' + $v(nowv) +
-            '</span><span class="pc ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span></div>" + mcLine(p); }).join("");
+            '</span><span class="pc ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span></div>" + withBm(mcLine(p), p); }).join("");
     }
     const hbx = $("holdBox"), HL = S.holds || [];
     if (hbx) {
@@ -1355,7 +1367,7 @@
         // 0.32.498 (pedido do dono): lucro na mesma moeda escolhida (US$, SOL ou ETH), com o sinal
         const luTxt = PRIV() ? "•••" : (lu > 0 ? "+" : lu < 0 ? "−" : "") + $v(Math.abs(lu));
         return '<div class="pr h6" title="' + esc((EN() ? motivo(t.motivo) : (t.motivo || "")) + tr(" · entrou ", " · in ") + hms(tms(t.opened_at) || 0, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + tr(", saiu ", ", out ") + hm(t.closed_at)) + '"><span>' + symL(t) + '</span><span class="hr">' + hm(t.closed_at) +
-          "</span><span>" + (ins ? $v(ins) : "–") + '</span><span class="' + cls(t.pnl_sol) + '">' + (ins ? $v(out) : sol(t.pnl_sol)) + '</span><span class="' + cls(lu) + '">' + luTxt + '</span><span class="pc ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span></div>" + mcLineT(t); }).join("");
+          "</span><span>" + (ins ? $v(ins) : "–") + '</span><span class="' + cls(t.pnl_sol) + '">' + (ins ? $v(out) : sol(t.pnl_sol)) + '</span><span class="' + cls(lu) + '">' + luTxt + '</span><span class="pc ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span></div>" + withBm(mcLineT(t), t); }).join("");
     const items = S.trades.slice(0, 8).map((t) => ({ t: tms(t.closed_at), h: '<span class="' + cls(t.pnl_sol) + '">' + icon((t.pnl_sol || 0) > 0 ? "trophy" : "skull", 1) + "SELL " + sym(t) + " " + pct(t.pnl_pct) + " (" + sol(t.pnl_sol) + ")</span>" }))
       .concat(P.slice(0, 8).map((p) => ({ t: tms(p.opened_at), h: '<span class="up">' + icon("coin", 1) + "BUY " + sym(p) + (PRIV() ? "" : " " + Number(p.sol_in || 0).toFixed(DEC) + " " + U) + "</span>" })))
       .sort((a, b) => b.t - a.t).slice(0, 12);

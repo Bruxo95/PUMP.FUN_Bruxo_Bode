@@ -2482,6 +2482,14 @@
     }
     return h + '</span><span class="perfxh" aria-hidden="true"><i>00h</i><i>06h</i><i>12h</i><i>18h</i><i>24h</i></span>';
   }
+  // 0.32.526 (pedido do dono, 28/11: "investido 20 dólares e foi ganho 2 ou 3, e diz ganho x% do valor investido no dia"):
+  // uma frase em dólar (e SOL) logo abaixo do título do período. Investido = soma das entradas do dia (o mesmo SOL pode voltar a entrar).
+  function perInvLine(p, preco) {
+    const inv = +p.investido_sol || 0, r = +p.saldo_sol || 0; if (!p.trades || !inv) return "";
+    const d = (v) => (preco ? usd(Math.abs(v) * preco, 2) : s4(Math.abs(v)) + " SOL"), pct = r / inv * 100, up = r >= 0;
+    return '<p class="perinv ' + (up ? "pos" : "neg") + '">' + (p.fechado ? "Neste dia" : "Hoje") + " você investiu <b>" + d(inv) + "</b> <small>(" + s4(inv) + " SOL)</small> e " +
+      (up ? "ganhou" : "perdeu") + ' <b class="' + (up ? "up" : "down") + '">' + d(r) + "</b> <small>(" + sg(r, " SOL") + ')</small> = <b class="' + (up ? "up" : "down") + '">' + (up ? "+" : "−") + f(Math.abs(pct), 1) + "%</b> do valor investido no dia.</p>";
+  }
   function perCard(p, anchor) {
     const velho = !!p.antes_do_recomeco, delta = p.saldo_carteira_sol == null ? p.saldo_sol || 0 : p.saldo_carteira_sol;     // 0.32.465
     const ini = anchor == null || velho ? null : anchor + (p.antes_sol || 0), fim = ini == null ? null : ini + delta, cp = ini ? (fim - ini) / ini * 100 : null;
@@ -2493,7 +2501,7 @@
     // não se misturar com o outro.
     const lado = !p.trades ? "zero" : (p.saldo_sol || 0) >= 0 ? "pos" : "neg";
     return '<section class="percard ' + lado + (p.fechado ? "" : " now") + '"><header><span class="pernum">' + p.rotulo + '</span><h3>Período ' + p.rotulo + '</h3><span class="muted">' + dia + '</span><span class="muted small perhoras">' + perHoras(p) + "</span>" +
-      (p.fechado ? '<span class="tag neutral">ENCERRADO</span>' : '<span class="tag win">EM ANDAMENTO</span>') + '<span class="sp"></span><b class="perres">' + (p.trades ? sg(p.saldo_sol, " SOL") + res(p.saldo_sol) : '<span class="muted">sem trades</span>') + "</b></header>" +
+      (p.fechado ? '<span class="tag neutral">ENCERRADO</span>' : '<span class="tag win">EM ANDAMENTO</span>') + '<span class="sp"></span><b class="perres">' + (p.trades ? sg(p.saldo_sol, " SOL") + res(p.saldo_sol) : '<span class="muted">sem trades</span>') + "</b></header>" + perInvLine(p, preco) +
       '<div class="perg">' +
       kp("Carteira no início", ini == null ? "–" : bal(ini), velho ? "antes do recomeço da carteira" : ini == null ? "carteira REAL: saldo do começo não é guardado" : p.recomecou_em ? "recomeçada em " + esc(dt(p.recomecou_em)) : "") +
       kp("Carteira no fim", fim == null ? "–" : bal(fim), cp == null ? "" : pc(cp) + " no período") +
@@ -2529,10 +2537,12 @@
           : '<span class="perrc-v up">✔ já passou: ' + sg(-fx.d, " SOL") + (preco ? " ≈ " + usd(-fx.d * preco, 2) : "") + "</span>") + "</li>";
     }).join("");
     const pico = ord.reduce((m, p) => { const v = perIni(p, anchor); return v != null && (m == null || v > m) ? v : m; }, null), fp = perFalta(pico, agora);
-    return '<section class="percard perrc"><header><h3>Para voltar ao saldo de cada período</h3><span class="sp"></span><span class="muted small">carteira agora: <b>' + s4(agora) + " SOL</b>" + (preco ? " ≈ " + usd(agora * preco, 2) : "") + "</span></header>" +
+    // 0.32.526 (pedido do dono, 28/11): vira sanfona e vem fechada; o resumo mostra quanto falta para o maior saldo
+    const resumo = fp && fp.d > 1e-9 ? '<span class="down small">faltam ' + s4(fp.d) + " SOL (+" + f(fp.pct, 1) + "%) para o maior saldo</span>" : '<span class="up small">no maior saldo</span>';
+    return '<details class="percard perrc"><summary><h3>Para voltar ao saldo de cada período</h3>' + resumo + '<span class="sp"></span><span class="muted small">carteira agora: <b>' + s4(agora) + " SOL</b>" + (preco ? " ≈ " + usd(agora * preco, 2) : "") + "</span></summary>" +
       (fp && fp.d > 1e-9 ? '<p class="perrc-top">Para voltar ao <b>maior saldo</b> (' + s4(pico) + " SOL) faltam <b>" + s4(fp.d) + " SOL</b>" + (preco ? " ≈ " + usd(fp.d * preco, 2) : "") + ': a carteira precisa subir <b class="down">+' + f(fp.pct, 1) + "%</b>.</p>"
         : '<p class="perrc-top up">A carteira está no maior saldo desde o período 01.</p>') +
-      "<ul>" + rows + '</ul><small class="muted">% = quanto a carteira de agora precisa subir para ficar igual ao saldo do começo daquele período. Dólar pela cotação do SOL de agora.</small></section>';
+      "<ul>" + rows + '</ul><small class="muted">% = quanto a carteira de agora precisa subir para ficar igual ao saldo do começo daquele período. Dólar pela cotação do SOL de agora.</small></details>';
   }
   async function openBmPer() {
     const rm = realMode();
