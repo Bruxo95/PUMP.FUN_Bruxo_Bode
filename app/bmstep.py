@@ -1,7 +1,7 @@
 """0.32.471 (pedido do dono, 26/11/2026): "mudar o valor depois de alguns trades" no BOOST.
 
 Depois de N compras com o valor normal, a compra seguinte vai com X% ACIMA do valor por entrada (o X de "depois de N") e a
-contagem recomeça. N é 3, 4 ou 5, fixo, ou sorteado a cada rodada entre os marcados. Só funções puras: o estado é um dicionário salvo junto das opções da conta.
+contagem recomeça. N é de 3 a 8, fixo, ou sorteado a cada rodada entre os marcados. Só funções puras: o estado é um dicionário salvo junto das opções da conta.
 
 Estado: {"sig": regra que gerou a contagem, "n": compras normais da rodada, "alvo": N da rodada, "devido": [N de compras com
 valor diferente que falharam e ainda precisam sair]}.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 
-PASSOS = (3, 4, 5)
+PASSOS = (3, 4, 5, 6, 7, 8)                      # 0.32.515: 6, 7 e 8 a pedido do dono
 
 
 def allowed(cfg) -> list[int]:
@@ -21,7 +21,8 @@ def allowed(cfg) -> list[int]:
     if mode in PASSOS:
         return [mode]
     if mode == 0:                                        # misturar
-        return [n for n in PASSOS if getattr(cfg, f"pump_bm_step_mix{n}", True)]
+        # 3–5 entram no sorteio por padrão; 6–8 só se marcados (0.32.515)
+        return [n for n in PASSOS if getattr(cfg, f"pump_bm_step_mix{n}", n <= 5)]
     return []
 
 

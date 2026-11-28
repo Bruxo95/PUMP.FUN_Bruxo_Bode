@@ -1569,7 +1569,7 @@
   }, true);
   // 0.32.394 (pedido do dono): regras próprias do BOOST para a REAL (pump_bmr_*) — a aba "Regras da REAL" é uma cópia das regras
   // da fictícia com as chaves trocadas; só ficam as regras por conta (as do servidor e as chaves de ligar ficam só na fictícia).
-  const BMR = ["sol", "step_on", "step_mode", "step_mix3", "step_mix4", "step_mix5", "step_pct3", "step_pct4", "step_pct5", "max_open", "enter_max_pct", "mig_age_max_min", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
+  const BMR = ["sol", "step_on", "step_mode", "step_mix3", "step_mix4", "step_mix5", "step_mix6", "step_mix7", "step_mix8", "step_pct3", "step_pct4", "step_pct5", "step_pct6", "step_pct7", "step_pct8", "max_open", "enter_max_pct", "mig_age_max_min", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
     "block_repeat", "block_scam", "vip_skip_repeat", "require_safety", "max_top10", "no_stop", "stop_pct", "trail_start",
     "trail_dist", "partial_on", "partial_at", "partial_frac", "ext_on", "ext_grow_pct", "ext_stop_pct", "ext_max_min",
     "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s", "tneg_stop_pct", "cut_on", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct", "cut_micro_pct"];
@@ -1634,7 +1634,9 @@
   function bmRealShow(w) {
     BMRS = w === "real" ? "real" : "sim";
     try { localStorage.setItem("pf_bmrs", BMRS); } catch (e) { /* */ }
-    document.querySelectorAll("#bmRS [data-bmrs]").forEach((b) => b.classList.toggle("on", b.dataset.bmrs === BMRS));
+    document.querySelectorAll("#bmRS [data-bmrs]").forEach((b) => { b.classList.toggle("on", b.dataset.bmrs === BMRS); b.setAttribute("aria-selected", String(b.dataset.bmrs === BMRS)); });
+    // 0.32.515 (pedido do dono, 28/11: "quase não dá para ver"): barra e regras com a cor da carteira — FICTÍCIA roxo, REAL amarelo
+    const bar = $("bmRSBar"); if (bar) { bar.classList.toggle("real", BMRS === "real"); bar.classList.toggle("sim", BMRS !== "real"); }
     const card = document.querySelector('.card[data-bmt="regras"]:not(#bmSyCard)'); if (!card) return;
     const o = card.querySelector(".bmrules:not(.bmreal)"), r = card.querySelector(".bmreal");
     if (o) o.hidden = BMRS === "real"; if (r) r.hidden = BMRS !== "real";
@@ -1720,11 +1722,12 @@
   // o valor diferente é uma % ACIMA do valor por entrada (pedido do dono, 26/11): 10, 25, 50, 75 ou 100
   // 0.32.488 (pedido do dono): também negativo, para entrar com menos ("caso eu me arrependa"); cada "depois de N" tem o seu
   const BM_PCTS = [-50, -25, -10, 10, 25, 50, 75, 100];
+  const BM_PASSOS = [3, 4, 5, 6, 7, 8];                 // 0.32.515 (pedido do dono): depois de 6, 7 e 8 também
   const bmSg = (x) => ((+x || 0) > 0 ? "+" : "") + (+x || 0) + "%";
   const BMST = { p: "pump_bm_", mode: 3, mix: { 3: true, 4: true, 5: true }, pct: { 3: 10, 4: 10, 5: 10 }, seed: [] };
   const bmUp = (base, pct) => +(+base * (1 + (+pct || 0) / 100)).toFixed(6);
   const bmNum = (v) => String(+(+v || 0).toFixed(4)).replace(".", ",");
-  const bmStepList = (mode, g) => (+mode === 0 ? [3, 4, 5].filter((n) => g("step_mix" + n)) : [+mode].filter((n) => n >= 3));
+  const bmStepList = (mode, g) => (+mode === 0 ? BM_PASSOS.filter((n) => g("step_mix" + n)) : [+mode].filter((n) => n >= 3));
   const bmAnd = (L) => (L.length > 1 ? L.slice(0, -1).join(", ") + " ou " + L[L.length - 1] : String(L[0] || ""));
   function bmStepWhen(mode, g) { const L = bmStepList(mode, g); return +mode === 0 ? "depois de " + bmAnd(L) + " trades (sorteio)" : "depois de " + bmAnd(L) + " trades"; }
   // frase curta do que uma conta está usando; V = as opções dela, p = prefixo (fictícia ou REAL)
@@ -1761,10 +1764,10 @@
     document.querySelectorAll("[data-bmstm]").forEach((b) => b.classList.toggle("on", +b.dataset.bmstm === BMST.mode));
     document.querySelectorAll("[data-bmstx]").forEach((b) => { const on = !!BMST.mix[b.dataset.bmstx]; b.classList.toggle("primary", on); b.setAttribute("aria-pressed", String(on)); });
     if ($("bmstMix")) $("bmstMix").hidden = !mix;
-    [3, 4, 5].forEach((n) => { const row = $("bmstR" + n); if (row) row.hidden = !r.L.includes(n); });
+    BM_PASSOS.forEach((n) => { const row = $("bmstR" + n); if (row) row.hidden = !r.L.includes(n); });
     const ok = bmStepOk(r);
     document.querySelectorAll("[data-bmstp]").forEach((b) => { const [n, p] = b.dataset.bmstp.split(":"), on = BMST.pct[n] === +p; b.classList.toggle("primary", on); b.setAttribute("aria-pressed", String(on)); });
-    [3, 4, 5].forEach((n) => { const el = $("bmstS" + n); if (el) el.textContent = ok ? "= " + bmNum(r.sol[n]) + " SOL" : ""; });
+    BM_PASSOS.forEach((n) => { const el = $("bmstS" + n); if (el) el.textContent = ok ? "= " + bmNum(r.sol[n]) + " SOL" : ""; });
     $("bmstErr").hidden = ok;
     if (!ok) { $("bmstSeq").innerHTML = ""; $("bmstNext").textContent = ""; return; }
     let out = "", k = 0, c = 0;
@@ -1780,8 +1783,8 @@
   function bmStepOpen(p) {
     const c = cfg() || {}, on = !!c[p + "step_on"], base = +c[p + "sol"] || 0.05, real = p === "pump_bmr_";
     BMST.p = p; BMST.mode = c[p + "step_mode"] === 0 ? 0 : (+c[p + "step_mode"] || 3);
-    [3, 4, 5].forEach((n) => { BMST.mix[n] = c[p + "step_mix" + n] !== false; });
-    [3, 4, 5].forEach((n) => { const x = +c[p + "step_pct" + n]; BMST.pct[n] = BM_PCTS.includes(x) ? x : 10; });
+    BM_PASSOS.forEach((n) => { BMST.mix[n] = n <= 5 ? c[p + "step_mix" + n] !== false : c[p + "step_mix" + n] === true; });
+    BM_PASSOS.forEach((n) => { const x = +c[p + "step_pct" + n]; BMST.pct[n] = BM_PCTS.includes(x) ? x : 10; });
     BMST.seed = Array.from({ length: 15 }, () => Math.floor(Math.random() * 60));
     const inp = (id, v) => '<span class="bmin"><input id="' + id + '" class="in" type="number" min="0.001" max="5" step="0.01" value="' + v + '"><em>SOL</em></span>';
     const aviso = real ? "Vale só para a carteira <b>REAL</b> do BOOST (dinheiro de verdade)." : c.pump_bmr_on ? "Vale só para a <b>FICTÍCIA</b>. A REAL tem a dela na aba Regras da REAL."
@@ -1793,9 +1796,9 @@
     $("cfgDiffB").innerHTML = '<div class="decbox">' + aviso + "</div>" +
       '<p class="small bmstwho">Você: <b>' + esc(bmStepText(c, p)) + "</b>" + (V ? "" : "") + "</p>" +
       '<div class="bmrow"><label for="bmst0">Valor por entrada (normal)</label>' + inp("bmst0", base) + "</div>" +
-      '<div class="bmrow"><span>Quando mudar</span><div class="seg bmstseg">' + [[3, "Depois de 3"], [4, "Depois de 4"], [5, "Depois de 5"], [0, "Misturar (sorteio)"]].map((m) => '<button type="button" data-bmstm="' + m[0] + '">' + m[1] + "</button>").join("") + "</div></div>" +
-      '<div class="bmrow" id="bmstMix"><span>Entram no sorteio<small>marque 2 ou 3</small></span><span class="bmstbtns">' + [3, 4, 5].map((n) => '<button type="button" class="btn sm" data-bmstx="' + n + '">' + n + "</button>").join("") + "</span></div>" +
-      [3, 4, 5].map((n) => '<div class="bmrow bmstpr" id="bmstR' + n + '"><span>Depois de ' + n + ' trades: quanto muda<small id="bmstS' + n + '"></small></span><span class="bmstbtns" role="group" aria-label="Porcentagem depois de ' + n + ' trades">' +
+      '<div class="bmrow"><span>Quando mudar</span><div class="seg bmstseg">' + BM_PASSOS.map((n) => [n, "Depois de " + n]).concat([[0, "Misturar (sorteio)"]]).map((m) => '<button type="button" data-bmstm="' + m[0] + '">' + m[1] + "</button>").join("") + "</div></div>" +
+      '<div class="bmrow" id="bmstMix"><span>Entram no sorteio<small>marque 2 ou mais</small></span><span class="bmstbtns">' + BM_PASSOS.map((n) => '<button type="button" class="btn sm" data-bmstx="' + n + '">' + n + "</button>").join("") + "</span></div>" +
+      BM_PASSOS.map((n) => '<div class="bmrow bmstpr" id="bmstR' + n + '"><span>Depois de ' + n + ' trades: quanto muda<small id="bmstS' + n + '"></small></span><span class="bmstbtns" role="group" aria-label="Porcentagem depois de ' + n + ' trades">' +
         BM_PCTS.map((x) => '<button type="button" class="btn sm' + (x < 0 ? " neg" : "") + '" data-bmstp="' + n + ":" + x + '">' + bmSg(x) + "</button>").join("") + "</span></div>").join("") +
       '<p class="down small" id="bmstErr" hidden>Preencha o valor por entrada entre 0,001 e 5 SOL.</p>' +
       '<p class="small bmsth">Exemplo dos próximos 15 trades (SOL)</p><div class="bmseq" id="bmstSeq"></div><p class="small muted" id="bmstNext"></p>' +
@@ -1806,7 +1809,7 @@
     const r = bmStepRead(), p = BMST.p;
     if (!bmStepOk(r)) { toast("Valor por entrada entre 0,001 e 5 SOL."); return; }
     const body = { [p + "sol"]: r.base, [p + "step_mode"]: BMST.mode, [p + "step_on"]: true };
-    [3, 4, 5].forEach((n) => { body[p + "step_mix" + n] = !!BMST.mix[n]; });
+    BM_PASSOS.forEach((n) => { body[p + "step_mix" + n] = !!BMST.mix[n]; });
     r.L.forEach((n) => { body[p + "step_pct" + n] = BMST.pct[n]; });
     $("cfgDiff").hidden = true; BMC.view = null;
     await setCfg(body); await poll(true);
@@ -1819,7 +1822,7 @@
     if ((b = at("[data-bmstm]"))) { BMST.mode = +b.dataset.bmstm; bmStepSync(); }
     else if ((b = at("[data-bmstp]"))) { const [n, p] = b.dataset.bmstp.split(":"); BMST.pct[n] = +p; bmStepSync(); }
     else if ((b = at("[data-bmstx]"))) {
-      const n = b.dataset.bmstx; if (BMST.mix[n] && [3, 4, 5].filter((x) => BMST.mix[x]).length <= 2) { toast("O sorteio precisa de pelo menos 2."); return; }
+      const n = b.dataset.bmstx; if (BMST.mix[n] && BM_PASSOS.filter((x) => BMST.mix[x]).length <= 2) { toast("O sorteio precisa de pelo menos 2."); return; }
       BMST.mix[n] = !BMST.mix[n]; bmStepSync();
     } else if (at("[data-bmstgo]")) bmStepSave();
     else if ((b = at("[data-bmstep]"))) { e.preventDefault(); bmStepOpen(b.dataset.bmstep); }
@@ -1907,12 +1910,12 @@
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#bmNextM")) { BMN_MORE = !BMN_MORE; renderBmNext(); } });
   // nomes e valores destas opções nas tabelas de comparar, copiar e histórico (elas só têm campo na janela)
   function bmStepName(k) {
-    const m = /^pump_bmr?_step_(mode|mix|pct)([345])?$/.exec(k); if (!m) return "";
+    const m = /^pump_bmr?_step_(mode|mix|pct)([3-8])?$/.exec(k); if (!m) return "";
     return m[1] === "mode" ? "Mudar o valor: quando" : m[1] === "mix" ? "Mudar o valor: o " + m[2] + " entra no sorteio" : "Mudar o valor: % a mais depois de " + m[2] + " trades";
   }
   function bmStepVal(k, v) {
     if (/^pump_bmr?_step_mode$/.test(k)) return +v === 0 ? "misturar (sorteio)" : "depois de " + v + " trades";
-    if (/^pump_bmr?_step_pct[345]$/.test(k)) return "+" + (+v || 0) + "%";
+    if (/^pump_bmr?_step_pct[3-8]$/.test(k)) return "+" + (+v || 0) + "%";
     return "";
   }
   document.addEventListener("toggle", (e) => {
@@ -3952,7 +3955,8 @@
         pump_bm_trail_dist: 5, pump_bm_partial_at: 15, pump_bm_partial_frac: 50, pump_bm_no_stop: false, pump_bm_partial_on: true, pump_bm_block_repeat: true,
         pump_bm_vip_skip_repeat: true, pump_bm_block_scam: true, pump_bm_require_safety: true, pump_bm_scam_dump_pct: 70, pump_bm_scam_dump_min: 10,
         pump_bm_twin_min: 10, pump_bm_scam_keep_d: 7, pump_bm_vip_keep_d: 30, pump_bm_fast: true, pump_bm_hist_min: 20, pump_bm_ext_on: true, pump_bm_ext_grow_pct: 10, pump_bm_ext_stop_pct: 25, pump_bm_ext_max_min: 20, pump_bm_real_follow: true, pump_bm_sg_after: true, pump_bm_hold_profit_on: false, pump_bm_hold_profit_pct: 10, pump_bm_sybil_on: true, pump_bm_alchemy_backup: true, pump_bm_sybil_alert: true, pump_bm_sybil_top: 15, pump_bm_sybil_max_h: 30, pump_bm_sybil_alert_pct: 20, pump_bm_sybil_bundle_pct: 25, pump_bm_sybil_early_buys: 80, pump_bm_sybil_early_s: 0, pump_bm_sybil_limit_s: 20, pump_bm_tneg_on: true, pump_bm_tneg_sum_s: 60, pump_bm_tneg_streak_on: true, pump_bm_tneg_streak_s: 30, pump_bm_tneg_stop_pct: 25, pump_bm_new_on: true, pump_bm_new_vol_usd: 2000, pump_bm_new_age_max_min: 2, pump_bm_mig_on: true, pump_bm_mig_age_max_min: 0,
-        pump_bm_step_on: false, pump_bm_step_mode: 3, pump_bm_step_mix3: true, pump_bm_step_mix4: true, pump_bm_step_mix5: true, pump_bm_step_pct3: 10, pump_bm_step_pct4: 10, pump_bm_step_pct5: 10 };
+        pump_bm_step_on: false, pump_bm_step_mode: 3, pump_bm_step_mix3: true, pump_bm_step_mix4: true, pump_bm_step_mix5: true, pump_bm_step_pct3: 10, pump_bm_step_pct4: 10, pump_bm_step_pct5: 10,
+        pump_bm_step_mix6: false, pump_bm_step_mix7: false, pump_bm_step_mix8: false, pump_bm_step_pct6: 10, pump_bm_step_pct7: 10, pump_bm_step_pct8: 10 };
       // 0.32.394: na aba "Regras da REAL" o padrão vai para as regras da REAL
       const body = BMRS === "real" ? Object.fromEntries(Object.entries(P).filter(([k]) => BMR.includes(k.slice(8))).map(([k, v]) => ["pump_bmr_" + k.slice(8), v])) : P;
       setCfg(body).then(() => { if (VIEW === "boost") loadBm(); });

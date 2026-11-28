@@ -1363,3 +1363,18 @@ label.chgrp{cursor:pointer}
 /* 0.32.514: nota do valor da REAL embaixo do Valor por entrada (FICTÍCIA) */
 .bmsolnote{margin:2px 0 8px;padding:6px 10px;border:1px dashed var(--line,#2a2f3a);border-radius:10px;line-height:1.6}.bmsolnote.dif{border:1px solid #f59e0b;background:rgba(245,158,11,.08)}.bmsolnote .btn{margin:2px 4px 0 0}
 .bmrow.flash{outline:2px solid #22c55e;border-radius:8px}
+/* 0.32.515 (pedido do dono, 28/11): abas Regras da FICTÍCIA (roxo) / Regras da REAL (amarelo), bem visíveis */
+.bmrsel{--bmc:#a78bfa;--bmb:rgba(167,139,250,.10);padding:10px 12px;border:1px solid var(--bmc);border-left-width:4px;border-radius:12px;background:var(--bmb)}
+.bmrsel.real{--bmc:#fbbf24;--bmb:rgba(251,191,36,.10)}
+.bmrsel .bmrstabs{padding:3px;border-radius:10px;background:rgba(0,0,0,.35)}
+.bmrsel .bmrstabs button{display:inline-flex;align-items:center;gap:7px;font-weight:700;padding:8px 14px;color:#9ca3af}
+.bmrsel .bmrstabs .dot{width:9px;height:9px;border-radius:50%;background:#a78bfa;opacity:.55}
+.bmrsel .bmrstabs [data-bmrs="real"] .dot{background:#fbbf24}
+.bmrsel .bmrstabs [data-bmrs="sim"].on{background:#7c3aed;color:#fff}
+.bmrsel .bmrstabs [data-bmrs="real"].on{background:#f59e0b;color:#111}
+.bmrsel .bmrstabs button.on .dot{opacity:1;background:currentColor}
+.bmrsel #bmRSNote{color:#d1d5db}.bmrsel #bmRSNote b{color:var(--bmc)}
+.card[data-bmt="regras"] .bmrules:not(.bmreal){box-shadow:inset 3px 0 0 #a78bfa;padding-left:8px}
+.card[data-bmt="regras"] .bmrules.bmreal{box-shadow:inset 3px 0 0 #fbbf24;padding-left:8px}
+@media (max-width:560px){.bmrsel .bmrstabs{flex:1 1 100%;display:flex}.bmrsel .bmrstabs button{flex:1 1 50%;justify-content:center;padding:9px 8px}}
+

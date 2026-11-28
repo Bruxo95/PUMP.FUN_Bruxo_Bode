@@ -208,3 +208,20 @@ def test_saldo_do_dev_vip_nao_muda_com_o_rodizio():
     st = bm.dev_stats(bm.items[a]["creator"])
     assert st["pnl_sol"] == 0.01 and st["vip"] is True          # com os valores crus seria -0,03 e deixaria de ser VIP
     assert bm.items[b]["result"]["pnl_sol"] == -0.08            # o resultado do token continua o de verdade
+
+
+def test_depois_de_6_7_e_8():
+    """0.32.515 (pedido do dono, 28/11): também depois de 6, 7 e 8 trades. No sorteio, 6–8 começam fora (quem já usa
+    "misturar" continua com os mesmos e a contagem não recomeça)."""
+    for n in (6, 7, 8):
+        assert USER_KEYS[f"pump_bm_step_mix{n}"][1] is False and f"step_pct{n}" in BM_REAL_RULES
+        assert f"pump_bmr_step_pct{n}" in USER_KEYS
+    assert USER_KEYS["pump_bm_step_mode"][3] == 8
+    c = regra(pump_bm_step_mode=8, pump_bm_step_pct8=-50)
+    st = bmstep.sync(None, c)
+    assert anda(st, c, 9) == [0.25] * 8 + [0.125]
+    antes = bmstep.sync(None, regra(pump_bm_step_mode=0), random.Random(1))      # sem as chaves novas (conta antiga)
+    assert bmstep.allowed(regra(pump_bm_step_mode=0)) == [3, 4, 5]
+    assert bmstep.sync(antes, regra(pump_bm_step_mode=0, pump_bm_step_mix6=False, pump_bm_step_mix7=False,
+                                    pump_bm_step_mix8=False)) is antes
+    assert bmstep.allowed(regra(pump_bm_step_mode=0, pump_bm_step_mix3=False, pump_bm_step_mix7=True)) == [4, 5, 7]

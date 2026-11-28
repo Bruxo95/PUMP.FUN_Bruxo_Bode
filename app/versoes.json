@@ -3330,6 +3330,11 @@
    "versao": "0.32.515",
    "inicio": "2026-11-28T14:06:58+00:00",
    "titulo": "Robinhood: carteira conectada no topo, últimas transações, Histórico dos períodos e esconder trades antigos"
+  },
+  {
+   "versao": "0.32.515",
+   "inicio": "2026-11-28T14:30:00+00:00",
+   "titulo": "BOOST: mudar o valor depois de 6, 7 e 8 trades e abas FICTÍCIA roxo / REAL amarelo"
   }
  ]
 }
