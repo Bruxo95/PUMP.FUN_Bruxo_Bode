@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "0a37cc06108770c0a8cdc60adae32db939ef6046",
-    "application_version": "0.32.519 · 2026-11-28 · BOOST: religar a REAL às 08:00 (Berlim) e bloco Horário da REAL no topo",
+    "repository_reference": "22f4c6b5ceab761bbac943331faddc9c315d0f48",
+    "application_version": "0.32.520 · 2026-11-28 · Sala: market cap da entrada e de agora escritos por extenso, com a %",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "b47b82598698d335e8637e9bd2ded10c72258272a4fc4ab34ac9bce30c980f39",
+      "app/version.py": "47c77063d1c4e4b3452bdba5541c8d88bede04ee3da3a6d9969654d723537080",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "ba5e708c651ec304a9dacf9b95d17bc7be46135bd17a758c42bdc9c2837601e1"
+  "pdf_sha256": "50f2e09f05f400f2112e5a42fa61f501f79718e2144392d92f67f3b961d109db"
 }

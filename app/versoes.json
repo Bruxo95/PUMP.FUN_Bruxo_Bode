@@ -3355,6 +3355,11 @@
    "versao": "0.32.519",
    "inicio": "2026-11-28T16:30:00+00:00",
    "titulo": "BOOST: religar a REAL às 08:00 (Berlim) e bloco Horário da REAL no topo"
+  },
+  {
+   "versao": "0.32.520",
+   "inicio": "2026-11-28T17:10:00+00:00",
+   "titulo": "Sala: market cap da entrada e de agora escritos por extenso, com a %"
   }
  ]
 }

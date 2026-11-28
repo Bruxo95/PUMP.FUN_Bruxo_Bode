@@ -542,14 +542,19 @@
     if (!MCDESK || !t.supply || !t.price_in || !t.price_out) return "";
     const usd = +(S.wallet || {}).sol_usd || 0; if (!usd) return "";
     const a = t.price_in * t.supply * usd, b = t.price_out * t.supply * usd, up = b >= a;
-    return '<div class="prmc">MC ' + kfmt(a) + ' → <span class="' + (up ? "up" : "down") + '">' + kfmt(b) + (up ? " ▲" : " ▼") + "</span></div>";
+    return mcRow(a, b, tr("saída", "exit"));
+  }
+  // 0.32.520 (pedido do dono, 28/11: "colocar a entrada e quanto está agora, como no gráfico"): a linha diz com todas as letras
+  // o market cap da ENTRADA e o de AGORA (ou da saída, no Histórico) e quanto mudou, como as etiquetas do gráfico da mesa
+  function mcRow(a, b, rot) {
+    const up = b >= a, d = a ? (b / a - 1) * 100 : 0;
+    return '<div class="prmc">MC ' + tr("entrada", "entry") + ' <b class="prmc-in">' + kfmt(a) + '</b> · ' + rot + ' <span class="' + (up ? "up" : "down") + '"><b>' + kfmt(b) + "</b>" + (up ? " ▲ +" : " ▼ ") + d.toFixed(1) + "%</span></div>";
   }
   function mcLine(p) {
     if (!MCDESK) return "";
     const mc = mcOf(p);
     if (!mc) return "";
-    const up = mc.now >= mc.in;
-    return '<div class="prmc">MC ' + kfmt(mc.in) + ' → <span class="' + (up ? "up" : "down") + '">' + kfmt(mc.now) + (up ? " ▲" : " ▼") + "</span></div>";
+    return mcRow(mc.in, mc.now, tr("agora", "now"));
   }
   function slot(p, label, y, col, f) {
     const v = +p.pnl_now_pct || 0, t = (v > 0 ? "+" : "") + v.toFixed(1) + "%";
