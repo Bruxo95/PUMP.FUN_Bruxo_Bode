@@ -1948,7 +1948,10 @@ class PumpHub:
             if not (why.startswith(PumpHub.BM_ARM_NEAR) or "conferindo as carteiras" in why):
                 return
             novo = b.get("kind") == "novo"
-            if not novo and not ("conferindo as carteiras" in why or why.startswith("aguardando cotação")):
+            # 0.32.528 (monitor, 28/11 23:25: não armou): a análise das carteiras começa CEDO (sybil_early, quando já há nome, DEV e
+            # compras), então o token quase nunca passa pelo "conferindo as carteiras" — ele entra direto. Arma também quando
+            # a análise já começou (sybil_want), com o token nos passos finais.
+            if not novo and not ("conferindo as carteiras" in why or why.startswith("aguardando cotação") or b.get("sybil_want")):
                 # 0.32.527 (pedido do dono: "quando for consultar a Alchemy já deve armar a compra"): na PumpSwap a compra armada é
                 # da Jupiter e só é montada no último passo (análise das carteiras, ~6 s, ou a cotação), para não gastar a fila
                 # de consultas da Jupiter (50/min, a mesma das cotações do BOOST) com token que ainda está longe de entrar

@@ -342,3 +342,15 @@ def test_status_da_compra_armada_para_a_coluna():
     pf._bm_arm_why = {"Outro": ("limite de 3 compras armadas", time.time())}
     assert PumpFun.bm_arm_status(pf, "Outro")["estado"] == "não armou"
     assert PumpFun.bm_arm_status(pf, "Nada") is None
+
+
+def test_pumpswap_arma_quando_a_analise_das_carteiras_ja_comecou_cedo():
+    """0.32.528 (monitor, 28/11 23:25): a análise começa cedo e o token entra sem passar por "conferindo as carteiras"."""
+    armed = []
+    cfg = types.SimpleNamespace(pump_real_enabled=True, pump_bm_armada=True, pump_bm_sol=0.0625, pump_bm_panic_on=False)
+    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=lambda m: None)
+    h = hub_stub()
+    h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "aguardando compras: 120 de 150 nos últimos 5 min"}, [("sim", cfg)], False, time.time())
+    assert armed == []
+    h._bm_arm_check(pf, M, {"kind": "mig", "sybil_want": time.time()}, {"estado": "esperar", "motivo": "aguardando compras: 120 de 150 nos últimos 5 min"}, [("sim", cfg)], False, time.time())
+    assert armed == [(M, 0.0625, "jupiter")]

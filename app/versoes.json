@@ -3390,6 +3390,11 @@
    "versao": "0.32.527",
    "inicio": "2026-11-28T21:53:59+00:00",
    "titulo": "BOOST: compra armada também na PumpSwap (Jupiter) e coluna da compra armada"
+  },
+  {
+   "versao": "0.32.528",
+   "inicio": "2026-11-28T22:33:44+00:00",
+   "titulo": "BOOST: compra armada na PumpSwap também quando a análise das carteiras começa cedo"
   }
  ]
 }

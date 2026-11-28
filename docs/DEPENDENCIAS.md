@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.527 · 2026-11-28 · BOOST: compra armada também na PumpSwap (Jupiter) e coluna da compra armada**.
-Referência Git na emissão: `4cc0843fe11ed78bec8c5cd1dfbaa557f5dfb711`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.528 · 2026-11-28 · BOOST: compra armada na PumpSwap também quando a análise das carteiras começa cedo**.
+Referência Git na emissão: `71ef5a1aada1e15347e26b9f7e089378a53f9ca8`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado
