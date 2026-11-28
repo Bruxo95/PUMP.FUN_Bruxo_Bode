@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "22f4c6b5ceab761bbac943331faddc9c315d0f48",
-    "application_version": "0.32.520 · 2026-11-28 · Sala: market cap da entrada e de agora escritos por extenso, com a %",
+    "repository_reference": "be077aaae33112decb20becd86f80b69455ff361",
+    "application_version": "0.32.521 · 2026-11-28 · BOOST: modo pânico, etiqueta do BOOST EXTRA na Sala e letras maiores no celular",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "47c77063d1c4e4b3452bdba5541c8d88bede04ee3da3a6d9969654d723537080",
+      "app/version.py": "52d00a25cded855eb4b35e59e98c391ec9a7724a96c968d8e3ac02d519219e75",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "ee9bcd90c39191353e0ecee7542a1d13446c2993ad98e9283462979086b0f228",
+      "web/app.html": "83861e4e99723f22bd7fbd41e511d67d7a7fe1fbfd4d544677e33e8281ccf547",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "50f2e09f05f400f2112e5a42fa61f501f79718e2144392d92f67f3b961d109db"
+  "pdf_sha256": "32a18a8aab3e898442930505a6fd1d4bd52b1bbce06cb4cc0a09c9ee3ff6a5e5"
 }

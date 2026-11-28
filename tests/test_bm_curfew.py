@@ -33,3 +33,17 @@ def test_religar_as_8_so_o_que_o_horario_desligou():
     assert bmcurfew.due(_t(8, 10, 29), True, True, "2026-11-29", h, m) is None
     assert bmcurfew.due(_t(8, 0, 29), True, False, None, h, m) is None         # desligada à mão: não religa
     assert bmcurfew.due(_t(8, 0, 29), False, True, None, h, m) is None         # opção desligada
+
+
+def test_modo_panico():
+    """0.32.521 (pedido do dono, 28/11): no horário escolhido (padrão 16:55 → 08:00, Berlim) a entrada do BOOST vai com 70% a menos."""
+    assert USER_KEYS["pump_bm_panic_on"][1] is False and USER_KEYS["pump_bm_panic_pct"][1] == 70
+    ini, fim = USER_KEYS["pump_bm_panic_ini"][1], USER_KEYS["pump_bm_panic_fim"][1]
+    assert (ini, fim) == (16 * 60 + 55, 8 * 60)
+    assert bmcurfew.panic_on(_t(16, 54), True, ini, fim) is False
+    assert bmcurfew.panic_on(_t(16, 55), True, ini, fim) is True
+    assert bmcurfew.panic_on(_t(3, 0, 29), True, ini, fim) is True          # passa da meia-noite
+    assert bmcurfew.panic_on(_t(8, 0, 29), True, ini, fim) is False
+    assert bmcurfew.panic_on(_t(18, 0), False, ini, fim) is False           # desligado
+    assert bmcurfew.panic_on(_t(12, 0), True, 600, 780) is True and bmcurfew.panic_on(_t(14, 0), True, 600, 780) is False
+    assert bmcurfew.panic_amount(0.13, 70) == 0.039 and bmcurfew.panic_amount(0.1, 5) == 0.09   # mínimo 10%

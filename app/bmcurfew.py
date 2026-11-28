@@ -33,3 +33,26 @@ def due(now: float, on: bool, real_on: bool, last_day: str | None, hora: int = H
     if 0 <= mins < JANELA_MIN and last_day != day:
         return day
     return None
+
+
+def berlin_min(now: float) -> int:
+    d = datetime.fromtimestamp(now, TZ)
+    return d.hour * 60 + d.minute
+
+
+def panic_on(now: float, on: bool, ini: int, fim: int) -> bool:
+    """0.32.521 (modo pânico): True das `ini` às `fim` (minutos do dia em Berlim; passa da meia-noite se fim < ini).
+    ini == fim = o dia todo."""
+    if not on:
+        return False
+    m, ini, fim = berlin_min(now), int(ini) % 1440, int(fim) % 1440
+    if ini == fim:
+        return True
+    return ini <= m < fim if ini < fim else (m >= ini or m < fim)
+
+
+def panic_amount(amt: float, pct: float) -> float:
+    """Valor da entrada com `pct`% a menos (10 a 90)."""
+    p = max(10.0, min(90.0, float(pct)))
+    return round(float(amt) * (1 - p / 100), 6)
+

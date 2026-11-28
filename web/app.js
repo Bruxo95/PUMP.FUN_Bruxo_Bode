@@ -1480,6 +1480,7 @@
     const r = BM; if (!r) return;
     bmRealWarn();
     bmSolNote();
+    bmPanicDraw();
     renderBmSySt();
     renderBmQ(r);
     renderBmNext();
@@ -1657,7 +1658,7 @@
   });
   // 0.32.465 (pedido do dono, 25/11: "muita informação, botão"): as regras viram blocos que abrem e fecham, com o resumo do que
   // está valendo; a opção que depende de uma chave desligada some. Só a tela: as chaves e os campos são os mesmos.
-  const BM_SECS = [["ligar", "Ligar e valor", ["on", "real", "real_curfew", "real_wake", "real_curfew_off", "real_follow", "sol", "step_on", "max_open"]],
+  const BM_SECS = [["ligar", "Ligar e valor", ["on", "real", "real_curfew", "real_wake", "real_curfew_off", "panic_on", "panic_ini", "panic_fim", "panic_pct", "real_follow", "sol", "step_on", "max_open"]],
     ["entrada", "Quando entrar", ["mig_on", "mig_age_max_min", "enter_max_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys"]],
     ["novos", "Tokens novos (curva)", ["new_on", "new_vol_usd", "new_age_max_min"]],
     ["corte", "Corte pelas carteiras", ["cut_on", "cut_bundle_pct", "cut_sniper_pct", "max_top10", "cut_funder_pct", "cut_micro_pct"]],
@@ -2201,6 +2202,49 @@
   // Bruxo) entra na REAL e deixa escolher: o mesmo valor ou outro. O valor vai para a opção que manda na REAL da sua conta:
   // "Valor por entrada (REAL)" com "REAL usa regras próprias" ligado; senão o "Valor por entrada" (que também é o da FICTÍCIA).
   const bmRealSol = (v) => (v.pump_bmr_on ? v.pump_bmr_sol : v.pump_bm_sol);
+  // 0.32.521 (pedido do dono, 28/11: "botão modo pânico, abre um pequeno modal: a partir das 16:55 os trades reduzem 70%, com
+  // opção de escolher o horário"): o servidor aplica na entrada do BOOST (FICTÍCIA e REAL); aqui só mostra e grava as opções.
+  const pnHM = (m) => String(Math.floor((+m || 0) / 60) % 24).padStart(2, "0") + ":" + String((+m || 0) % 60).padStart(2, "0");
+  const toMin = (v) => { const x = /^(\d{1,2}):(\d{2})$/.exec(String(v || "")); return x ? (+x[1] % 24) * 60 + (+x[2] % 60) : null; };
+  function bmPanicDraw() {
+    const b = $("bmPanicBtn"), st = $("bmPanicSt"); if (!b || !st) return;
+    const c = cfg() || {}, on = !!c.pump_bm_panic_on;
+    const t = on ? "−" + (+c.pump_bm_panic_pct || 70) + "% das " + pnHM(c.pump_bm_panic_ini ?? 1015) + " às " + pnHM(c.pump_bm_panic_fim ?? 480) : "desligado";
+    if (st.textContent !== t) st.textContent = t;
+    b.classList.toggle("on", on);
+  }
+  function bmPanicOpen() {
+    const c = cfg() || {}, pct = +c.pump_bm_panic_pct || 70, on = !!c.pump_bm_panic_on;
+    BMC.view = "panic";
+    $("cfgDiffT").textContent = "🚨 Modo pânico";
+    $("cfgDiffS").textContent = "BOOST · entra com menos no horário escolhido (horário de Berlim)";
+    $("cfgDiffB").innerHTML = '<div class="decbox">No horário escolhido, <b>cada entrada do BOOST</b> (FICTÍCIA e REAL) vai com a porcentagem abaixo <b>a menos</b> que o valor por entrada, para evitar perdas grandes. Posições abertas não mudam.</div>' +
+      '<div class="bmrow"><span>Modo pânico</span><span class="seg" id="bmpOn"><button type="button" data-bmpon="1"' + (on ? ' class="on"' : "") + '>Ligado</button><button type="button" data-bmpon="0"' + (on ? "" : ' class="on"') + ">Desligado</button></span></div>" +
+      '<div class="bmrow"><label for="bmpIni">A partir de</label><input class="in" id="bmpIni" type="time" value="' + pnHM(c.pump_bm_panic_ini ?? 1015) + '"></div>' +
+      '<div class="bmrow"><label for="bmpFim">Até</label><input class="in" id="bmpFim" type="time" value="' + pnHM(c.pump_bm_panic_fim ?? 480) + '"></div>' +
+      '<div class="bmrow"><span>Reduzir a entrada em</span><span class="bmstbtns" id="bmpPct">' + [50, 60, 70, 80, 90].map((x) => '<button type="button" class="btn sm' + (x === pct ? " primary" : "") + '" data-bmpp="' + x + '">−' + x + "%</button>").join("") + "</span></div>" +
+      '<p class="small muted" id="bmpEx"></p>' +
+      '<p class="cxm-act"><button class="btn primary" data-bmpsave="1">Salvar</button> <button class="btn" data-bmc="cancel">Cancelar</button></p>';
+    BMC.panic = { on, pct };
+    bmPanicEx();
+    $("cfgDiff").hidden = false; $("cfgDiffX").focus();
+  }
+  function bmPanicEx() {
+    const c = cfg() || {}, P = BMC.panic || {}, base = +(c.pump_bmr_on && c.pump_bm_real ? c.pump_bmr_sol : c.pump_bm_sol) || 0, ex = $("bmpEx"); if (!ex) return;
+    ex.innerHTML = "Exemplo: entrada de " + s4(+c.pump_bm_sol || 0) + " SOL vira <b>" + s4((+c.pump_bm_sol || 0) * (1 - P.pct / 100)) + " SOL</b>" +
+      (c.pump_bmr_on && c.pump_bm_real ? " na FICTÍCIA e " + s4(base) + " → <b>" + s4(base * (1 - P.pct / 100)) + " SOL</b> na REAL" : "") + ". Se o fim for antes do início, passa da meia-noite.";
+  }
+  document.addEventListener("click", async (e) => {
+    if (e.target.closest("#bmPanicBtn")) { bmPanicOpen(); return; }
+    const o = e.target.closest("[data-bmpon]"); if (o && BMC.panic) { BMC.panic.on = o.dataset.bmpon === "1"; document.querySelectorAll("#bmpOn button").forEach((x) => x.classList.toggle("on", x === o)); return; }
+    const p = e.target.closest("[data-bmpp]"); if (p && BMC.panic) { BMC.panic.pct = +p.dataset.bmpp; document.querySelectorAll("#bmpPct button").forEach((x) => x.classList.toggle("primary", x === p)); bmPanicEx(); return; }
+    if (!e.target.closest("[data-bmpsave]") || !BMC.panic) return;
+    const ini = toMin(($("bmpIni") || {}).value), fim = toMin(($("bmpFim") || {}).value);
+    if (ini == null || fim == null) { toast("Escolha o horário de início e de fim."); return; }
+    $("cfgDiff").hidden = true; BMC.view = null;
+    await setCfg({ pump_bm_panic_on: BMC.panic.on, pump_bm_panic_ini: ini, pump_bm_panic_fim: fim, pump_bm_panic_pct: BMC.panic.pct, _why: "modo pânico do BOOST" });
+    bmPanicDraw();
+  });
   async function bmRealAsk(btn) {
     const c = cfg() || {}, mine = c.pump_bmr_on ? "pump_bmr_sol" : "pump_bm_sol", now = +c[mine] || 0.05;
     let r = BMC.r;

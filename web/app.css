@@ -1397,4 +1397,17 @@ label.chgrp{cursor:pointer}
 .bmsched-t{font-size:12px;color:#fbbf24;letter-spacing:.02em}
 .bmsched .jtsw{display:flex;align-items:center;justify-content:space-between;gap:10px}
 @media (max-width:560px){.bmsched{display:flex;width:100%}}
+/* 0.32.521 (pedido do dono, 28/11: "no celular os avisos e o histórico têm número muito pequeno"): letras maiores até 560 px */
+@media (max-width:560px){
+  .ntfc{padding:12px 12px 12px 14px;gap:7px}.nc-tk{font-size:19px}.nc-top time{font-size:12.5px}
+  .nc-money b{font-size:20px}.nc-money span{font-size:15px}.nc-money small{font-size:13.5px}
+  .nc-money.buy b{font-size:22px}.nc-money.part b{font-size:24px}.nc-money.part .nc-pct{font-size:16px}
+  .nc-why{font-size:14px;line-height:1.45}.nc-act .tag{font-size:11.5px}
+  .hc .hc-t{font-size:15px}.hc-r{font-size:18px}.hc .abc-d{font-size:14px}
+  .hc .abc-n small{font-size:12.5px}.hc .abc-n b{font-size:17px}.hc .abc-n.hc-f b{font-size:15px}.hc .abc-n.hc-f small{font-size:12.5px}
+}
+/* 0.32.521: botão Modo pânico no topo do BOOST (vermelho quando ligado) */
+.bmpanic{align-self:center;border-color:#7f1d1d}.bmpanic b{font-weight:600;color:var(--muted);margin-left:4px}
+.bmpanic.on{background:rgba(239,68,68,.16);border-color:#ef4444;color:#fecaca}.bmpanic.on b{color:#fff}
+#cfgDiffB input[type=time]{min-width:110px}
 

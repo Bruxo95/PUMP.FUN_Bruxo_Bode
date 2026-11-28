@@ -3360,6 +3360,11 @@
    "versao": "0.32.520",
    "inicio": "2026-11-28T17:10:00+00:00",
    "titulo": "Sala: market cap da entrada e de agora escritos por extenso, com a %"
+  },
+  {
+   "versao": "0.32.521",
+   "inicio": "2026-11-28T17:45:00+00:00",
+   "titulo": "BOOST: modo pânico, etiqueta do BOOST EXTRA na Sala e letras maiores no celular"
   }
  ]
 }

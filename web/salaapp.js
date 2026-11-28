@@ -102,7 +102,7 @@
         return '<button type="button" class="sacard ' + cls(p.pnl_now_pct) + '" data-sadet="' + esc(id) + '"><span class="sct"><b>' + sy(p) + "</b>" +
           (p.aba ? '<em class="saab">' + esc(p.aba) + "</em>" : "") + '</span><span class="scp ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span>" +
           '<span class="scl">entrou ' + hm(t) + " · há " + dur((Date.now() - t) / 1000) + "</span>" +
-          '<span class="scv">' + amt(ins) + ' → <span class="' + cls(p.pnl_now_sol) + '">' + amt(ins + (+p.pnl_now_sol || 0)) + "</span></span>" +
+          '<span class="scv">' + amt(ins) + ' → <span class="' + cls(p.pnl_now_sol) + '">' + amt(ins + (+p.pnl_now_sol || 0)) + "</span></span>" + bmTag(p) +
           (SA().mcLine ? SA().mcLine(p) : "") + "</button>";                    // 0.32.487: market cap na entrada × agora
       }).join("");
     $("pg_abertas").innerHTML = box("POSIÇÕES ABERTAS", "coin", head + '<div class="salist">' + list + "</div>");
@@ -111,6 +111,14 @@
 
   // ------------------------------------------------------------------ HISTÓRICO completo
   const PER = [["1h", "1 H", 3600], ["6h", "6 H", 21600], ["24h", "24 H", 86400], ["7d", "7 DIAS", 604800], ["tudo", "TUDO", 0]];
+  // 0.32.521 (pedido do dono, 28/11: "dizer se o BOOST estava ativo e a porcentagem"): trade do BOOST com "mudar o valor
+  // depois de alguns trades" diz se entrou com o BOOST EXTRA (+%), com menos (−%) ou com o valor normal
+  function bmTag(x, row) {
+    const st = x.bm_step || null, v = x.bm_pct != null ? +x.bm_pct : st ? +(st.esp ? st.pct : 0) || 0 : null;
+    if (v == null || isNaN(v)) return "";
+    const t = v > 0 ? "BOOST EXTRA +" + v + "%" : v < 0 ? "BOOST " + v + "%" : "valor normal (sem BOOST EXTRA)";
+    return row ? t : '<span class="sabm ' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + (v > 0 ? "▲ " : "") + t + "</span>";
+  }
   function histRows() {
     const s = S(), lim = (PER.find((p) => p[0] === HF.p) || PER[4])[2], now = Date.now(), q = HF.q.trim().toLowerCase();
     return (s.trades || []).filter((t) => {
@@ -145,7 +153,7 @@
       html += '<button type="button" class="sacard ' + cls(t.pnl_sol) + '" data-sadet="' + esc(id) + '"><span class="sct"><b>' + sy(t) + "</b>" +
         (t.aba ? '<em class="saab">' + esc(t.aba) + "</em>" : "") + '</span><span class="scp ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span>" +
         '<span class="scl">' + hm(tms(t.opened_at)) + " → " + hm(ct) + (t.motivo ? " · " + esc(String(t.motivo).slice(0, 60)) : "") + "</span>" +
-        '<span class="scv">' + (ins ? amt(ins) + " · " : "") + '<span class="' + cls(t.pnl_sol) + '">' + amt(+t.pnl_sol || 0, true) + "</span></span></button>";
+        '<span class="scv">' + (ins ? amt(ins) + " · " : "") + '<span class="' + cls(t.pnl_sol) + '">' + amt(+t.pnl_sol || 0, true) + "</span></span>" + bmTag(t) + "</button>";
     });
     if (!R.length) html = '<p class="saempty">Nenhum trade fechado com esse filtro.</p>';
     else if (R.length > HF.n) html += '<button type="button" class="sabtn pf" data-samore>MOSTRAR MAIS (' + (R.length - HF.n) + ")</button>";
@@ -207,7 +215,7 @@
     const sol = !SA().hood && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint);
     $("saShT").textContent = (pos ? "ABERTA · " : "FECHADA · ") + (x.symbol || mint.slice(0, 6) || "?");
     $("saShB").innerHTML = '<div class="sabig ' + cls(pp) + '">' + pct(pp) + "<small>" + amt(pl, true) + "</small></div>" +
-      row("Carteira", x.real ? "REAL" : "FICTÍCIA") + (x.aba ? row("Aba", esc(x.aba)) : "") +
+      row("Carteira", x.real ? "REAL" : "FICTÍCIA") + (x.aba ? row("Aba", esc(x.aba)) : "") + (bmTag(x, true) ? row("BOOST", bmTag(x, true)) : "") +
       row("Investido", amt(ins)) + row(pos ? "Vale agora" : "Voltou", amt(ins + pl)) +
       row("Entrou", tms(x.opened_at) ? new Date(tms(x.opened_at)).toLocaleString("pt-BR") : "–") +
       (pos ? row("Aberta há", dur((Date.now() - tms(x.opened_at)) / 1000)) :

@@ -2026,6 +2026,17 @@ class PumpHub:
                     rules = {**rules, "bm_step": step}
                     auto += (f" · {step['pct']:+d}% (depois de {step['passo']}): {amt:g} SOL" if step["esp"] else
                              f" · valor normal {amt:g} SOL ({step['feitos'] + 1}ª de {step['passo']})")
+                # 0.32.521 (pedido do dono, 28/11: "modo pânico"): no horário escolhido a entrada vai com X% a menos (FICTÍCIA e REAL)
+                try:
+                    from . import bmcurfew
+                    if bmcurfew.panic_on(now, bool(getattr(c, "pump_bm_panic_on", False)), getattr(c, "pump_bm_panic_ini", 1015),
+                                         getattr(c, "pump_bm_panic_fim", 480)):
+                        pp = int(getattr(c, "pump_bm_panic_pct", 70) or 70)
+                        amt0, amt = amt, bmcurfew.panic_amount(amt, pp)
+                        rules = {**rules, "bm_panic": pp}
+                        auto += f" · modo pânico −{pp}%: {amt:g} SOL (normal {amt0:g})"
+                except Exception as e:                      # erro aqui nunca para o BOOST (compra com o valor de antes)
+                    log.warning("boost (modo pânico): %s", str(e)[:160])
                 r = pf.manual_buy(m, t=now, auto=auto, origem="boostmig", target=target, amt_sol=amt, pos_rules=rules)
                 sim, rr = str(r.get("sim") or ""), str(r.get("real") or "")
                 later = False
@@ -5363,7 +5374,7 @@ class PumpHub:
     # 0.32.488 (pedido do dono, 27/11): valor por entrada do BOOST e o "mudar o valor depois de alguns trades" são de cada pessoa:
     # não entram na comparação nem no copiar configuração
     PERSONAL = ("pump_bm_sol", "pump_bmr_sol")
-    PERSONAL_PREFIX = ("pump_bm_step_", "pump_bmr_step_")
+    PERSONAL_PREFIX = ("pump_bm_step_", "pump_bmr_step_", "pump_bm_panic_")   # 0.32.521: modo pânico é de cada um
 
     def share_filter(self, keys, admin: bool) -> list[str]:
         from .settings import USER_KEYS
