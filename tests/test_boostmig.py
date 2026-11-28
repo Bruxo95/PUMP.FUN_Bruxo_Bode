@@ -145,6 +145,11 @@ def test_real_so_com_a_chave_da_aba(tmp_path):
     pronto(bm, M, now - 60, now)
     run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
     assert pf._rq is not None and pf._rq.qsize() == 1     # com a chave ligada e a execução real ligada: vai para a fila real
+    it = pf._rq.get_nowait()[1]
+    # 0.32.512 (FlipFlop 28/11): a REAL do BOOST mostrava "você clicou em Comprar"; agora leva o motivo do BOOST e o valor
+    why = pf.entry_why({**it["pos_cfg"], "wallet": "manual", "real": True})
+    assert why.startswith("BOOST") and "você clicou" not in why
+    assert it["pos_cfg"].get("auto") is None              # não vira "automática" (contagens e travas das automáticas)
 
 
 def test_real_do_boost_sem_espelho_e_sem_base_na_real(tmp_path):

@@ -2002,6 +2002,7 @@
     const off = bmcOffBox(r);
     const stp = r && !r.error && (r.valores || {}).pump_bm_step_on !== undefined ? " · mudar o valor: " + esc(r.nome) + " " + (r.valores.pump_bm_step_on ? "ligado" : "desligado") + ", você " + ((cfg() || {}).pump_bm_step_on ? "ligado" : "desligado") : "";
     const peerNow = (r && !r.error && r.reais ? " · " + esc(r.nome) + " agora: BOOST " + (bmcPeer(r).sim ? "ligado" : "desligado") + " · REAL " + (bmcPeer(r).real ? "ligada" : "desligada") : "") + stp;
+    const val = bmcValLine(r);
     bmStepDraw();
     // 0.32.481 (pedido do dono, 27/11): as diferenças não aparecem mais sozinhas a cada login. Fica só o botão Comparar; o aviso
     // aparece quando a configuração da OUTRA pessoa mudou desde a última vez que você olhou/descartou (guardado na conta, no
@@ -2009,14 +2010,30 @@
     const cmpBtn = '<button type="button" class="btn sm primary" data-bmc="open">Comparar configurações</button>';
     if (!r || r.error || !r.aviso) {
       const why = !r ? "Nenhum outro usuário para comparar." : r.error ? esc(r.error) : "";
-      box.innerHTML = '<div class="cmpbar bmcmp-bar quiet"><span class="muted small">' + (why || "Comparar a sua configuração do BOOST com a de outro usuário (e copiar, se quiser).") + " " + undo + "</span>" + cmpBtn + "</div>";
+      box.innerHTML = '<div class="cmpbar bmcmp-bar quiet"><span class="muted small">' + (why || "Comparar a sua configuração do BOOST com a de outro usuário (e copiar, se quiser).") + " " + undo + "</span>" + cmpBtn + "</div>" + val;
       return;
     }
     box.innerHTML = '<div class="cmpbar bmcmp-bar notif" role="status"><span><span class="dif">🔔 <b>' + esc(r.nome) + "</b> alterou a configuração do BOOST</span>" +
       (r.visto_t ? ' <span class="muted small">desde que você olhou (' + dt(r.visto_t * 1000) + ")</span>" : "") + cmpMudou(r.mudou, bmcLabel, bmcVal) +
       '<small class="muted">Agora: ' + (r.dif.length ? r.dif.length + " diferença" + (r.dif.length > 1 ? "s" : "") + " com a sua" : "igual à sua") + peerNow + ". " + undo + "</small></span>" +
       '<button type="button" class="btn sm primary" data-bmc="see">Ver e comparar</button>' +
-      '<button type="button" class="btn sm" data-bmc="skip" title="Some até ' + esc(r.nome) + ' mudar de novo. Não muda nada na sua configuração.">Descartar</button></div>' + off;
+      '<button type="button" class="btn sm" data-bmc="skip" title="Some até ' + esc(r.nome) + ' mudar de novo. Não muda nada na sua configuração.">Descartar</button></div>' + val + off;
+  }
+  // 0.32.512 (dono, 28/11: "troquei o valor da minha entrada e lá em cima não avisou; ele entra com 0,10"): o valor por entrada é
+  // seu (não é copiado nem conta como diferença), mas a linha mostra o seu e o da outra pessoa, na FICTÍCIA e na REAL. Com "REAL
+  // usa regras próprias" ligado a REAL entra com o valor da aba Regras da REAL, não com o da fictícia (caso FlipFlop/BNB).
+  function bmcValLine(r) {
+    if (!r || r.error || !r.pessoais) return "";
+    const c = cfg() || {}, P = r.pessoais, V = r.valores || {}, n = (x) => (+x || 0);
+    const meuR = c.pump_bmr_on ? c.pump_bmr_sol : c.pump_bm_sol, deleR = V.pump_bmr_on ? P.pump_bmr_sol : P.pump_bm_sol;
+    const f = (x) => n(x).toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + " SOL";
+    const dS = n(c.pump_bm_sol) !== n(P.pump_bm_sol), dR = !!c.pump_bm_real && n(meuR) !== n(deleR);
+    const real = c.pump_bm_real ? " · REAL: você <b>" + f(meuR) + "</b>" + (c.pump_bmr_on ? " (aba Regras da REAL)" : "") + ", " + esc(r.nome) + " " + f(deleR) : "";
+    const aviso = c.pump_bm_real && c.pump_bmr_on && n(c.pump_bmr_sol) !== n(c.pump_bm_sol)
+      ? "<small>Atenção: a sua REAL usa regras próprias e entra com " + f(c.pump_bmr_sol) + ", não com o valor da FICTÍCIA (" + f(c.pump_bm_sol) + "). Stop e saídas da REAL também vêm da aba Regras da REAL.</small>" : "";
+    return '<div class="cmpbar bmcmp-val' + (dS || dR ? " dif" : " quiet") + '" role="status"><span>' + (dS || dR ? "⚠️ <b>Valor por entrada diferente (você × " + esc(r.nome) + ")</b> · " : "Valor por entrada igual (você × " + esc(r.nome) + ") · ") +
+      "FICTÍCIA: você <b>" + f(c.pump_bm_sol) + "</b>, " + esc(r.nome) + " " + f(P.pump_bm_sol) + real +
+      '<small class="muted">O valor é seu: não é copiado. Mude em Regras do BOOST → Valor por entrada.</small>' + aviso + "</span></div>";
   }
   // 0.32.481: lista curta do que a outra pessoa mudou (de → para), para os avisos de comparação
   function cmpMudou(m, lab, val) {

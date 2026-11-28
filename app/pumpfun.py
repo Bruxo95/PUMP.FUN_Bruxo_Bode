@@ -4068,11 +4068,15 @@ class PumpFun:
                                           "sim_id": (sim_pos or {}).get("id") if mirror and sim_pos else None,
                                           "pos_cfg": {**rules, "manual": True,
                                                       **({"origem": origem} if origem else {}),   # 0.32.101: Jev Trade etc.
+                                                      # 0.32.512 (dono, FlipFlop 28/11): a REAL do BOOST dizia "você clicou em
+                                                      # Comprar" e escondia o valor usado; guarda o motivo do BOOST (campo próprio,
+                                                      # não "auto", para não entrar nas contagens das automáticas)
+                                                      **({"bm_why": auto} if origem == "boostmig" and isinstance(auto, str) and auto else {}),
                                                       **({"auto": True, "origem": origem,
                                                           "auto_info": copy.deepcopy((sim_pos or {}).get("auto_info") or info or {})} if own_auto else {})}}))
                     self._feed(**base, action="REAL: comprando", reason="compra manual enviada para a fila real"
                                + (" · a fictícia já tinha este token; a real entra separada" if sim_has else ""))
-                    out["real"] = f"enviando compra real de até {float(self._c('pump_real_max_sol', 0.05)):.3f} SOL"
+                    out["real"] = f"enviando compra real de até {float(amt_sol or self._c('pump_real_max_sol', 0.05)):.3f} SOL"
             return out
         finally:
             # 0.32.160 (cópia exata): a fictícia só fica se a real comprou; senão é desfeita (dinheiro volta, não vira trade)
@@ -5580,7 +5584,8 @@ class PumpFun:
             self._feed(wallet=it["wallet"], short=short(it["wallet"]), mint=mint, symbol=sym, kind="buy",
                        action="REAL comprou", reason=f"gastou {spent:.4f} SOL · recebeu {toks:,.0f} tokens",
                        signature=res.get("signature"))
-            self._emit(f"[PUMP REAL] comprou {sym}: {spent:.4f} SOL (copiando {short(it['wallet'])})")
+            self._emit(f"[PUMP REAL] comprou {sym}: {spent:.4f} SOL (" + (f"BOOST, pedido {float(it['amt_sol']):g} SOL" if bm_buy and it.get("amt_sol")
+                                                                           else f"copiando {short(it['wallet'])}") + ")")
         finally:
             self._real_buying.discard(mint)
             self._auto_pending.pop(mint, None)
@@ -5794,6 +5799,8 @@ class PumpFun:
             return txt + (" · " + " · ".join(str(w) for w in why[:3]) if why else "")
         if isinstance(p.get("auto"), str) and p["auto"]:
             return str(p["auto"])                          # ex.: barrado que subiu (o texto do motivo da compra)
+        if p.get("bm_why"):
+            return str(p["bm_why"])                        # 0.32.512: REAL do BOOST (motivo e valor da entrada)
         if p.get("eq"):
             return f"Copiar igual: a carteira {short(p['wallet'])} comprou e a cópia entra sem filtro"
         if p.get("manual") or p.get("wallet") == "manual":

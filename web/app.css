@@ -1135,6 +1135,8 @@ label.chgrp{cursor:pointer}
 
 /* 0.32.442: aviso do BOOST descartado (manteve a própria configuração) */
 .bmcmp-bar.skip{border-style:dashed;background:transparent}
+/* 0.32.512: linha do valor por entrada (seu x da outra pessoa) */
+.bmcmp .bmcmp-val{margin-top:6px}.bmcmp-val small{display:block;margin-top:2px}.bmcmp-val small:not(.muted){color:#fbbf24}
 .bmcmp .bmcmp-off{margin-bottom:8px;border-color:#ef4444;background:rgba(239,68,68,.1)}.bmcmp-off small{display:block;color:var(--muted);margin-top:2px}
 .bmrealw{margin:6px 0 0}.bmrw{border-color:#ef4444!important;background:rgba(239,68,68,.1)!important;color:#fca5a5}
 

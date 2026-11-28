@@ -68,7 +68,10 @@ def test_valor_por_entrada_e_mudar_o_valor_sao_pessoais(env):
     assert "pump_bm_stop_pct" in v
     c.post("/api/pump/settings", json={"pump_bm_sol": 0.31, "pump_bm_step_on": True, "pump_bm_step_pct3": -25,
                                        "pump_bmr_sol": 0.2}, headers=B)
-    assert c.post("/api/pump/config/peer", json=q, headers=A).json()["aviso"] is False
+    r = c.post("/api/pump/config/peer", json=q, headers=A).json()
+    assert r["aviso"] is False
+    # 0.32.512 (dono, 28/11): não copia nem avisa, mas vem à parte para a tela mostrar "valor diferente do dele"
+    assert r["pessoais"] == {"pump_bm_sol": 0.31, "pump_bmr_sol": 0.2}
 
 
 

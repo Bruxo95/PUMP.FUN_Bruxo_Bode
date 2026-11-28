@@ -5425,6 +5425,10 @@ class PumpHub:
         out = {"user_id": peer, "nome": nome, "valores": {k: getattr(other.cfg, k) for k in keys}}
         if reais:
             out["reais"] = {k: bool(getattr(other.cfg, k, False)) for k in self.REAL_VIEW}
+        if tela == "boost":
+            # 0.32.512 (dono, 28/11: "troquei o valor da minha entrada e lá em cima não mostrou que está diferente"): o valor por
+            # entrada continua pessoal (fora de `valores`: não copia e não acende o aviso), mas vai à parte só para MOSTRAR a diferença
+            out["pessoais"] = {k: getattr(other.cfg, k, None) for k in self.PERSONAL}
         if escopo:
             await self._cmp_seen(uid, escopo, out, mark)
         return out
