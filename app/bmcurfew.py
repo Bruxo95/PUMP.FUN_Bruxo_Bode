@@ -1,0 +1,29 @@
+"""0.32.518 (pedido do dono, 28/11/2026): "desligar a REAL do BOOST todo dia às 20:55 (horário de Berlim)".
+
+Com a opção ligada, quando o relógio de Berlim passa das 20:55 o "Também na REAL" do BOOST é desligado uma vez por dia.
+Posições já abertas seguem e saem pelas regras de saída. Para religar, a pessoa liga de novo na tela. Só funções puras.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+    TZ = ZoneInfo("Europe/Berlin")
+except Exception:                                      # sem tzdata: UTC (o Docker tem tzdata)
+    TZ = timezone.utc
+
+HORA, MINUTO = 20, 55
+JANELA_MIN = 30          # só age entre 20:55 e 21:25: um reinício depois disso não desliga de novo o que a pessoa religou
+
+
+def due(now: float, on: bool, real_on: bool, last_day: str | None) -> str | None:
+    """Devolve o dia (AAAA-MM-DD de Berlim) se é hora de desligar agora; senão None."""
+    if not on or not real_on:
+        return None
+    d = datetime.fromtimestamp(now, TZ)
+    mins = d.hour * 60 + d.minute - (HORA * 60 + MINUTO)
+    day = d.strftime("%Y-%m-%d")
+    if 0 <= mins < JANELA_MIN and last_day != day:
+        return day
+    return None

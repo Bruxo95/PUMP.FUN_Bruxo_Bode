@@ -81,6 +81,8 @@ USER_KEYS: dict[str, tuple] = {
     # 0.32.373 (pedido do dono): BOOST da migração (app/boostmig.py; guia do hermes-jev-trader 2026-11-18.15). Tudo por usuário.
     "pump_bm_on": (bool, False, 0, 1),                    # entra sozinho na FICTÍCIA
     "pump_bm_real": (bool, False, 0, 1),                  # também na REAL (precisa da Execução real ligada)
+    # 0.32.518 (pedido do dono, 28/11): desliga o "Também na REAL" do BOOST todo dia às 20:55 (Berlim). Começa OFF.
+    "pump_bm_real_curfew": (bool, False, 0, 1),
     "pump_bm_sol": (float, 0.05, 0.001, 5.0),
     "pump_bm_max_open": (int, 3, 1, 20),
     # 0.32.471 (pedido do dono, 26/11): mudar o valor depois de N compras (app/bmstep.py). Começa DESLIGADO.

@@ -1875,6 +1875,7 @@ class PumpHub:
         for uid, pf in list(self.engines.items()):
             if getattr(pf, "role", "user") != "admin" or not hasattr(pf, "manual_buy"):
                 continue
+            self._bm_curfew(uid, pf, now)                 # 0.32.518: desliga a REAL do BOOST às 20:55 (Berlim), se ligado
             if getattr(pf.cfg, "pump_bm_on", False):
                 if hasattr(pf, "bm_step_sync"):
                     pf.bm_step_sync()
@@ -1882,6 +1883,25 @@ class PumpHub:
             if getattr(pf, "bm_step_dirty", False) and not getattr(pf, "bm_step_saving", None):
                 # 0.32.473: a contagem é gravada POR FORA — o BOOST nunca espera o banco para procurar, entrar ou conferir
                 pf.bm_step_saving = asyncio.get_running_loop().create_task(self._bm_step_save(pf))
+
+    def _bm_curfew(self, uid: str, pf: PumpFun, now: float) -> None:
+        """0.32.518 (pedido do dono, 28/11): com "Desligar a REAL às 20:55" ligado, desliga o "Também na REAL" do BOOST uma vez
+        por dia às 20:55 de Berlim. Gravar e registrar vão POR FORA (o BOOST nunca espera o banco); erro aqui nunca para o BOOST."""
+        try:
+            from . import bmcurfew
+            day = bmcurfew.due(now, bool(getattr(pf.cfg, "pump_bm_real_curfew", False)), bool(getattr(pf.cfg, "pump_bm_real", False)),
+                               pf.__dict__.get("bm_curfew_day"))
+            if not day:
+                return
+            pf.bm_curfew_day = day
+            pf.cfg.pump_bm_real = False
+            pf._emit("[PUMP REAL] BOOST: REAL desligada às 20:55 (horário de Berlim), como programado. Posições abertas seguem "
+                     "e saem pelas regras de saída. Para religar: BOOST → Também na REAL.")
+            loop = asyncio.get_running_loop()
+            loop.create_task(self.save_settings(pf))
+            loop.create_task(audit(self.db, uid, "desligar real", "BOOST: REAL desligada às 20:55 (horário de Berlim), automático"))
+        except Exception as e:
+            log.warning("boost (desligar a REAL às 20:55): %s", str(e)[:160])
 
     async def _bm_step_save(self, pf: PumpFun) -> None:
         """0.32.471: a contagem do rodízio do valor sobrevive ao reinício do servidor."""
