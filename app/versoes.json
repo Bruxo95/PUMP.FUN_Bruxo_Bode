@@ -3415,6 +3415,11 @@
    "versao": "0.32.532",
    "inicio": "2026-11-29T00:05:00+00:00",
    "titulo": "BOOST: no topo só o % de uso das APIs (Helius e CoinGecko)"
+  },
+  {
+   "versao": "0.32.533",
+   "inicio": "2026-11-29T00:45:00+00:00",
+   "titulo": "Carteiras → Só na REAL em blocos e regras da REAL no comparar, copiar e aviso de mudança"
   }
  ]
 }

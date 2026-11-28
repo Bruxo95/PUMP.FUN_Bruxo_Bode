@@ -352,6 +352,8 @@
     renderApplied();
     if (VIEW === "explorar") loadExCopy();
   }
+  // 0.32.533: mesma lista do servidor (PumpHub.REAL_SHARE): regras da REAL que entram no comparar/copiar
+  const REAL_SHARE_JS = ["pump_real_exact", "pump_real_full_mirror", "pump_real_need_win", "pump_real_no_curve", "pump_real_min_age_min", "pump_real_daily_loss_sol", "pump_real_slippage_pct", "pump_real_jito_tip_sol", "pump_sg_real"];
   const cfgEq = (a, b) => (typeof a === "number" || typeof b === "number") && a !== "" && b !== "" && a != null && b != null && !isNaN(+a) && !isNaN(+b) ? Math.abs(+a - +b) < 1e-9 : String(a) === String(b);
   const cfgNow = (k) => { const c = cfg(); return isAutoCfg(k) ? autoValue(k, c) : c[k]; };
   function cardKeys(card) { return [...new Set([...card.querySelectorAll("[data-cfg],[data-toggle]")].map((e) => e.dataset.cfg || e.dataset.toggle))]; }
@@ -366,10 +368,13 @@
       const [o, ks] = APPLIED.length ? appliedFor(cardKeys(card)) : [null, []];
       if (!o) { if (el) el.remove(); return; }
       const diff = ks.filter((k) => !cfgEq(cfgNow(k), o.valores[k])).length, quem = o.de || "outro usuário";
+      // 0.32.533: opções deste quadro que podem vir na cópia mas ainda não vieram (as regras da REAL liberadas agora)
+      const falta = cardKeys(card).filter((k) => REAL_SHARE_JS.includes(k) && !Object.prototype.hasOwnProperty.call(o.valores, k));
       const html = (diff ? '<span class="cfgdot diff"></span>Baseada na configuração de <b>' + esc(quem) + "</b> · " + diff + " de " + ks.length + (diff === 1 ? " opção mudou" : " opções mudaram") + " depois"
         : '<span class="cfgdot ok"></span>Você está usando a configuração <b>idêntica</b> à de <b>' + esc(quem) + "</b> (" + ks.length + " opções conferidas agora)") +
         ' · aceita em ' + esc(dt(o.em)) + ' <button class="btn sm" data-cfgdiff="' + o.id + '" data-card="' + i + '">Ver o que mudou</button>' +
-        (diff ? '<span class="cfgask">Sua configuração ainda está diferente da de <b>' + esc(quem) + '</b>. Quer deixar idêntica?</span><button class="btn sm primary" data-cfgsync="' + o.id + '">Aplicar idêntica</button>' : "");
+        (diff ? '<span class="cfgask">Sua configuração ainda está diferente da de <b>' + esc(quem) + '</b>. Quer deixar idêntica?</span><button class="btn sm primary" data-cfgsync="' + o.id + '"' + (falta.length ? ' data-extra="' + esc(falta.join(",")) + '"' : "") + '>Aplicar idêntica</button>' : "") +
+        (!diff && falta.length ? '<span class="cfgask">' + falta.length + (falta.length === 1 ? " opção deste quadro ainda não vem" : " opções deste quadro ainda não vêm") + " de <b>" + esc(quem) + '</b> (regras da REAL).</span><button class="btn sm primary" data-cfgsync="' + o.id + '" data-extra="' + esc(falta.join(",")) + '">Trazer também</button>' : "");
       if (!el) { el = document.createElement("div"); el.className = "cfgfrom"; h.appendChild(el); }
       if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.classList.toggle("diff", !!diff); }
     });
@@ -4050,8 +4055,12 @@
     if (t.dataset.cfgsync) {
       // 0.31.35: deixa as opções desta cópia iguais às de quem enviou AGORA (valores atuais dele)
       const o = APPLIED.find((x) => String(x.id) === t.dataset.cfgsync) || {}, quem = o.de || "outro usuário";
-      if (!confirm("Deixar a sua configuração idêntica à de " + quem + "?\n\nAs opções que vieram dele passam a ter os valores que ele usa AGORA. Nada da carteira real, chaves ou Telegram.")) return;
-      t.disabled = true; const r = await BB.api("/api/pump/config/applied/" + encodeURIComponent(t.dataset.cfgsync) + "/sync", { body: {} }); t.disabled = false;
+      // 0.32.533: pode trazer também opções do quadro que ainda não vieram (data-extra) e avisa quando inclui regras da REAL
+      const extra = (t.dataset.extra || "").split(",").filter(Boolean), temReal = extra.length > 0 || Object.keys(o.valores || {}).some((k) => REAL_SHARE_JS.includes(k));
+      if (!confirm("Deixar a sua configuração idêntica à de " + quem + "?\n\nAs opções que vieram dele passam a ter os valores que ele usa AGORA." +
+        (temReal ? "\n\nInclui REGRAS DA CARTEIRA REAL (dinheiro de verdade): cópia exata, espelho total, lucro antes da REAL, fora da curva, idade mínima, perda do dia, slippage, gorjeta e stop de ganho." : "") +
+        "\n\nNão vêm: ligar a carteira REAL, o valor por compra, o \"Espelhar 100%\", as chaves \"também na REAL\" das telas, chaves e Telegram.")) return;
+      t.disabled = true; const r = await BB.api("/api/pump/config/applied/" + encodeURIComponent(t.dataset.cfgsync) + "/sync", { body: { extra } }); t.disabled = false;
       toast(r.error ? "Não aplicou: " + r.error : "Pronto: configuração idêntica à de " + quem + " (" + r.opcoes + " opções).");
       if (!r.error) { await poll(true); loadApplied(); }
       return;
@@ -5001,6 +5010,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     document.querySelectorAll("[data-toggle]").forEach((b) => { const on = !!(isAutoCfg(b.dataset.toggle) ? autoValue(b.dataset.toggle, c) : c[b.dataset.toggle]); const sc = tglScope(b.dataset.toggle, c); b.textContent = (on ? "Ligado" : "Desligado") + " · " + sc[0]; b.title = sc[1]; b.classList.add("tgl", "sw"); b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.classList.toggle("on", on); b.classList.toggle("off", !on); if (isAutoCfg(b.dataset.toggle)) b.setAttribute("aria-pressed", String(on)); });
     if (APPLIED.length && (VIEW === "carteiras" || VIEW === "explorar")) { try { renderApplied(); } catch (e) { /* nunca derruba o painel */ } }
     if (VIEW === "carteiras" || VIEW === "explorar") { try { renderCfgVer(); } catch (e) { /* nunca derruba o painel */ } }
+    if (VIEW === "carteiras") { try { realOnlySum(); } catch (e) { /* nunca derruba o painel */ } }
     $("delayN").textContent = (c.pump_copy_delay_s > 0 ? "só copia se o trader ainda estiver no token depois de " + c.pump_copy_delay_s + " s (entra no preço de então)" : "copia na hora") + ((D.pending || []).length ? " · " + D.pending.length + " aguardando" : "");
     $("trailN").textContent = "ex.: chegou a +" + c.pump_trail_start_pct + "% líquido → stop móvel ligado; subiu até +50% → sai se voltar a +" + Math.max(50 - c.pump_trail_dist_pct, c.pump_trail_min_lock_pct || 0) + "% (nunca abaixo de +" + (c.pump_trail_min_lock_pct || 0) + "%)";
     if ($("tcMoon")) { const a = c.pump_tp1_on ? +c.pump_tp1_frac_pct || 0 : 0, b = c.pump_tp1_on && +c.pump_tp2_pct ? +c.pump_tp2_frac_pct || 0 : 0;
@@ -6664,6 +6674,28 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   const chWhat = (M) => chGroups(M).map((g) => '<div class="chg"><b>' + esc(g.aba) + '</b><span class="wrapcell">' + g.items.slice(0, 3).map(chItem).join(" · ") + (g.items.length > 3 ? " · e mais " + (g.items.length - 3) : "") + "</span></div>").join("");
   const chKeysOf = (card) => [...new Set([...card.querySelectorAll("[data-cfg]:not([data-clone]),[data-toggle]:not([data-clone]),[data-hcfg]")].map((e) => e.dataset.cfg || e.dataset.toggle || e.dataset.hcfg))];
   // No topo de cada quadro: em que versão ele mudou por último e o botão de voltar só ele para a versão de antes
+  // 0.32.533 (pedido do dono, 28/11: "Só na REAL muito longa"): resumo de cada bloco fechado, para ver o que vale sem abrir
+  function realOnlySum() {
+    const c = cfg() || {}; if (!$("rgS1")) return;
+    const on = (k) => !!c[k], chip = (t, v) => '<span class="rgc ' + (v === true ? "on" : v === false ? "off" : "") + '">' + t + (v === true ? " ON" : v === false ? " OFF" : "") + "</span>";
+    const n = (v, d) => (v == null || v === "" ? "–" : String(+v).replace(".", ",")) + (d || "");
+    const set = (id, h) => { const e = $(id); if (e && e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } };
+    set("rgS1", chip("Espelhar 100%", on("pump_real_mirror")) + chip("Cópia exata", on("pump_real_exact")) + chip("Espelho total", on("pump_real_full_mirror")) +
+      chip("Lucro antes", on("pump_real_need_win")) + chip("Só quem dá resultado", on("pump_edge_on")) +
+      (on("pump_tab_gate_on") ? chip("Trava por tela: " + n(c.pump_tab_gate_n) + " em " + n(c.pump_tab_gate_days) + " d") : chip("Trava por tela", false)) +
+      chip("Idade mín. " + n(c.pump_real_min_age_min, " min")) + chip("Fora da curva", on("pump_real_no_curve")));
+    const T = [...document.querySelectorAll("#realTabs [data-toggle]")], ligadas = T.filter((b) => b.classList.contains("on")).length;
+    set("rgS2", T.length ? chip(ligadas + " de " + T.length + " telas ligadas na REAL") : "");
+    set("rgS3", chip("Perda do dia " + n(c.pump_real_daily_loss_sol, " SOL")) + chip("Slippage " + n(c.pump_real_slippage_pct, "%")) +
+      chip("Prioridade " + n(c.pump_priority_sol, " SOL")) + chip("Gorjeta " + n(c.pump_real_jito_tip_sol, " SOL")) + chip("Stop de ganho", on("pump_sg_real")));
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("#rHintTgl"); if (!b) return;
+    const card = $("realOnlyCard"), hide = !card.classList.toggle("hidehints");
+    b.textContent = hide ? "Esconder explicações" : "Mostrar explicações"; b.setAttribute("aria-pressed", String(hide));
+    try { localStorage.setItem("pf_rhint", hide ? "1" : "0"); } catch (er) { /* */ }
+  });
+  try { if (localStorage.getItem("pf_rhint") === "1") document.addEventListener("DOMContentLoaded", () => { const c = $("realOnlyCard"), b = $("rHintTgl"); if (c && b) { c.classList.remove("hidehints"); b.textContent = "Esconder explicações"; b.setAttribute("aria-pressed", "true"); } }); } catch (e) { /* */ }
   function renderCfgVer() {
     const sig = JSON.stringify(cfg());
     if (sig !== CHV.sig && Date.now() - CHV.t > 5000) { CHV.sig = sig; CHV.t = Date.now(); loadCfgHist(); }

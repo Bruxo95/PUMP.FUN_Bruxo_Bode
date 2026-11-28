@@ -1490,4 +1490,23 @@ tr.apig.open .apich{transform:rotate(90deg)}
 #bmSub .bmapi{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:4px 10px;border:1px solid var(--line,#2a2f3a);border-radius:10px;background:rgba(255,255,255,.02)}
 #bmSub .bmapi>b{color:var(--text)}#bmSub .bmapi small{font-size:11.5px}
 #bmSub .bmwarn{display:inline-block;margin:0 10px 6px 0;padding:3px 10px;border-radius:8px;background:rgba(239,68,68,.15);color:#fecaca;font-weight:700}
+/* 0.32.533: "Só na REAL" em blocos que abrem e fecham, com resumo; explicações escondidas por padrão */
+.realcard.hidehints .hint{display:none}
+.realwarn{margin:0 0 10px;padding:8px 12px;border:1px solid rgba(239,68,68,.45);border-radius:10px;background:rgba(239,68,68,.07)}
+.realwarn>summary{cursor:pointer;list-style:none}.realwarn>summary::-webkit-details-marker{display:none}
+.realwarn .alert{margin:8px 0 0}
+.rgrp{border:1px solid var(--line,#2a2f3a);border-radius:12px;margin:10px 0;background:rgba(255,255,255,.015)}
+.rgrp[open]{border-color:rgba(245,165,36,.45);background:rgba(245,165,36,.03)}
+.rgrp>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 14px;cursor:pointer;list-style:none}
+.rgrp>summary::-webkit-details-marker{display:none}
+.rgrp>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+.rgrp[open]>summary::before{transform:rotate(90deg)}
+.rgt{display:flex;flex-direction:column;gap:1px;min-width:220px;flex:1 1 260px}.rgt b{font-size:15px}.rgt small{color:var(--muted);font-size:12px}
+.rgsum{display:flex;flex-wrap:wrap;gap:5px;flex:2 1 320px}
+.rgc{font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line,#2a2f3a);color:var(--muted);white-space:nowrap}
+.rgc.on{color:#bbf7d0;border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.12)}.rgc.off{color:#9ca3af}
+.rgbody{padding:4px 14px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:4px 22px;align-items:start}
+.rgbody>.field{margin:0;padding:10px 0;border-top:1px solid rgba(255,255,255,.05)}
+.rgbody>#realTabs{grid-column:1/-1}
+@media (max-width:560px){.rgbody{grid-template-columns:1fr;padding:4px 12px 12px}.rgt{min-width:0}}
 

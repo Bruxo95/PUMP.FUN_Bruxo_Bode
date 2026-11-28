@@ -43,7 +43,9 @@ def test_share_config_section_and_all_without_real_or_telegram(env):
     r = c.post("/api/pump/config/share", json={"to": UB, "all": True}, headers=A).json()
     of = c.get("/api/pump/config/offers", headers=B).json()["offers"]
     tudo = next(o for o in of if o["parte"] == "toda a configuração")
-    assert not any("real" in k or k.startswith(("pump_tg_", "pump_ex_auto_", "pump_ar_")) for k in tudo["nomes"])  # B não é admin
+    # 0.32.533 (pedido do dono): as regras de "Só na REAL" (hub.REAL_SHARE) vão junto; ligar/valor da REAL e Telegram não
+    assert not any(("real" in k and k not in hub.REAL_SHARE) or k.startswith(("pump_tg_", "pump_ex_auto_", "pump_ar_")) for k in tudo["nomes"])  # B não é admin
+    assert "pump_real_max_sol" not in tudo["nomes"] and "pump_real_mirror" not in tudo["nomes"] and "pump_real_enabled" not in tudo["nomes"]
     c.post(f"/api/pump/config/offers/{tudo['id']}", json={"accept": True}, headers=B)
     assert other.cfg.pump_copy_sol == 0.3 and other.cfg.pump_stop_pct == 25 and other.cfg.pump_real_max_sol != 0.9
     assert not other.cfg.pump_tg_on

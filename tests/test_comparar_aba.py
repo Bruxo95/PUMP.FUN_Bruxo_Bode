@@ -40,3 +40,20 @@ def test_peer_config_shows_real_switches_read_only(env):
     assert set(r["reais"]) == set(hub.REAL_VIEW) and all(isinstance(v, bool) for v in r["reais"].values())
     assert "pump_real_max_sol" not in r["reais"]
     assert "reais" not in c.post("/api/pump/config/peer", json={"user": UB, "keys": ["pump_copy_enabled"]}, headers=A).json()
+
+
+def test_regras_da_real_entram_no_comparar_mas_ligar_continua_de_cada_um(env):
+    """0.32.533 (pedido do dono, 28/11): as regras do quadro "Só na REAL" entram no comparar/copiar/aviso; ligar a carteira, o valor
+    por compra, o "Espelhar 100%" e as chaves "também na REAL" das telas continuam de cada um."""
+    c, hub = env["c"], env["hub"]
+    A, B = tok(UA), tok(UB, "b@x.com")
+    c.get("/api/pump", headers=A)
+    c.post("/api/pump/settings", json={"pump_real_exact": True, "pump_real_min_age_min": 7, "pump_real_slippage_pct": 22}, headers=B)
+    ks = ["pump_real_exact", "pump_real_min_age_min", "pump_real_slippage_pct", "pump_real_mirror", "pump_real_max_sol",
+          "pump_real_enabled", "pump_bm_real", "pump_ex_real_on"]
+    v = c.post("/api/pump/config/peer", json={"user": UB, "keys": ks}, headers=A).json()["valores"]
+    assert v["pump_real_exact"] is True and v["pump_real_min_age_min"] == 7 and v["pump_real_slippage_pct"] == 22
+    assert not {"pump_real_mirror", "pump_real_max_sol", "pump_real_enabled", "pump_bm_real", "pump_ex_real_on"} & set(v)
+    assert set(hub.REAL_SHARE) <= set(hub.share_filter(list(hub.REAL_SHARE), False))
+    js = open("web/app.js", encoding="utf-8").read()
+    assert all(f'"{k}"' in js[js.index("const REAL_SHARE_JS"):js.index("const cfgEq")] for k in hub.REAL_SHARE)   # tela e servidor iguais

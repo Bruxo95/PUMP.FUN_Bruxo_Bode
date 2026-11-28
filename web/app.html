@@ -950,15 +950,14 @@
             <div class="field"><label>Copiar também fora da pump.fun (Raydium, Meteora, Orca… via Jupiter)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_copy_other_real" data-confirm="Copiar também NO REAL os trades fora da pump.fun (compra/venda pela Jupiter)?">…</button><span class="muted">pool mín. $</span><input class="in w100" type="number" min="0" step="1000" data-clone="1" data-cfg="pump_other_min_liq_usd"></div><div class="hint">Precisa também da opção ligada na aba FICTÍCIA. O pool mínimo é o mesmo nas duas.</div></div>
           </div>
         </div>
-        <div class="card" data-nosanf data-noshare><header><div><h2>Só na REAL</h2><div class="sub">a FICTÍCIA não tem estas opções, porque ela não manda nada para a rede</div></div></header>
-          <div class="alert red">Use uma carteira <b>nova, só para o bot, com pouco saldo</b>. Quem tem a chave privada tem todo o dinheiro dela.
-          A execução real começa DESLIGADA. Depois de ligada, continua ligada (mesmo se o servidor reiniciar ou você trocar de navegador) até você desligar.</div>
+        <div class="card realcard hidehints" data-nosanf id="realOnlyCard" data-novo-ate="2026-12-12"><header><div><h2>Só na REAL</h2><div class="sub">regras que só existem na carteira REAL (a FICTÍCIA não manda nada para a rede) · abra um bloco para mudar</div></div><div class="sp"></div>
+          <button type="button" class="btn sm" id="rHintTgl" aria-pressed="false">Mostrar explicações</button></header>
+          <!-- 0.32.533 (pedido do dono, 28/11: "muito longa, muita informação"): três blocos que abrem e fecham, cada um com o resumo do que vale -->
+          <details class="realwarn"><summary>⚠️ Use uma carteira <b>nova, só para o bot, com pouco saldo</b> · a REAL começa desligada <span class="muted">(ler mais)</span></summary><div class="alert red">Use uma carteira <b>nova, só para o bot, com pouco saldo</b>. Quem tem a chave privada tem todo o dinheiro dela.
+          A execução real começa DESLIGADA. Depois de ligada, continua ligada (mesmo se o servidor reiniciar ou você trocar de navegador) até você desligar.</div></details>
           <p class="small muted" id="rwGuard" data-novo-ate="2026-11-15"></p>
-          <p class="muted small" style="margin:6px 0 0">A chave da carteira fica no topo desta aba.</p>
-          <div class="form" style="margin-top:12px">
-            <div class="field" data-novo-ate="2026-11-27"><label>Stop de ganho na REAL sem par</label><div class="row"><button class="btn sm tgl" data-toggle="pump_sg_real">…</button></div>
-              <div class="hint">A REAL que é par de uma fictícia (espelho) já vende junto quando o stop de ganho vende a fictícia. Esta chave é para a REAL que não tem par: começa desligada e só vende (nunca compra).</div></div>
-            <div class="mirbox" data-novo-ate="2026-11-24"><div class="mirh"><b>Espelho: o que vai para a REAL</b><span class="muted small">as chaves que decidem se uma compra da fictícia também sai na REAL</span></div>
+          <details class="rgrp" data-rg="espelho" open><summary><span class="rgt"><b>Espelho: o que vai para a REAL</b><small>as chaves que decidem se uma compra da fictícia também sai na REAL</small></span><span class="rgsum" id="rgS1"></span></summary>
+            <div class="rgbody">
             <div class="field" data-novo-ate="2026-11-10"><label>Espelhar 100% a carteira fictícia</label>
               <div class="row"><button class="btn sm tgl" data-toggle="pump_real_mirror" data-confirm="Copiar NO REAL todos os trades da carteira fictícia (cópias, Explorar, Base, Maiores traders e botão Comprar), com o valor e os limites da carteira real?">…</button></div>
               <div class="hint">Com a Execução real ligada, tudo que a fictícia compra também é comprado aqui, e quando a fictícia vende a real vende junto. O valor de cada compra é o "SOL por compra na REAL" (Top traders → Cópia de traders) (nunca o da fictícia) e valem os limites desta tela.</div><div class="hint"><b>Só aqui:</b> diz como a REAL segue a fictícia; na fictícia não há o que espelhar.</div></div>
@@ -986,13 +985,14 @@
               <button class="btn sm" data-set="pump_real_min_age_min" data-val="5">5</button><button class="btn sm" data-set="pump_real_min_age_min" data-val="10">10</button><button class="btn sm" data-set="pump_real_min_age_min" data-val="30">30</button><button class="btn sm" data-set="pump_real_min_age_min" data-val="0">desliga</button></div>
               <div class="hint">A REAL só compra token que já existe há pelo menos esse tempo (padrão 10 min). Token mais novo fica só na fictícia, com o motivo no feed ("REAL não copiou"). 0 = sem mínimo. Vale para toda compra da REAL: cópias, espelho e compras automáticas.</div><div class="hint"><b>Só aqui:</b> a fictícia continua comprando normal, para medir.</div></div>
             <div class="field" data-novo-ate="2026-11-26"><label>REAL fora da curva da pump.fun</label>
-              <div class="row"><button class="tgl sw" data-toggle="pump_real_no_curve" role="switch">OFF</button></div>
+              <div class="row"><button class="btn sm tgl sw" data-toggle="pump_real_no_curve" role="switch">OFF</button></div>
               <div class="hint">Ligado, a REAL só compra token que já graduou (PumpSwap ou outra DEX). Nos seus últimos 12 dias, as compras REAL na curva deram em média −30% por trade (taxa de 1,25% por lado, rug e venda travada); na PumpSwap, −4%. A fictícia continua comprando na curva, para medir.</div></div>
-            </div>
-            <div class="mirbox" data-novo-ate="2026-11-24"><div class="mirh"><b>Telas que compram na REAL</b><span class="muted small">a chave "Também na carteira REAL" de cada tela, reunida aqui (é a mesma chave da tela: ligar aqui liga lá)</span></div>
-              <div id="realTabs"></div>
-            </div>
-            <div class="field"><label>Parar no dia se perder</label>
+            
+            </div></details>
+          <details class="rgrp" data-rg="telas"><summary><span class="rgt"><b>Telas que compram na REAL</b><small>a chave "Também na carteira REAL" de cada tela, reunida aqui (ligar aqui liga lá)</small></span><span class="rgsum" id="rgS2"></span></summary>
+            <div class="rgbody"><div id="realTabs"></div></div></details>
+          <details class="rgrp" data-rg="protecoes"><summary><span class="rgt"><b>Proteções e envio</b><small>perda do dia, slippage, taxas, gorjeta e stop de ganho</small></span><span class="rgsum" id="rgS3"></span></summary>
+            <div class="rgbody"><div class="field"><label>Parar no dia se perder</label>
               <div class="row"><input class="in w100" type="number" min="0" step="0.05" data-cfg="pump_real_daily_loss_sol"><span class="muted">SOL</span><span class="muted" id="rLossU"></span></div><div class="hint"><b>Só aqui:</b> protege o dinheiro de verdade. Quando a perda do dia chega nesse valor, a REAL para de comprar; as vendas continuam. A fictícia não para, para continuar medindo.</div></div>
             <div class="field" data-novo-ate="2026-11-12"><label>Slippage máximo (o preço pode andar até)</label><div class="row"><input class="in w80" type="number" min="1" max="50" step="1" data-cfg="pump_real_slippage_pct"><span class="muted">%</span>
               <button class="btn sm" data-set="pump_real_slippage_pct" data-val="5">5%</button><button class="btn sm" data-set="pump_real_slippage_pct" data-val="15">15%</button></div>
@@ -1000,7 +1000,11 @@
             <div class="field"><label>PumpPortal / taxa de prioridade</label><div class="row"><input class="in w80" type="number" min="0" step="0.1" data-cfg="pump_portal_fee_pct"><span class="muted">% /</span><input class="in w100" type="number" min="0" step="0.0001" data-cfg="pump_priority_sol"><span class="muted">SOL</span></div><div class="hint"><b>Só aqui:</b> a prioridade vai de verdade na transação. A fictícia só usa estes dois valores na conta de custo.</div></div>
             <div class="field" data-novo-ate="2026-11-12"><label>Gorjeta Jito / envio anti-MEV (REAL)</label><div class="row"><input class="in w80" type="number" min="0" max="0.1" step="0.0005" data-cfg="pump_real_jito_tip_sol"><span class="muted">SOL</span><span class="tag neutral">envio Jito desligado</span></div>
               <div class="hint">O valor fica guardado, mas a real ainda não manda por Jito: será ligado só depois de testar com carteira nova e pouco saldo (decisão do dono, 28/10).</div><div class="hint"><b>Só aqui:</b> a gorjeta só existe em transação de verdade.</div></div>
-          </div></div>
+            <div class="field" data-novo-ate="2026-11-27"><label>Stop de ganho na REAL sem par</label><div class="row"><button class="btn sm tgl" data-toggle="pump_sg_real">…</button></div>
+              <div class="hint">A REAL que é par de uma fictícia (espelho) já vende junto quando o stop de ganho vende a fictícia. Esta chave é para a REAL que não tem par: começa desligada e só vende (nunca compra).</div></div>
+            </div></details>
+          <p class="muted small" style="margin:10px 0 0">A chave da carteira fica no topo desta aba.</p>
+        </div>
         <div class="card" data-nosanf>
           <header><div><h2>Conversor e troca USDC → SOL</h2><div class="sub">a carteira paga as compras em SOL</div></div></header>
           <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

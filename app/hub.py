@@ -5424,6 +5424,11 @@ class PumpHub:
 
     # ------------------------------------------------------------------ convites de configuração (0.31.17)
     SHARE_BLOCK = ("real", "pump_tg_", "pump_q_")             # nunca vai junto: nada da carteira real nem do Telegram pessoal
+    # 0.32.533 (pedido do dono, 28/11: "o que eu mudo em Só na REAL não vai para quem copia nem avisa que o Bruxo mudou"): as REGRAS
+    # da REAL do quadro "Só na REAL" entram no comparar, no copiar e no aviso de mudança. Continuam de cada um (fora daqui): ligar a
+    # carteira REAL, o valor por compra, as chaves "também na REAL" de cada tela e o "Espelhar 100%" (que liga compras na REAL).
+    REAL_SHARE = ("pump_real_exact", "pump_real_full_mirror", "pump_real_need_win", "pump_real_no_curve", "pump_real_min_age_min",
+                  "pump_real_daily_loss_sol", "pump_real_slippage_pct", "pump_real_jito_tip_sol", "pump_sg_real")
 
     # 0.32.488 (pedido do dono, 27/11): valor por entrada do BOOST e o "mudar o valor depois de alguns trades" são de cada pessoa:
     # não entram na comparação nem no copiar configuração
@@ -5432,7 +5437,7 @@ class PumpHub:
 
     def share_filter(self, keys, admin: bool) -> list[str]:
         from .settings import USER_KEYS
-        out = [k for k in keys if k in USER_KEYS and k != "pump_sim_on" and not any(b in k for b in self.SHARE_BLOCK)   # ligar a carteira é de cada um
+        out = [k for k in keys if k in USER_KEYS and k != "pump_sim_on" and (k in self.REAL_SHARE or not any(b in k for b in self.SHARE_BLOCK))   # ligar a carteira é de cada um
                and k not in self.PERSONAL and not k.startswith(self.PERSONAL_PREFIX)]
         if not admin:                               # quem não é admin não usa as opções do "Usar ou descartar"
             out = [k for k in out if not k.startswith(("pump_ex_auto_", "pump_ar_"))]
@@ -5777,7 +5782,7 @@ class PumpHub:
         return [{"id": r["id"], "offer_id": r.get("offer_id"), "em": r.get("criado_em"), "texto": r.get("texto"),
                  "x": ((r.get("data") or {}).get("x") or {}), "y": ((r.get("data") or {}).get("y") or {})} for r in rows]
 
-    async def config_sync(self, pf, offer_id: int) -> dict:
+    async def config_sync(self, pf, offer_id: int, extra=None) -> dict:
         """0.31.35 (pedido do dono em 2026-10-27): "sua configuração ainda está diferente, quer deixar idêntica?" —
         aplica os valores ATUAIS de quem enviou, só nas opções daquela cópia, como uma nova cópia aceita (guarda o antes,
         o selo volta a "idêntica"). Nunca leva real, chaves ou Telegram."""
@@ -5788,7 +5793,9 @@ class PumpHub:
         if o["de_user"] == pf.user_id:
             return {"error": "essa já é a sua configuração"}
         x = await self.engine(o["de_user"])
-        keys = self.share_filter(list(o.get("valores") or {}), getattr(pf, "role", "user") == "admin")
+        # 0.32.533: `extra` = opções do mesmo quadro que ainda não vieram na cópia (ex.: as regras da REAL liberadas agora)
+        keys = self.share_filter(list(dict.fromkeys(list(o.get("valores") or {}) + [str(k) for k in (extra or [])][:200])),
+                                 getattr(pf, "role", "user") == "admin")
         if not keys:
             return {"error": "nada para aplicar"}
         de = o.get("de_nome") or await self._nome(o["de_user"])
