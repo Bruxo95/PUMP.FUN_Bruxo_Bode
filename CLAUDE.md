@@ -41,6 +41,9 @@ cada API): `docs/GUIA-DO-PROJETO.md`.
   (`tests/test_pump.py`) são a referência.
 - **Todos os testes rodam sem internet** (respostas de rede falsas com `httpx.MockTransport`).
 - Rodar `pytest -q` antes de cada commit; commits pequenos com mensagem clara em português; push no `main`.
+- **Antes de todo push: `py scripts/testar_antes_do_push.py` (suíte inteira, igual ao job "testes" do Actions; venv em
+  `~/.venvs/pump-fun-testes` com as versões de `constraints.txt`). Só enviar com "OK: pode enviar."** Pedido do dono em 2026-11-28
+  (o push das 0.32.512–0.32.523 quebrou no Actions por 1 teste que não rodou no PC).
 - **Subir a versão** em `app/version.py` a cada entrega (aparece em `/health` e no rodapé — é assim que o dono
   confere se o redeploy pegou).
 - Toda entrega acrescenta uma entrada NO TOPO de `app/novidades.json` (versão, data, tipo, onde fica no menu,
