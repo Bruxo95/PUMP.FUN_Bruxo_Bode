@@ -905,7 +905,9 @@
   }
   // 0.32.489 (pedido do Bruxo, áudio de 27/11): compras FICTÍCIAS pelas entradas do Caçador e a grade de % de entrada e saída
   const CZ_IN = [["cz_eth", "Valor por compra", "ETH", 0.0001, 5, 0.0001], ["cz_entrada_max_pct", "Só entra até (acima do preço inicial do pool; 0 = sem limite)", "%", 0, 100000, 10],
-    ["cz_alvo_pct", "Vende tudo no alvo (com a venda em partes: o resto)", "%", 1, 100000, 5], ["cz_stop_pct", "Stop de perda (0 = sem stop)", "%", 0, 100, 5], ["cz_max_h", "Tempo máximo", "h", 0.1, 168, 1]];
+    ["cz_alvo_pct", "Vende tudo no alvo (com a venda em partes: o resto)", "%", 1, 100000, 5], ["cz_stop_pct", "Stop de perda (0 = sem stop)", "%", 0, 100, 5], ["cz_max_h", "Tempo máximo", "h", 0.1, 168, 1],
+    // 0.32.523: a FICTÍCIA entra depois do mesmo atraso da REAL, no preço daquela hora (0 = no preço do sinal, que a REAL nunca paga)
+    ["cz_sim_atraso_s", "FICTÍCIA entra depois de (o tempo que a compra REAL leva; 0 = no preço do sinal, irreal)", "s", 0, 300, 5]];
   let CZG = null;
   // 0.32.491 (pedido do dono: "explica o A, B e C, o que fazem e como são"): as 3 entradas viram cartões que dá para escolher
   const CZ_ENT = {

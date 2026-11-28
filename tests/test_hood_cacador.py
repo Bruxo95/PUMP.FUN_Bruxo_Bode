@@ -201,7 +201,7 @@ def test_a_b_e_c_ligam_separadas_e_cada_uma_compra_o_mesmo_token():
     assert hoodcopy.clean_cfg({"cz_ents": "CxA"})["cz_ents"] == "ac"
     assert hoodcopy.clean_cfg({"cz_entrada": "c"})["cz_ents"] == "c"          # configuração antiga: a entrada escolhida continua ligada
     key = [hoodcopy.ZERO, TOKEN, 0, 60, hoodcopy.ZERO]
-    b = hoodcopy.Book("u", {"cz_on": True, "cz_ents": "ac", "slip_pct": 0, "gas_eth": 0})
+    b = hoodcopy.Book("u", {"cz_on": True, "cz_ents": "ac", "slip_pct": 0, "gas_eth": 0, "cz_sim_atraso_s": 0})   # 0 = preço do sinal (0.32.523)
 
     async def pk(pid, tk):
         return key
@@ -214,6 +214,7 @@ def test_a_b_e_c_ligam_separadas_e_cada_uma_compra_o_mesmo_token():
         return None
     f = _t.SimpleNamespace(books={"u": b}, pool_key=pk, stat={}, flush=fl, check_token=chk, rcfg=lambda uid: {}, rug_check=semrug,
                            safe=_t.SimpleNamespace(cached=lambda tk: {"ok": True}))
+    f._cz_sim_open = _t.MethodType(hoodcopy.Copier._cz_sim_open, f)
     hp = {"id": POOL, "token": TOKEN, "px": 0.000001, "t": time.time(), "x_ini": 1.0}
     for k in ("a", "b", "c"):
         _a.run(hoodcopy.Copier._cz_buy(f, hp, k))
@@ -364,3 +365,38 @@ def test_saida_em_partes_do_cacador():
     q["cz"] = {"entrada": "A", "alvo": 100.0, "stop": 50.0, "max_h": 1.0}
     assert b2.on_price(TOKEN, 0.0000016, t + 1) == [] and q["tokens_left"] == q["tokens"]
     assert hoodcopy.clean_cfg({"cz_p1_venda": 150})["cz_p1_venda"] == 100
+
+
+def test_ficticia_do_cacador_entra_depois_do_atraso_no_preco_real():
+    """0.32.523 (dono, 28/11: "por que a fictícia ganhou tanto?"): a FICTÍCIA entrava no preço do sinal; a REAL pagou até 38× mais."""
+    import types as _t
+    from app import hoodcopy
+    key = [hoodcopy.ZERO, TOKEN, 0, 60, hoodcopy.ZERO]
+    assert hoodcopy.CFG_DEFAULT["cz_sim_atraso_s"] == 45.0 and hoodcopy.clean_cfg({"cz_sim_atraso_s": 999})["cz_sim_atraso_s"] == 300
+    hp = {"token": TOKEN, "px": 0.000001, "t": time.time()}
+    tr = {"wallet": "cacador-a", "token": TOKEN, "t": time.time(), "tx": None, "eth": None, "amount": 0, "_auto": False}
+
+    def run(quote, real_px=None):
+        b = hoodcopy.Book("u", {"slip_pct": 0, "gas_eth": 0, "cz_eth": 0.0001, "cz_sim_atraso_s": 0.01})
+        rb = _t.SimpleNamespace(pos={"r1": {"wallet": "cacador-a", "token": TOKEN, "px_in": real_px, "open_t": time.time()}} if real_px else {})
+        f = _t.SimpleNamespace(books={"u": b}, real={"u": rb})
+
+        async def entry_price(tr_, key_, px, eth=None):
+            return quote, None
+
+        async def flush():
+            return None
+        f.entry_price, f.flush = entry_price, flush
+        for n in ("_cz_sim_open", "_cz_sim_late", "_align"):
+            setattr(f, n, _t.MethodType(getattr(hoodcopy.Copier, n), f))
+        asyncio.run(f._cz_sim_late([(b, b.cfg, 1.0)], dict(tr), hp, key, "A"))
+        return b
+
+    b = run(0.000003)                                              # o preço subiu 3× no atraso
+    p = next(iter(b.pos.values()))
+    assert abs(p["px_in"] - 0.000003) < 1e-12 and p["px_sinal"] == 0.000001 and p["subiu_no_atraso_pct"] == 200.0 and p["cz"]["entrada"] == "A"
+    b = run(0.000003, real_px=0.00004)                             # a REAL já comprou: a FICTÍCIA fica no preço dela
+    p = next(iter(b.pos.values()))
+    assert abs(p["px_in"] - 0.00004) < 1e-12 and p.get("alinhado_real")
+    b = run(None)                                                  # sem cotação (rug): não entra
+    assert not b.pos and any("sem cotação" in e["motivo"] for e in b.events)

@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.522 · 2026-11-28 · Histórico dividido por período e market cap da moeda (entrada, pico e saída) no detalhe**.
-Referência Git na emissão: `94593cb6f5641269ab3ea0d94a0fb893b88b7265`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.523 · 2026-11-28 · Robinhood: a FICTÍCIA do Caçador entra no preço que a REAL conseguiria**.
+Referência Git na emissão: `9bb42b0cd0dabeea75917fd484e039bfcf69f98b`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

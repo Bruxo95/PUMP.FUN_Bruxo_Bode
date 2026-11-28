@@ -68,7 +68,12 @@ CFG_DEFAULT = {"on": True, "auto_top": True, "manual": [], "modo": {}, "bloquead
                # do Caçador. Até 4 degraus "quando subir X% vende Y% da posição"; o alvo continua vendendo o resto. Começa desligada.
                # cz_parc_be: depois da 1ª venda em partes, o resto sai se voltar a 0% (empate)
                "cz_parc_on": False, "cz_parc_be": False, "cz_p1_pct": 25.0, "cz_p1_venda": 25.0, "cz_p2_pct": 50.0, "cz_p2_venda": 25.0,
-               "cz_p3_pct": 0.0, "cz_p3_venda": 0.0, "cz_p4_pct": 0.0, "cz_p4_venda": 0.0, "cfg_v": CFG_V}
+               "cz_p3_pct": 0.0, "cz_p3_venda": 0.0, "cz_p4_pct": 0.0, "cz_p4_venda": 0.0,
+               # 0.32.523 (dono, 28/11: "por que a fictícia ganhou tanto?"): a FICTÍCIA do Caçador "comprava" no segundo do sinal, no
+               # preço do começo do pool; a REAL leva de 35 s a 2 min para a transação entrar e pagou de 2,7× a 38× mais (ARAKUNI +1.524%
+               # na fictícia e nunca acima de +1% na REAL). Agora a FICTÍCIA espera este atraso e entra no preço do pool nessa hora
+               # (cotação do Quoter) ou no preço que a REAL pagou, se ela já comprou. 0 = o jeito antigo (preço do sinal).
+               "cz_sim_atraso_s": 45.0, "cfg_v": CFG_V}
 # valores que eram o padrão até a 0.32.321 → quem ainda está neles (não escolheu outro) passa para o padrão novo, uma vez só
 CFG_OLD = {"stop_pct": 0.0, "trader_so_lucro": True, "trail_ativa_pct": 20.0, "trail_dist_pct": 10.0, "gas_eth": 0.00002}
 REAL_OLD = {"real_stop_pct": 0.0, "real_trader_so_lucro": True, "real_trail_ativa_pct": 20.0, "real_trail_dist_pct": 10.0}
@@ -81,7 +86,8 @@ CFG_LIMITS = {"eth_por_compra": (0.0001, 5), "max_abertas": (1, 100), "max_hold_
               "cz_eth": (0.0001, 5), "cz_entrada_max_pct": (0, 100000), "cz_alvo_pct": (1, 100000), "cz_stop_pct": (0, 100),
               "cz_max_h": (0.1, 168), "cz_hold_pct": (10, 90),
               "cz_p1_pct": (0, 100000), "cz_p2_pct": (0, 100000), "cz_p3_pct": (0, 100000), "cz_p4_pct": (0, 100000),
-              "cz_p1_venda": (0, 100), "cz_p2_venda": (0, 100), "cz_p3_venda": (0, 100), "cz_p4_venda": (0, 100)}
+              "cz_p1_venda": (0, 100), "cz_p2_venda": (0, 100), "cz_p3_venda": (0, 100), "cz_p4_venda": (0, 100),
+              "cz_sim_atraso_s": (0, 300)}
 CFG_BOOLS = ("on", "auto_top", "so_verificado", "so_lp_presa", "sair_liquidez", "sair_travado", "um_por_token", "sair_trader", "trader_so_lucro", "sair_dev", "trail_on", "pausa_trader", "sg_on",
              "copia_traders", "cz_on", "cz_hold_on", "cz_parc_on", "cz_parc_be")
 CZ_ENTRADAS = ("a", "b", "c")
@@ -1336,23 +1342,60 @@ class Copier:
             sims.append((b, c, xi))
         if foi_real:
             await asyncio.sleep(0)            # deixa as compras REAL começarem (montar e enviar) antes de registrar a FICTÍCIA
+        late = [x for x in sims if float(x[1].get("cz_sim_atraso_s") or 0) > 0]
         for b, c, xi in sims:
-            p = b.buy(tr, hp.get("px"), now, key, "cacador")
-            if p:
-                p["cz"] = {"entrada": nome, "alvo": c["cz_alvo_pct"], "stop": c["cz_stop_pct"], "max_h": c["cz_max_h"],
-                           "x_ini": xi}
-                if hp.get("simbolo") or hp.get("nome"):
-                    p["nome"], p["simbolo"] = hp.get("nome"), hp.get("simbolo")
-                b.dirty_pos.add(p["id"])
+            if (b, c, xi) not in late:        # cz_sim_atraso_s = 0: o jeito antigo, no preço do sinal
+                self._cz_sim_open(b, c, xi, tr, hp, key, nome, hp.get("px"), now)
+        if late:
+            self._spawn(self._cz_sim_late(late, tr, hp, key, nome))
         self.stat["cacador_entradas"] = self.stat.get("cacador_entradas", 0) + 1
         await self.flush()
 
-    async def entry_price(self, tr: dict, key: list, px: float) -> tuple[float | None, float | None]:
+    def _cz_sim_open(self, b, c: dict, xi, tr: dict, hp: dict, key: list, nome: str, px: float | None, t: float) -> dict | None:
+        p = b.buy(tr, px, t, key, "cacador")
+        if p:
+            p["cz"] = {"entrada": nome, "alvo": c["cz_alvo_pct"], "stop": c["cz_stop_pct"], "max_h": c["cz_max_h"], "x_ini": xi}
+            if hp.get("simbolo") or hp.get("nome"):
+                p["nome"], p["simbolo"] = hp.get("nome"), hp.get("simbolo")
+            b.dirty_pos.add(p["id"])
+        return p
+
+    async def _cz_sim_late(self, sims: list, tr: dict, hp: dict, key: list, nome: str) -> None:
+        """0.32.523: a FICTÍCIA do Caçador entra depois de cz_sim_atraso_s, como a REAL, no preço do pool nesse momento. Se a REAL desta
+        conta já comprou o mesmo token pela mesma entrada, usa o preço que ela pagou. Sem cotação (pool sem liquidez, rug) não entra:
+        a REAL também não conseguiria."""
+        t0 = time.time()
+        for b, c, xi in sorted(sims, key=lambda x: float(x[1].get("cz_sim_atraso_s") or 0)):
+            d = float(c.get("cz_sim_atraso_s") or 0)
+            if t0 + d - time.time() > 0:
+                await asyncio.sleep(t0 + d - time.time())
+            rb = self.real.get(b.user_id)
+            rp = next((x for x in rb.pos.values() if x.get("wallet") == tr["wallet"] and x.get("token") == tr["token"] and x.get("px_in")),
+                      None) if rb is not None else None
+            try:
+                px, _ = await self.entry_price(tr, key, hp.get("px") or 1.0, float(c.get("cz_eth") or 0))
+            except Exception:
+                px = None
+            if not px and rp:
+                px = rp["px_in"] / (1 + float(c.get("slip_pct") or 0) / 100)
+            if not px:
+                b.ev(time.time(), tr["wallet"], tr["token"], "não copiou", f"Caçador {nome}: sem cotação do pool {d:g} s depois do sinal (a REAL também não compraria)")
+                continue
+            p = self._cz_sim_open(b, c, xi, tr, hp, key, nome, px, time.time())
+            if p:
+                p["px_sinal"], p["atraso_sim_s"] = hp.get("px"), d
+                if hp.get("px"):
+                    p["subiu_no_atraso_pct"] = round(100 * (px / hp["px"] - 1), 1)
+                if rp:
+                    self._align(b.user_id, rp)
+        await self.flush()
+
+    async def entry_price(self, tr: dict, key: list, px: float, eth: float | None = None) -> tuple[float | None, float | None]:
         """0.32.322: o preço que a cópia paga de verdade. O trader já comprou e empurrou o preço do pool; a fictícia entrava no preço
         médio DELE, que não existe mais. Cota no Quoter a compra do menor valor entre as contas que seguem o trader e devolve
         (preço de agora sem a taxa do pool, % acima do que o trader pagou). Sem cotação: (None, None) e vale o preço do trader."""
         auto = tr.get("_auto", True)
-        amts = [b.cfg["eth_por_compra"] for b in self.books.values() if b.mode_of(tr["wallet"], auto)]
+        amts = [eth] if eth else [b.cfg["eth_por_compra"] for b in self.books.values() if b.mode_of(tr["wallet"], auto)]
         wei = max(10 ** 13, int(min(amts or [0.01]) * 1e18))
         try:
             w = evm.words(await asyncio.wait_for(self._call(hoodsafe.QUOTER, v4_quote_data(key, wei, True)), 6))
