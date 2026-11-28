@@ -1,0 +1,192 @@
+"""0.32.524 (pedido do dono, 28/11: "a REAL tem que entrar no mesmo segundo da fictícia"): compra REAL do BOOST
+(1) guarda cada tentativa (rota, ms, motivo), (2) não espera vaga na fila REAL, (3) escolhe a próxima rota pelo motivo
+da falha e (4) pode sair "armada" (montada, conferida e assinada antes; na hora só envia). Sem internet, sem transação."""
+import asyncio
+import time
+import types
+
+from app.hub import PumpHub
+from app.pumpfun import PumpFun, PumpReal
+
+M = "Arm1".ljust(40, "1") + "pump"
+
+
+def real(**cfg):
+    pr = PumpReal.__new__(PumpReal)
+    pr.wallet = type("W", (), {"keypair": object(), "address": "Me"})()
+    pr.cfg = type("C", (), {"pump_real_enabled": True, "pump_real_slippage_pct": 15, "pump_other_slip_pct": 1.0,
+                            "pump_priority_sol": 0.0001, **cfg})()
+    return pr
+
+
+def wire(pr, bal, calls, tx_res, jup_ok=True):
+    async def balances(mint, zero_ok=False):
+        return 1.0, bal["tok"]
+
+    async def tx(body, gate=None):
+        calls.append(("pp", body["pool"], body.get("slippage")))
+        if gate:
+            await gate()
+        r = tx_res.pop(0)
+        if r.get("ok"):
+            bal["tok"] = 100.0
+        return r
+
+    async def jup(a, b, amount, bps):
+        calls.append(("jupiter", bps))
+        if jup_ok:
+            bal["tok"] = 500.0
+            return {"ok": True, "status": "confirmada", "signature": "j"}
+        return {"ok": False, "status": "falhou", "reason": "0x1771"}
+
+    async def solc(sig):
+        return -0.05 if sig else None
+    pr.balances, pr._tx, pr._jup, pr._sol_change = balances, tx, jup, solc
+
+
+def test_slippage_na_pumpswap_vai_para_a_jupiter_e_guarda_as_tentativas():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"status": "falhou", "reason": "{'InstructionError': [3, {'Custom': 6004}]}"}])
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    # antes: PumpSwap 15% → PumpSwap 30% → Jupiter; agora vai direto para a Jupiter, sem subir a slippage
+    assert r["ok"] and [c[0] for c in calls] == ["pp", "jupiter"] and calls[0][1] == "pump-amm"
+    t = r["tentativas"]
+    assert [x["via"] for x in t] == ["PumpPortal pump-amm", "jupiter"]
+    assert t[0]["res"] == "falhou" and "6004" not in str(t[1]) and t[1]["res"] == "comprou"
+    assert all(isinstance(x["ms"], int) for x in t)
+
+
+def test_curva_completa_vai_para_a_pumpswap():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"status": "falhou", "reason": "{'Custom': 6005}"}, {"ok": True, "status": "confirmada", "signature": "s"}])
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and [c[:2] for c in calls] == [("pp", "auto"), ("pp", "pump-amm")]
+    assert len(r["tentativas"]) == 2 and r["tentativas"][1]["res"] == "comprou"
+
+
+def test_erro_que_nao_vale_repetir_para_na_primeira():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"status": "falhou", "reason": "saldo insuficiente"}])
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert not r["ok"] and len(calls) == 1 and len(r["tentativas"]) == 1 and r["tentativas"][0]["erro"]
+
+
+def test_compra_armada_so_envia():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [])
+    sent = []
+
+    async def prepare(body, gate=None):
+        calls.append(("prepare", body["pool"]))
+        return {"prepared": True, "raw": "RAW", "blockhash": "BH", "simulated": True, "lat": {"montar_ms": 300}}
+
+    async def send(prd):
+        sent.append(prd)
+        bal["tok"] = 77.0
+        return {"status": "confirmada", "signature": "sa", "ok": True, "lat": dict(prd["lat"], confirmar_ms=900)}
+    pr._prepare, pr._send_prepared = prepare, send
+    assert asyncio.run(pr.arm_buy(M, 0.05, "pump-amm")) == "armada"
+    assert pr.armed_fresh(M) and asyncio.run(pr.arm_buy(M, 0.05, "pump-amm")) == "já armada"
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and r["tokens"] == 77.0 and sent[0]["raw"] == "RAW"
+    assert calls == [("prepare", "pump-amm")]                       # nada de PumpPortal na hora: só o envio
+    assert r["tentativas"][0]["via"] == "compra armada pump-amm" and r["lat"]["armada"] is True
+    assert not pr.armed_fresh(M)                                      # usada uma vez só
+
+
+def test_compra_armada_vencida_ou_outro_valor_nao_e_usada():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"ok": True, "status": "confirmada", "signature": "s"}, {"ok": True, "status": "confirmada", "signature": "s"}])
+    pr._armed = {M: {"raw": "R", "blockhash": "B", "amt": 0.05, "pool": "auto", "t": time.time() - 40, "sol": 1.0, "tok": 0.0}}
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and calls[0][0] == "pp" and r["tentativas"][0]["via"] == "PumpPortal auto"
+    pr._armed = {M: {"raw": "R", "blockhash": "B", "amt": 0.10, "pool": "auto", "t": time.time(), "sol": 1.0, "tok": 0.0}}
+    bal["tok"] = 0.0
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["tentativas"][0]["via"] == "PumpPortal auto"
+
+
+def test_compra_armada_que_falha_monta_de_novo_na_mesma_rota():
+    pr, bal, calls = real(), {"tok": 0.0}, []
+    wire(pr, bal, calls, [{"ok": True, "status": "confirmada", "signature": "s"}])
+
+    async def send(prd):
+        return {"status": "falhou", "signature": "x", "ok": False, "reason": "Blockhash not found", "lat": {}}
+    pr._send_prepared = send
+    pr._armed = {M: {"raw": "R", "blockhash": "B", "amt": 0.05, "pool": "pump-amm", "t": time.time(), "sol": 1.0, "tok": 0.0}}
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert r["ok"] and [x["via"] for x in r["tentativas"]] == ["compra armada pump-amm", "PumpPortal pump-amm"]
+
+
+def test_armar_nao_monta_sem_saldo_ou_com_a_real_desligada():
+    pr = real()
+
+    async def balances(mint, zero_ok=False):
+        return 0.03, 0.0
+    pr.balances = balances
+    assert asyncio.run(pr.arm_buy(M, 0.05, "auto")).startswith("saldo insuficiente")
+    pr2 = real(pump_real_enabled=False)
+    assert asyncio.run(pr2.arm_buy(M, 0.05, "auto")).startswith("execução real desligada")
+
+
+def test_compra_real_do_boost_nao_espera_vaga_na_fila():
+    stub = types.SimpleNamespace(REAL_PARALLEL=0, _rq=asyncio.Queue(), positions=lambda: [], done=[])
+
+    async def rb(it):
+        stub.done.append(it["mint"])
+    stub._real_buy = rb
+    stub._real_run = types.MethodType(PumpFun._real_run, stub)
+    stub._emit = lambda *a: None
+
+    async def go():
+        stub._rq = asyncio.Queue()
+        stub._rq.put_nowait(("buy", {"mint": "A", "pos_cfg": {"origem": "boostmig"}}))
+        stub._rq.put_nowait(("buy", {"mint": "B", "pos_cfg": {"origem": "explorar"}}))
+        loop = asyncio.ensure_future(PumpFun.real_loop(stub))
+        await asyncio.sleep(0.05)
+        loop.cancel()
+    asyncio.run(go())
+    assert stub.done == ["A"]                 # com zero vagas, só a do BOOST saiu
+
+
+def hub_stub():
+    return PumpHub.__new__(PumpHub)
+
+
+def test_boost_arma_quando_falta_pouco_e_desarma_quando_sai():
+    armed, dis = [], []
+    cfg = types.SimpleNamespace(pump_real_enabled=True, pump_bm_armada=True, pump_bm_sol=0.07, pump_bm_panic_on=False)
+    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=dis.append)
+    legs = [("sim", cfg)]
+    h = hub_stub()
+    h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "aguardando compras: 50 de 80 nos últimos 5 min"}, legs, False, time.time())
+    assert armed == [(M, 0.07, "pump-amm")]
+    h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "observando 10/30 s"}, legs, False, time.time())
+    assert armed[-1][2] == "auto"
+    h._bm_arm_check(pf, M, {}, {"estado": "esperar", "motivo": "aguardando o DEV do token"}, legs, False, time.time())
+    assert len(armed) == 2                                             # longe de passar: não arma
+    h._bm_arm_check(pf, M, {}, {"estado": "fora", "motivo": "DEV scam"}, legs, False, time.time())
+    assert dis == [M]
+    cfg.pump_bm_armada = False
+    h._bm_arm_check(pf, M, {}, {"estado": "esperar", "motivo": "observando 1/30 s"}, legs, False, time.time())
+    assert len(armed) == 2
+
+
+def test_boost_com_regras_proprias_usa_o_estado_da_real():
+    armed = []
+    cfg = types.SimpleNamespace(pump_real_enabled=True, pump_bm_armada=True, pump_bm_sol=0.05)
+    rc = types.SimpleNamespace(pump_bm_sol=0.12, pump_bm_panic_on=False)
+    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=lambda m: None)
+    uu = {"estado": "fora", "motivo": "x", "real": {"estado": "esperar", "motivo": "10 maiores com 35% (máximo 30%)"}}
+    hub_stub()._bm_arm_check(pf, M, {}, uu, [("sim", cfg), ("real", rc)], True, time.time())
+    assert armed == [(M, 0.12, "pump-amm")]
+
+
+def test_opcao_comeca_ligada_e_aparece_nas_regras():
+    from app.settings import USER_KEYS
+    assert USER_KEYS["pump_bm_armada"][1] is True
+    html = open("web/app.html", encoding="utf-8").read()
+    assert 'data-toggle="pump_bm_armada"' in html

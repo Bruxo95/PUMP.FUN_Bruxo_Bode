@@ -1927,6 +1927,38 @@ class PumpHub:
         finally:
             pf.bm_step_saving = None
 
+    BM_ARM_NEAR = ("observando", "aguardando compras", "10 maiores com", "aguardando cotação")
+
+    def _bm_arm_check(self, pf: PumpFun, m: str, b: dict, uu: dict, legs: list, own: bool, now: float) -> None:
+        """0.32.524 (pedido do dono, 28/11: "ir armando a compra"): com a REAL do BOOST ligada, o token que já passou no DEV, na
+        trava de venda e no nome e só espera a observação, as compras, os 10 maiores, a cotação ou a análise das carteiras fica
+        com a compra REAL montada e assinada (refeita a cada ~20 s). Quando o BOOST decide entrar, a REAL só envia. Token que
+        saiu da lista ("fora") perde a compra armada. Usa o estado da volta anterior; nunca espera nem para o BOOST."""
+        try:
+            leg, c = legs[-1] if own else legs[0]
+            u = uu.get("real", {}) if own else uu
+            est, why = u.get("estado"), str(u.get("motivo") or "")
+            if est == "fora":
+                pf.bm_disarm(m)
+                return
+            if est != "esperar" or not getattr(pf.cfg, "pump_real_enabled", False) or not getattr(pf.cfg, "pump_bm_armada", True):
+                return
+            if not (why.startswith(PumpHub.BM_ARM_NEAR) or "conferindo as carteiras" in why):
+                return
+            amt = float(getattr(c, "pump_bm_sol", 0.05))
+            if hasattr(pf, "bm_step_peek"):
+                amt, _step = pf.bm_step_peek(leg if own else "sim")
+            try:
+                from . import bmcurfew
+                if bmcurfew.panic_on(now, bool(getattr(c, "pump_bm_panic_on", False)), getattr(c, "pump_bm_panic_ini", 1075),
+                                     getattr(c, "pump_bm_panic_fim", 480)):
+                    amt = bmcurfew.panic_amount(amt, int(getattr(c, "pump_bm_panic_pct", 70) or 70))
+            except Exception:
+                pass
+            pf.bm_arm(m, float(amt), "auto" if b.get("kind") == "novo" else "pump-amm")
+        except Exception as e:                          # nunca para o BOOST
+            log.warning("boost (compra armada): %s", str(e)[:160])
+
     async def _bm_user(self, uid: str, pf: PumpFun, now: float) -> None:
         from .boostmig import RealCfg
         bm = self.bm
@@ -1940,6 +1972,8 @@ class PumpHub:
             pf.bm_real_note = {k: v for k, v in pf.bm_real_note.items() if now - float(v.get("t") or now) < 86400}
         for m, b in list(bm.items.items()):
             uu = b.setdefault("users", {}).setdefault(uid, {})
+            if real and hasattr(pf, "bm_arm"):
+                PumpHub._bm_arm_check(self, pf, m, b, uu, legs, own, now)
             for leg, c in legs:
                 u = uu if leg == "sim" else uu.setdefault("real", {})
                 if u.get("estado") in ("entrou", "fora"):

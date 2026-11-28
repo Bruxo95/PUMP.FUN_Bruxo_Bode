@@ -175,6 +175,7 @@ USER_KEYS: dict[str, tuple] = {
     "pump_bm_ext_stop_pct": (float, 25.0, 1.0, 95.0),     # …perda máxima enquanto fica depois do BOOST (%)
     "pump_bm_ext_max_min": (float, 20.0, 1.0, 240.0),     # tempo máximo no token, contado da compra (min; 0.32.456)
     "pump_bm_real_follow": (bool, True, 0, 1),            # 0.32.387: a REAL do BOOST só sai quando a fictícia sai
+    "pump_bm_armada": (bool, True, 0, 1),                 # 0.32.524: compra REAL do BOOST montada antes (só envia na hora)
     "pump_bm_sg_after": (bool, True, 0, 1),               # 0.32.386: stop de ganho autônomo só no fim do BOOST, se negativo
     "pump_bm_hold_profit_on": (bool, False, 0, 1),        # 0.32.380: segura até ficar +X% depois do BOOST
     "pump_bm_hold_profit_pct": (float, 10.0, 1.0, 1000.0),

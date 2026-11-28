@@ -93,13 +93,17 @@ def _prb(results, real_on=True):
     return pr, calls
 
 
-def test_compra_de_graduado_vai_na_pumpswap_e_sobe_o_slippage():
-    """0.32.430 (DESPAIR do BOOST, 21/11 18:14): compra de token graduado não tenta a curva; PumpSwap 15% → 30%, depois Jupiter."""
-    pr, calls = _prb([{"ok": False, "reason": "{'Custom': 6004}"}, {"ok": False, "reason": "0x1774"},
-                      {"ok": False, "reason": "0x1771"}, {"ok": True, "signature": "j"}])
+def test_compra_de_graduado_vai_na_pumpswap_e_depois_na_jupiter():
+    """0.32.430 (DESPAIR do BOOST, 21/11 18:14): compra de token graduado não tenta a curva. 0.32.524 (pedido do dono: não perder
+    tempo repetindo a mesma rota com mais slippage): preço andou na PumpSwap → Jupiter com a mesma slippage; Jupiter é a última."""
+    pr, calls = _prb([{"ok": False, "reason": "{'Custom': 6004}"}, {"ok": True, "signature": "j"}])
     PumpReal.pool_hint[M] = "pump-amm"
     r = asyncio.run(pr.buy(M, 0.05))
-    assert r["ok"] and calls == [("pp", "pump-amm", 15.0), ("pp", "pump-amm", 30.0), ("jupiter", None, 15.0), ("jupiter", None, 30.0)]
+    assert r["ok"] and calls == [("pp", "pump-amm", None), ("jupiter", None, 15.0)]
+    pr, calls = _prb([{"ok": False, "reason": "{'Custom': 6004}"}, {"ok": False, "reason": "0x1771"}])
+    PumpReal.pool_hint[M] = "pump-amm"
+    r = asyncio.run(pr.buy(M, 0.05))
+    assert not r["ok"] and len(calls) == 2 and len(r["tentativas"]) == 2
 
 
 def test_saldo_lido_em_paralelo_com_a_montagem():

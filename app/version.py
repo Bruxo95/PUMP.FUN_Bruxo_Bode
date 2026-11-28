@@ -1,2 +1,2 @@
 """Versão mostrada no rodapé do painel e em /health (para conferir se o redeploy pegou)."""
-VERSION = "0.32.523 · 2026-11-28 · Robinhood: a FICTÍCIA do Caçador entra no preço que a REAL conseguiria"
+VERSION = "0.32.524 · 2026-11-28 · BOOST: compra REAL armada, sem fila e na rota certa"

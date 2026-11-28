@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "9bb42b0cd0dabeea75917fd484e039bfcf69f98b",
-    "application_version": "0.32.523 · 2026-11-28 · Robinhood: a FICTÍCIA do Caçador entra no preço que a REAL conseguiria",
+    "repository_reference": "f4546b227dfa7a5eaa237f3421adc5aa24f65527",
+    "application_version": "0.32.524 · 2026-11-28 · BOOST: compra REAL armada, sem fila e na rota certa",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "85eb59b0fcae0f0cf6a913ec4d278c47851fff72568bd5b67d8877a3c9140c55",
+      "app/version.py": "59d1ac1fcb779e3b561123d9d0b898064257248d3c06dce8bd6b599400cf438f",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "83861e4e99723f22bd7fbd41e511d67d7a7fe1fbfd4d544677e33e8281ccf547",
+      "web/app.html": "2b2efe9ef1dfbf26d1d30f247c273115743ebd84888630ca8191330e95aeb6df",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.0",
+        "version": "5.0.1",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "d258025e6282746d9411e52e0df7bb6cf847f7171a127b6ecacbef69b1721757"
+  "pdf_sha256": "01215cbb7e00b31a24bbbc439da6df60994c3af669d0da235d606a6728dd7d4c"
 }

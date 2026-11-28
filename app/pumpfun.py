@@ -2161,6 +2161,49 @@ class PumpFun:
                 out[key] = bmstep.view(st, c)
         return out
 
+    def bm_arm(self, mint: str, amt: float, pool: str) -> str:
+        """0.32.524 (pedido do dono, 28/11: "ir armando a compra"): o BOOST pede para deixar a compra REAL montada enquanto o token
+        está quase passando nos filtros. Não envia nada: só monta, confere e assina em segundo plano (PumpReal.arm_buy). Não
+        espera nada (o bm_tick segue na hora). Devolve por que não armou, ou "armando"."""
+        real = getattr(self, "real", None)
+        if real is None or not hasattr(real, "arm_buy"):
+            return "sem execução real"
+        if not getattr(self.cfg, "pump_bm_armada", True):
+            return "compra armada desligada"
+        if not getattr(self.cfg, "pump_real_enabled", False) or not getattr(self.cfg, "pump_bm_real", False):
+            return "REAL do BOOST desligada"
+        if not amt or amt <= 0:
+            return "sem valor"
+        if mint in self._real_buying or any(p["mint"] == mint and p.get("real") for p in self.positions()):
+            return "já tem compra REAL"
+        if real.armed_fresh(mint):
+            return "já armada"
+        arming = self.__dict__.setdefault("_bm_arming", {})
+        old = arming.get(mint)
+        if old is not None and not old.done():
+            return "armando"
+
+        async def run():
+            try:
+                res = await apiusage.for_mints([mint], real.arm_buy(mint, float(amt), pool))
+                if res not in ("armada", "já armada", "armando"):
+                    log.info("BOOST compra armada %s não armou: %s", mint[:6], str(res)[:120])
+            except Exception as e:
+                log.warning("BOOST compra armada %s: %s", mint[:6], f"{type(e).__name__}: {str(e)[:120]}")
+        try:
+            arming[mint] = apiusage.run_as("Execução real", run())
+        except RuntimeError:
+            return "sem laço de eventos"
+        if len(arming) > 50:
+            for k in [k for k, v in arming.items() if v.done()]:
+                arming.pop(k, None)
+        return "armando"
+
+    def bm_disarm(self, mint: str) -> None:
+        real = getattr(self, "real", None)
+        if real is not None and hasattr(real, "disarm"):
+            real.disarm(mint)
+
     def _bm_open_sim(self, mint: str) -> None:
         """0.32.400 (pedido do dono: "a real tem que entrar primeiro"): no BOOST com a REAL ligada a compra REAL sai primeiro; quando
         ela termina (comprou ou não), a fictícia entra. Se a REAL comprou, a fictícia fica com a mesma entrada (hora e preço da
@@ -5383,7 +5426,10 @@ class PumpFun:
             kind, it = await self._rq.get()
             mint = it.get("mint") or next((p["mint"] for p in self.positions() if p["id"] == it.get("id")), None) or str(it.get("id"))
             lock = locks.setdefault(mint, asyncio.Lock())
-            task = asyncio.get_running_loop().create_task(self._real_run(kind, it, lock, sem))
+            # 0.32.524 (pedido do dono: "a REAL tem que entrar no mesmo segundo da fictícia"): a compra REAL do BOOST não espera
+            # vaga entre as REAL_PARALLEL ordens em andamento (uma venda esperando confirmar segurava a compra); sai na hora.
+            fast = kind == "buy" and ((it.get("pos_cfg") or {}).get("origem") == "boostmig")
+            task = asyncio.get_running_loop().create_task(self._real_run(kind, it, lock, None if fast else sem))
             tasks.add(task)
             task.add_done_callback(tasks.discard)
             if len(locks) > 500:
@@ -5392,7 +5438,7 @@ class PumpFun:
 
     async def _real_run(self, kind: str, it: dict, lock: asyncio.Lock, sem: asyncio.Semaphore) -> None:
         from . import rpcprio
-        async with lock, sem:
+        async with lock, (sem if sem is not None else _NoWait()):
             with rpcprio.real_scope():                   # 0.32.395: a REAL passa na frente no RPC; o resto espera até 1 s depois
                 try:
                     if kind == "buy":
@@ -5549,6 +5595,9 @@ class PumpFun:
                 miss(f"erro ao enviar a compra: {type(e).__name__}: {str(e)[:120]}", "REAL falhou")
                 raise
             if not res.get("ok"):
+                if res.get("tentativas"):                  # 0.32.524: cada tentativa da compra (rota, ms, motivo)
+                    self.real_buy_fails = (list(getattr(self, "real_buy_fails", None) or []) + [
+                        {"mint": mint, "symbol": sym, "t": time.time(), "tentativas": res["tentativas"]}])[-50:]
                 miss(res.get("reason") or res.get("status") or "a compra não confirmou", "REAL falhou")
                 self._emit(f"[PUMP REAL] compra {sym} NÃO feita: {res.get('reason') or res.get('status')}")
                 return
@@ -5562,6 +5611,8 @@ class PumpFun:
                  "lag_s": round(max(0.0, time.time() - float(it.get("block_t") or it.get("t") or time.time())), 1),
                  "lat": dict(res.get("lat") or {}, total_ms=round(max(0.0, time.time() - float(it.get("t") or time.time())) * 1000),
                              fila_ms=round(max(0.0, float(it.get("t_run") or 0) - float(it.get("t") or 0)) * 1000) if it.get("t") else None)}
+            if res.get("tentativas"):
+                p["buy_tries"] = list(res["tentativas"])[:10]   # 0.32.524: cada tentativa da compra REAL (como sell_tries)
             # 0.32.449 (dono, Zeus 25/11): a PumpPortal na PumpSwap gasta mais SOL que o pedido (0,126 com 0,1 configurado) e
             # esse excesso entrava como "taxa de rede" (0,025 SOL), embora tenha virado token. A rede é só a da transação; as
             # taxas do pool contam sobre o que de fato foi trocado. O aluguel da conta do token volta no fechamento.
@@ -5707,6 +5758,8 @@ class PumpFun:
             tr["sim_id"] = p.get("sim_id")                 # 0.31.38: par na fictícia (espelho)
             tr["lat"] = p.get("lat")                       # 0.31.51: tempo da compra real (montar, confirmar, total)
             tr["sell_tries"] = p.get("sell_tries")         # 0.32.107: cada tentativa de venda
+            if p.get("buy_tries"):
+                tr["buy_tries"] = p.get("buy_tries")       # 0.32.524: cada tentativa da compra
             tr["fora_do_robo"] = bool(p.get("fora_do_robo"))   # 0.32.182: vendido fora do robô (sem o SOL na conta)
             tr["conta_devolvida_sol"] = p.get("conta_devolvida_sol")   # 0.32.215: aluguel da conta do token devolvido
             if p.get("fora_sigs"):
@@ -5950,6 +6003,16 @@ class _Buying(set):
         return old
 
 
+class _NoWait:
+    """0.32.524: no lugar do semáforo da fila REAL, para a compra do BOOST que não espera vaga."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
 class PumpReal:
     """Execução REAL na pump.fun pela API de transação local da PumpPortal (a transação é montada por eles e
     ASSINADA aqui pela carteira do bot — a chave nunca sai do bot). DESLIGADA por padrão."""
@@ -6115,7 +6178,16 @@ class PumpReal:
 
     async def _tx(self, body: dict, gate=None) -> dict:
         """gate (0.32.431): conferência que roda EM PARALELO com a montagem na PumpPortal (ex.: o saldo da carteira) e é
-        esperada só antes de assinar — economiza uma ida ao RPC em cada compra e venda."""
+        esperada só antes de assinar — economiza uma ida ao RPC em cada compra e venda.
+        0.32.524: dividido em _prepare (montar, conferir, assinar, simular) e _send_prepared (enviar e confirmar), para a
+        compra armada do BOOST montar antes e só enviar na hora."""
+        pr = await self._prepare(body, gate=gate)
+        if not pr.get("prepared"):
+            return pr
+        return await self._send_prepared(pr)
+
+    async def _prepare(self, body: dict, gate=None) -> dict:
+        """Monta a transação na PumpPortal, confere com o txguard, assina e (se precisar) simula. NÃO envia."""
         if body.get("action") == "buy" and not getattr(self.cfg, "pump_real_enabled", False):
             return {"status": "não executou", "reason": "execução real desligada"}
         if not self.wallet or not self.wallet.keypair:
@@ -6156,13 +6228,79 @@ class PumpReal:
                 log.warning("PumpPortal: transação recusada na simulação (%s)", why[:160])
                 return {"status": "recusada", "reason": f"transação recusada pela simulação: {why}"}
         t1 = time.monotonic()
-        sig, st, err = await self._send_confirm(raw, simulated=bool(summary.get("needs_simulation")))
+        return {"prepared": True, "raw": raw, "blockhash": str(tx.message.recent_blockhash),
+                "simulated": bool(summary.get("needs_simulation")), "t_ready": t1,
+                # 0.31.51: quanto tempo levou cada parte; 0.32.431: montar (PumpPortal), saldo, simular
+                "lat": {"montar_ms": round((t1 - t0) * 1000), "pumpportal_ms": round((tb - t0) * 1000),
+                        "saldo_ms": round((tg - tb) * 1000), "simular_ms": round((t1 - tg) * 1000)}}
+
+    async def _send_prepared(self, pr: dict) -> dict:
+        """Envia uma transação já montada, conferida e assinada por _prepare e espera confirmar."""
+        t1 = time.monotonic()
+        sig, st, err = await self._send_confirm(pr["raw"], simulated=bool(pr.get("simulated")))
         if st == "pendente":                     # SEC-04: espera confirmar ou vencer antes de qualquer nova tentativa
-            st, err = await txguard.reconcile(self._rpc_retry, sig, str(tx.message.recent_blockhash))
-        # 0.31.51: quanto tempo levou cada parte; 0.32.431: separado em montar (PumpPortal), saldo, simular e enviar+confirmar
-        lat = {"montar_ms": round((t1 - t0) * 1000), "confirmar_ms": round((time.monotonic() - t1) * 1000),
-               "pumpportal_ms": round((tb - t0) * 1000), "saldo_ms": round((tg - tb) * 1000), "simular_ms": round((t1 - tg) * 1000)}
+            st, err = await txguard.reconcile(self._rpc_retry, sig, pr["blockhash"])
+        lat = dict(pr.get("lat") or {}, confirmar_ms=round((time.monotonic() - t1) * 1000))
         return {"status": st, "signature": sig, "reason": err, "ok": st == "confirmada", "lat": lat}
+
+    # 0.32.524 (pedido do dono, 28/11: "ir armando a compra"): compra REAL do BOOST montada, conferida e assinada ANTES da
+    # decisão, enquanto o token está quase passando nos filtros. Na hora de entrar, só envia. O blockhash vence em ~60–90 s,
+    # então ela é refeita a cada ARM_REFRESH_S e só é usada com até ARM_TTL_S. A slippage da transação é o limite de preço:
+    # se o preço subiu além dela desde que foi montada, a rede recusa e a compra segue pelas rotas normais.
+    ARM_REFRESH_S = 20.0
+    ARM_TTL_S = 30.0
+    ARM_MAX = 3
+
+    def _armed_map(self) -> dict:
+        return self.__dict__.setdefault("_armed", {})
+
+    def armed_fresh(self, mint: str) -> bool:
+        a = self._armed_map().get(mint)
+        return bool(a) and time.time() - float(a.get("t") or 0) < self.ARM_REFRESH_S
+
+    async def arm_buy(self, mint: str, amt: float, pool: str) -> str:
+        """Monta e guarda a compra armada (não envia nada). Devolve o que aconteceu (para o log e os testes)."""
+        armed = self._armed_map()
+        arming = self.__dict__.setdefault("_arming", set())
+        if not getattr(self.cfg, "pump_real_enabled", False) or not self.wallet or not self.wallet.keypair:
+            armed.pop(mint, None)
+            return "execução real desligada ou sem carteira"
+        old = armed.get(mint)
+        if old and abs(float(old["amt"]) - amt) < 1e-9 and old["pool"] == pool and self.armed_fresh(mint):
+            return "já armada"
+        now = time.time()
+        for k in [k for k, v in armed.items() if now - float(v.get("t") or 0) > self.ARM_TTL_S]:
+            armed.pop(k, None)
+        if mint not in armed and len(armed) >= self.ARM_MAX:
+            return f"limite de {self.ARM_MAX} compras armadas"
+        if mint in arming:
+            return "armando"
+        arming.add(mint)
+        try:
+            s0, t0 = await self.balances(mint, zero_ok=True)
+            if s0 < amt + 0.02:
+                armed.pop(mint, None)
+                return f"saldo insuficiente: {s0:.4f} SOL"
+            if t0 > 0:
+                armed.pop(mint, None)
+                return "a carteira já tem o token"
+            pr = await self._prepare({"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool})
+            if not pr.get("prepared"):
+                armed.pop(mint, None)
+                return str(pr.get("reason") or pr.get("status") or "não montou")
+            armed[mint] = {**pr, "amt": float(amt), "pool": pool, "t": time.time(), "sol": s0, "tok": t0}
+            return "armada"
+        finally:
+            arming.discard(mint)
+
+    def disarm(self, mint: str) -> None:
+        self._armed_map().pop(mint, None)
+
+    def _armed_take(self, mint: str, amt: float, pool: str) -> dict | None:
+        a = self._armed_map().pop(mint, None)
+        if not a or abs(float(a["amt"]) - float(amt)) > 1e-9 or a["pool"] != pool or time.time() - float(a["t"]) > self.ARM_TTL_S:
+            return None
+        return a
 
     async def _rpc_retry(self, method: str, params: list):
         """0.31.55 (PJAM, pfp e CLAVA, 27/10: "não deu para simular (RuntimeError)"): o RPC às vezes recusa um pedido
@@ -6450,13 +6588,47 @@ class PumpReal:
         except Exception:
             return None
 
+    BUY_MAX_TRIES = 3
+    SLIP_CODES = ("0x1772", "0x1774", "0x1771", "'Custom': 6002}", "'Custom': 6004}")
+    CURVE_DONE = ("0x1775", "'Custom': 6005}")
+
+    def _next_buy_route(self, via: str, pool, reason, pp_down: bool, done: set):
+        """0.32.524 (pedido do dono: "não perder tempo com rota que não vai dar"): a próxima rota depende do MOTIVO da falha,
+        em vez de repetir a mesma rota com mais slippage.
+        - compra armada falhou → monta de novo, na hora, na mesma rota (a armada pode ter vencido ou o preço andou);
+        - PumpPortal sem resposta, ou curva cotada em outra moeda → Jupiter;
+        - curva já completou (6005) → PumpSwap; curva ainda não completou (6006) → rota automática;
+        - preço andou além da slippage → Jupiter (outra rota, mesma slippage; não repete a PumpPortal com mais slippage);
+        - outro erro que vale repetir → próxima rota ainda não usada; Jupiter é sempre a última."""
+        rs = str(reason or "")
+        jup = ("jupiter", None, None)
+        if via == "jupiter":
+            return None
+        if via == "armada":
+            cand = [("pumpportal", pool, None), jup]
+        elif pp_down or self.other_quote(rs):
+            cand = [jup]
+        elif any(c in rs for c in self.CURVE_DONE):
+            cand = [("pumpportal", "pump-amm", None), jup]
+        elif "0x1776" in rs or "'Custom': 6006}" in rs or (pool == "pump-amm" and "HTTP 400" in rs):
+            cand = [("pumpportal", "auto", None), jup]
+        elif any(c in rs for c in self.SLIP_CODES):
+            cand = [jup]
+        elif self.retryable(rs):
+            cand = [("pumpportal", "auto", None), ("pumpportal", "pump-amm", None), jup]
+        else:
+            return None
+        return next((c for c in cand if c not in done and not (c[0] == "pumpportal" and pp_down)), None)
+
     async def buy(self, mint: str, amt: float, other: bool = False) -> dict:
         """Compra REAL de `amt` SOL do token. Mede o que saiu e o que entrou na carteira (valores reais).
-        other=True: token fora da pump.fun → compra pela Jupiter."""
+        other=True: token fora da pump.fun → compra pela Jupiter.
+        0.32.524: cada tentativa fica em `tentativas` (rota, ms, resultado, erro), como na venda; a compra armada do BOOST
+        (arm_buy) sai primeiro, se estiver pronta; a rota seguinte depende do motivo da falha (_next_buy_route)."""
         if not getattr(self.cfg, "pump_real_enabled", False):
-            return {"ok": False, "reason": "execução real desligada"}
+            return {"ok": False, "reason": "execução real desligada", "tentativas": []}
         if not self.wallet or not self.wallet.keypair:
-            return {"ok": False, "reason": "carteira Solana do bot não configurada"}
+            return {"ok": False, "reason": "carteira Solana do bot não configurada", "tentativas": []}
         # 0.32.431 (dono: "qualquer milissegundo de perda prejudica"): o saldo de antes é lido EM PARALELO com a montagem da
         # transação na PumpPortal e conferido antes de assinar (antes era uma ida ao RPC a mais, na frente de tudo)
         self._zero_ok = mint                             # 0.32.402: antes de comprar, não ter o token é o normal (leitura leve)
@@ -6467,29 +6639,49 @@ class PumpReal:
             s0, _t0 = await bal_task
             return None if s0 >= amt + 0.02 else f"saldo insuficiente: {s0:.4f} SOL (precisa {amt:.3f} + 0,02 de reserva)"
         jslip = int(float(getattr(self.cfg, "pump_other_slip_pct", 1.0)) * 100) + 100
-        tried = []
-        # pump.fun: curva → se a curva já completou (token graduou), PumpSwap → se ainda falhar, Jupiter
+        tried: list[str] = []
+        tries: list[dict] = []
         base = float(getattr(self.cfg, "pump_real_slippage_pct", 15))
         hint = (getattr(self, "pool_hint", None) or {}).pop(mint, None)
+        pool0 = "pump-amm" if hint == "pump-amm" else "auto"
+        armed = None if other else self._armed_take(mint, amt, pool0)
+        if armed is not None and bal_task.done():
+            try:
+                if bal_task.result()[0] < amt + 0.02:
+                    armed = None
+            except Exception:
+                pass
         if other:
-            routes = [("jupiter", None, None)]
-        elif hint == "pump-amm":
-            # 0.32.430 (DESPAIR do BOOST, 21/11 18:14): token que já graduou compra direto na PumpSwap — a "auto" tentava a curva
-            # (6005) e perdia o momento; PumpSwap e Jupiter recusaram pelo preço andando: tenta de novo com mais slippage
-            routes = [("pumpportal", "pump-amm", base), ("pumpportal", "pump-amm", max(30.0, base)),
-                      ("jupiter", None, base), ("jupiter", None, max(30.0, base))]
+            route = ("jupiter", None, None)
+        elif armed is not None:
+            route = ("armada", pool0, None)
         else:
-            routes = [("pumpportal", "auto", None), ("pumpportal", "pump-amm", None), ("jupiter", None, None)]
-        r, first, pp_down = {}, True, False
+            # pump.fun: curva → se a curva já completou (token graduou), PumpSwap → se ainda falhar, Jupiter.
+            # 0.32.430 (DESPAIR do BOOST, 21/11 18:14): token que já graduou compra direto na PumpSwap
+            route = ("pumpportal", pool0, None)
+        r, gated, pp_down, done = {}, False, False, set()
         sol0 = tok0 = sol1 = tok1 = None
-        for via, pool, slip in routes:
-            if via == "pumpportal" and pp_down:          # 0.32.443: PumpPortal sem resposta → vai direto para a Jupiter
-                continue
-            if via == "jupiter" and first:
-                why = await gate()
-                if why:
-                    return {"ok": False, "reason": why}
-            if via == "jupiter":
+        dsol = None
+        if armed is not None:
+            sol0, tok0 = float(armed["sol"]), float(armed["tok"])     # saldo de quando a compra foi armada (sem o token)
+            sol1, tok1 = sol0, tok0
+        t_buy = time.monotonic()
+
+        def fail(why: str) -> dict:
+            return {"ok": False, "reason": why, "tentativas": tries}
+        while route is not None and len(tries) < self.BUY_MAX_TRIES:
+            via, pool, slip = route
+            done.add(route)
+            ta = time.monotonic()
+            if via == "armada":
+                r = await self._send_prepared({**armed, "lat": {"armada": True,
+                                                                "armada_idade_ms": round((time.time() - float(armed["t"])) * 1000)}})
+            elif via == "jupiter":
+                if not gated:
+                    gated = True
+                    why = await gate()
+                    if why:
+                        return fail(why)
                 # 0.31.48: token da pump.fun na Jupiter (reserva) usa a slippage da carteira real; com 3% fixo a compra do
                 # SPAWN falhou com "slippage excedido (0x1771)" em 27/10/2026
                 pslip = int(float(slip if slip is not None else base) * 100)
@@ -6499,50 +6691,52 @@ class PumpReal:
                 if slip is not None:
                     body["slippage"] = slip
                 import inspect
-                if first and "gate" in inspect.signature(self._tx).parameters:
+                if not gated and "gate" in inspect.signature(self._tx).parameters:
+                    gated = True
                     r = await self._tx(body, gate=gate)
                 else:
-                    if first:
+                    if not gated:
+                        gated = True
                         why = await gate()
                         if why:
-                            return {"ok": False, "reason": why}
+                            return fail(why)
                     r = await self._tx(body)
                 if r.get("gate"):
-                    return {"ok": False, "reason": r.get("reason")}
+                    return fail(r.get("reason"))
                 pp_down = pp_down or bool(r.get("pp_down"))
-            first = False
+            ms = round((time.monotonic() - ta) * 1000)
             if sol0 is None:
                 sol0, tok0 = await bal_task
                 sol1, tok1 = sol0, tok0
                 if sol0 < amt + 0.02:                    # a 1ª rota falhou antes de conferir o saldo: as próximas não saem
-                    return {"ok": False, "reason": f"saldo insuficiente: {sol0:.4f} SOL (precisa {amt:.3f} + 0,02 de reserva)"}
+                    return fail(f"saldo insuficiente: {sol0:.4f} SOL (precisa {amt:.3f} + 0,02 de reserva)")
             if r.get("status") == "pendente":
                 await asyncio.sleep(3)
             (sol1, tok1), dsol = await asyncio.gather(self.balances(mint), self._sol_change(r.get("signature") if r.get("ok") else None))
-            tried.append(f"{via if via == 'jupiter' else 'PumpPortal ' + pool}{f' {slip:.0f}%' if slip is not None else ''}: "
-                         f"{self.explain(r.get('reason')) or r.get('status')}")
-            if tok1 - tok0 > 0:
+            label = ("compra armada " + str(pool) if via == "armada" else via if via == "jupiter" else "PumpPortal " + str(pool)) + (
+                f" {slip:.0f}%" if slip is not None else "")
+            expl = self.explain(r.get("reason"))
+            got = tok1 - tok0 > 0
+            tried.append(f"{label}: {expl or r.get('status')}")
+            tries.append({"via": label, "ms": ms, "res": "comprou" if got else str(r.get("status") or "falhou"),
+                          "erro": None if got else (expl or r.get("reason") or None), "t_ms": round((time.monotonic() - t_buy) * 1000)})
+            if got:
                 break
             if r.get("status") == "pendente":     # SEC-04: ainda pode entrar — outra rota compraria duas vezes
                 break
-            if via != "jupiter" and self.other_quote(r.get("reason")):
-                # 0.31.83: PumpSwap também não serve (a curva nem graduou); vai direto para a Jupiter, que roteia pela moeda
-                r2 = await self._jup(SOL_MINT, mint, int(amt * 1e9), max(jslip, int(float(getattr(self.cfg, "pump_real_slippage_pct", 15)) * 100)))
-                if r2.get("status") == "pendente":
-                    await asyncio.sleep(3)
-                (sol1, tok1), dsol = await asyncio.gather(self.balances(mint), self._sol_change(r2.get("signature") if r2.get("ok") else None))
-                tried.append("jupiter: " + str(self.explain(r2.get("reason")) or r2.get("status") or "sem rota para essa moeda"))
-                r = r2
-                break
-            if not self.retryable(r.get("reason")):
-                break
+            route = self._next_buy_route(via, pool, r.get("reason"), pp_down, done)
         self._tacc = None                                # 0.32.402: a compra pode ter criado uma conta de token: lista de novo
-        if tok1 - tok0 <= 0:
-            return {"ok": False, "status": r.get("status"), "signature": r.get("signature"),
+        if not bal_task.done():
+            bal_task.cancel()
+        if tok1 is None or tok1 - tok0 <= 0:
+            return {"ok": False, "status": r.get("status"), "signature": r.get("signature"), "tentativas": tries,
                     "reason": " → ".join(tried)[:300] or "o token não entrou na carteira"}
         d = dsol
+        lat = dict(r.get("lat") or {})
+        if len(tries) > 1:
+            lat["tentativas_ms"] = round((time.monotonic() - t_buy) * 1000)
         return {"ok": True, "signature": r.get("signature"), "sol_spent": max(0.0, -d if d is not None else sol0 - sol1),
-                "tokens": tok1 - tok0, "lat": r.get("lat")}
+                "tokens": tok1 - tok0, "lat": lat or None, "tentativas": tries}
 
     async def sell(self, mint: str, frac: float, other: bool = False) -> dict:
         """Venda REAL de `frac` da posição (100% = tudo). Mede o SOL que entrou e quanto token sobrou.
