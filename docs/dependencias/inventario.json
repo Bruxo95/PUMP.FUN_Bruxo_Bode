@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "a76eead7ad021120bd59887a8b52b4c70e722f1b",
-    "application_version": "0.32.513 · 2026-11-28 · BOOST: % do limite de CoinGecko e Helius no topo",
+    "repository_reference": "4205a97081ef400e88027a9ace1fe4f7802e1b73",
+    "application_version": "0.32.514 · 2026-11-28 · BOOST: aviso de que a REAL usa outro valor por entrada, com botão para igualar",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "c04335ac2f8aeccaf67decf5d10ce90fb92486da58b9b6c5d6090968d327e483",
+      "app/version.py": "5babfe9c2da407b91ff268b4a1b808cf587c48273794d98d5f0eb9d78744c13e",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "0c8488d3c0ae54b7b4384bd0cc7dd4f8db03452fcc70fda502cbe5425c54f9c9"
+  "pdf_sha256": "944529d889a66df94ee47965e56f35a738ee5d728e3bdb642b45234fe8853ab2"
 }

@@ -1360,3 +1360,6 @@ label.chgrp{cursor:pointer}
 .cmpmud span{overflow-wrap:anywhere}
 /* 0.32.513: % do limite de CoinGecko e Helius no topo do BOOST */
 .apilim{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0 0 8px;padding:6px 10px;border:1px dashed var(--line,#2a2f3a);border-radius:10px}.apilim .warn{color:#fbbf24}
+/* 0.32.514: nota do valor da REAL embaixo do Valor por entrada (FICTÍCIA) */
+.bmsolnote{margin:2px 0 8px;padding:6px 10px;border:1px dashed var(--line,#2a2f3a);border-radius:10px;line-height:1.6}.bmsolnote.dif{border:1px solid #f59e0b;background:rgba(245,158,11,.08)}.bmsolnote .btn{margin:2px 4px 0 0}
+.bmrow.flash{outline:2px solid #22c55e;border-radius:8px}

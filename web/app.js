@@ -1479,6 +1479,7 @@
   function renderBm() {
     const r = BM; if (!r) return;
     bmRealWarn();
+    bmSolNote();
     renderBmSySt();
     renderBmQ(r);
     renderBmNext();
@@ -1594,6 +1595,42 @@
     cl.querySelectorAll(".bmnote").forEach((x) => { x.textContent = "Valor e vagas da REAL do BOOST (as travas da Execução real não valem aqui). Só valem com \"REAL usa regras próprias\" ligado."; });
     orig.after(cl);
   }
+  // 0.32.514 (dono, 28/11: "mudo o Valor por entrada para 0,11 e a REAL continua 0,05"): com "REAL usa regras próprias" ligado a
+  // REAL usa o "Valor por entrada (REAL)" da aba REAL, não este. A nota diz isso ao lado do campo e deixa usar o mesmo valor na REAL.
+  function bmSolNote() {
+    const inp = document.querySelector(".bmrules:not(.bmreal) #bmi_pump_bm_sol"), row = inp && inp.closest(".bmrow"); if (!row) return;
+    document.querySelectorAll(".bmreal .bmsolnote").forEach((x) => x.remove());
+    let el = row.nextElementSibling && row.nextElementSibling.classList.contains("bmsolnote") ? row.nextElementSibling : null;
+    const c = cfg() || {}, on = !!c.pump_bmr_on, a = +c.pump_bm_sol || 0, b = +c.pump_bmr_sol || 0;
+    if (!on) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.className = "bmsolnote small"; el.dataset.novoAte = "2026-12-12"; row.after(el); }
+    const html = (a !== b ? "⚠️ <b>A REAL não usa este valor.</b> " : "") + 'Com "REAL usa regras próprias" ligado, a REAL entra com <b>' + s4(b) + " SOL</b> (aba REAL → Valor por entrada (REAL))" +
+      (c.pump_bm_real ? "" : ' <span class="muted">· a REAL do BOOST está desligada</span>') + ". " +
+      (a !== b ? '<button type="button" class="btn sm primary" data-bmsol="same">Usar ' + s4(a) + " SOL também na REAL</button> " : "") +
+      '<button type="button" class="btn sm" data-bmsol="go">Ver o valor da REAL</button>';
+    if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.classList.toggle("dif", a !== b); }
+  }
+  function bmGoRealSol() {
+    bmRealShow("real");
+    const i = document.querySelector(".bmreal #bmi_pump_bmr_sol");
+    if (i) { i.scrollIntoView({ block: "center" }); i.focus(); i.closest(".bmrow").classList.add("flash"); setTimeout(() => i.closest(".bmrow").classList.remove("flash"), 2000); }
+  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest("[data-bmsol]"); if (!b) return;
+    e.preventDefault();
+    if (b.dataset.bmsol === "go") { bmGoRealSol(); return; }
+    const v = +(cfg() || {}).pump_bm_sol;
+    if (!(v >= 0.001 && v <= 5)) return;
+    if (!confirm("Usar " + s4(v) + " SOL por entrada também na REAL do BOOST (dinheiro de verdade)?")) return;
+    await setCfg({ pump_bmr_sol: v, _why: "valor da REAL do BOOST igual ao da fictícia" });
+    bmSolNote();
+  });
+  // link "Onde muda o valor" do BOOST em Carteiras → REAL abre direto o valor da REAL
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("[data-gobmr]"); if (!a) return;
+    BMRS = "real"; try { localStorage.setItem("pf_bmrs", "real"); } catch (er) { /* */ }
+    setTimeout(bmGoRealSol, 600);
+  });
   function bmRealShow(w) {
     BMRS = w === "real" ? "real" : "sim";
     try { localStorage.setItem("pf_bmrs", BMRS); } catch (e) { /* */ }
@@ -6350,7 +6387,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     }
     const box = $("rwAmt"); if (!box || sig === RWA_SIG) return; RWA_SIG = sig;
     box.innerHTML = '<div class="rwamt">' + L.map((x) => { const s = rlState(x);
-      return '<a class="rwa" href="' + x.h + '"' + (x.h === "#traders" ? ' data-gotrt="top"' : "") + '><div><b>' + esc(x.n) + '</b> <span class="tag ' + (s[0] === "on" ? "win" : s[0] === "sim" ? "sim" : "neutral") + '">' + s[1] + "</span><small>" + esc(x.d) + "</small>" +
+      return '<a class="rwa" href="' + x.h + '"' + (x.h === "#traders" ? ' data-gotrt="top"' : x.h === "#boost" && c.pump_bmr_on ? " data-gobmr=\"1\"" : "") + '><div><b>' + esc(x.n) + '</b> <span class="tag ' + (s[0] === "on" ? "win" : s[0] === "sim" ? "sim" : "neutral") + '">' + s[1] + "</span><small>" + esc(x.d) + "</small>" +
         '<small>Compra: ' + (x.buy ? '<span class="up">ligada</span>' : '<span class="down">desligada</span>') + " (" + esc(x.bk) + ") · REAL: " + (x.real ? '<span class="up">ligada</span>' : '<span class="down">desligada</span>') + " (" + esc(x.rk) + ")</small></div>" +
         '<div class="rwa-v"><b>' + s4(x.v) + " SOL</b><small>" + (p ? "≈ $" + f(x.v * p, 2) : "") + "</small></div><div class=\"rwa-w\">Onde muda o valor: " + esc(x.w) + " →</div></a>"; }).join("") + "</div>" +
       '<p class="muted small" style="margin:8px 0 0">"Comprando na REAL" = a tela está ligada e a REAL dela também, com a carteira REAL ligada. As travas da REAL (lucro na fictícia, idade mínima do token, perda do dia) ainda podem barrar uma compra.</p>';

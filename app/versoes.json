@@ -3320,6 +3320,11 @@
    "versao": "0.32.513",
    "inicio": "2026-11-28T13:40:00+00:00",
    "titulo": "BOOST: % do limite de CoinGecko e Helius no topo"
+  },
+  {
+   "versao": "0.32.514",
+   "inicio": "2026-11-28T14:05:00+00:00",
+   "titulo": "BOOST: aviso de que a REAL usa outro valor por entrada, com botão para igualar"
   }
  ]
 }
