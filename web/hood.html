@@ -45,6 +45,8 @@
   .cfgrid>*,.cfrows>*{padding:7px 12px;display:flex;align-items:center}
   .cfl{flex-direction:column;align-items:flex-start!important;justify-content:center}
   /* 0.32.289 (pedido do dono): cada coluna com o fundo da sua carteira, para ver a separação */
+  .keymask{-webkit-text-security:disc}
+  .cfst{font-size:12px;color:var(--muted,#9aa3b2);text-align:right}.cfst.on b{color:#22c55e}.cfst b{color:#ef4444}.cfst a{color:inherit;text-decoration:underline}
   .cf-sim{background:rgba(124,58,237,.10);border-left:1px solid rgba(124,58,237,.35);border-right:1px solid rgba(124,58,237,.35)}
   .cf-real{background:rgba(245,165,36,.07);border-left:1px solid rgba(245,165,36,.30);border-right:1px solid rgba(245,165,36,.30)}
   .cf-top{border-top-left-radius:10px;border-top-right-radius:10px;border-top:1px solid}.cf-sim.cf-top{border-top-color:rgba(124,58,237,.35)}.cf-real.cf-top{border-top-color:rgba(245,165,36,.30)}
@@ -280,8 +282,8 @@
         <div class="card"><header><div><h2>Valores da cópia</h2><div class="sub">uma linha por opção, FICTÍCIA e REAL lado a lado · salva sozinho ao mudar um valor</div></div></header>
           <div class="cfgrid" id="cfgT">
             <div class="cfh"></div>
-            <div class="cfh cf-sim cf-top"><span class="tag sim">FICTÍCIA</span><button class="btn tgl sw" id="cfOn" type="button" role="switch"></button></div>
-            <div class="cfh cf-real cf-top"><span class="tag real">REAL</span><button class="btn tgl sw" id="rlOn" type="button" role="switch"></button></div>
+            <div class="cfh cf-sim cf-top"><span class="tag sim">FICTÍCIA</span><span class="cfst" id="cfOn"></span></div>
+            <div class="cfh cf-real cf-top"><span class="tag real">REAL</span><span class="cfst" id="rlOn"></span></div>
             <div id="cfRows" class="cfrows"></div>
             <div class="cfl"></div>
             <div class="cfc cf-sim cf-bot"><button class="btn sm" id="cfReset" type="button">Voltar ao padrão</button><button class="btn sm danger" id="cfZerar" type="button" title="Apaga posições, histórico e eventos da FICTÍCIA e volta ao saldo inicial">Zerar a fictícia</button></div>
@@ -295,7 +297,7 @@
           <div class="grid2e">
             <div><div class="decbox" id="rlSt"></div><div class="hdbal" id="rlBal" hidden></div></div>
             <div class="field"><label for="rlKey">Chave privada da carteira da Robinhood Chain</label>
-              <div class="row"><input class="in" id="rlKey" type="password" autocomplete="off" spellcheck="false" placeholder="cole aqui (fica criptografada no servidor e nunca volta para a tela)"><button class="btn sm" id="rlKeySave" type="button">Salvar chave</button><button class="btn sm" id="rlKeyDel" type="button">Remover</button></div>
+              <div class="row"><input class="in keymask" id="rlKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="cole aqui (fica criptografada no servidor e nunca volta para a tela)"><button class="btn sm" id="rlKeySave" type="button">Salvar chave</button><button class="btn sm" id="rlKeyDel" type="button">Remover</button></div>
               <small class="muted">Use uma carteira nova, só para isto, com pouco ETH. Nunca cole esta chave no chat.</small></div>
           </div></div>
         <div class="card" id="gaCard" style="margin-top:16px" hidden><header><div><h2>Enviar para a Robinhood</h2><div class="sub">converte o ETH ou BNB das suas outras redes e manda para a carteira da Robinhood, pela ponte Relay · a mesma chave abre o mesmo endereço nelas · digite o valor e a cotação aparece sozinha</div></div><div class="sp"></div><button class="btn sm" id="gaRe" type="button">Atualizar</button></header>

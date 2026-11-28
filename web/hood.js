@@ -721,10 +721,11 @@
   function drawHold() {
     const box = $("shCard"); if (!box) return;
     // 0.32.505 (caso BITGOIN: "o hold aparece e some"): mostrava só a carteira do topo; agora vêm os holds da FICTÍCIA e da REAL juntos
-    const L = (P && P.holds) || ((P && P.posicoes) || []).filter((p) => p.hold);
+    // 0.32.510 (pedido do dono: "se clicar REAL só aparece da REAL, se apertar FICTÍCIA só da FICTÍCIA"): segue a carteira do topo
+    const L = ((P && P.holds) || ((P && P.posicoes) || []).filter((p) => p.hold)).filter((p) => !!p.real === !!REAL);
     const inv = L.reduce((a, p) => a + (+p.eth_in || 0), 0), val = L.reduce((a, p) => a + (+p.eth_in || 0) + (+p.pnl_eth || 0), 0);
     const pc = inv ? (val / inv - 1) * 100 : null;
-    box.innerHTML = '<button type="button" class="shsum" id="shOpen" aria-expanded="' + SH_OPEN + '"><span class="shico">💎</span><span><b>Shitcoin hold</b> <span class="tag sim">FICTÍCIA</span> <span class="tag real">REAL</span>' +
+    box.innerHTML = '<button type="button" class="shsum" id="shOpen" aria-expanded="' + SH_OPEN + '"><span class="shico">💎</span><span><b>Shitcoin hold</b> ' + mtag() +
       "<small>" + (L.length ? L.length + " moeda" + (L.length > 1 ? "s" : "") + " guardada" + (L.length > 1 ? "s" : "") + " · investido " + num(inv, 5) + " ETH" : "nada guardado ainda · ligue \"Guardar uma parte no alvo\" no Caçador") + "</small></span>" +
       '<span class="sp"></span>' + (L.length ? "<span class=\"shv\"><b>" + num(val, 5) + " ETH</b><small>" + esc(usdOf(val) || "") + "</small>" + pct(pc) + "</span>" : "") + "<i>" + (SH_OPEN ? "▲" : "▼") + "</i></button>" +
       (SH_OPEN ? (L.length ? '<div class="abgrid shgrid">' + L.map((p) => { const v = (+p.eth_in || 0) + (+p.pnl_eth || 0);
@@ -760,8 +761,10 @@
     drawConv();
     if (!P) return;
     const c = P.cfg_sim || {}, rc = P.real_cfg || {}, st = P.real_status || {};
-    const on = $("cfOn"); on.classList.toggle("on", !!c.on); on.textContent = c.on ? "Ligada" : "Desligada"; on.setAttribute("aria-checked", c.on ? "true" : "false");
-    const ro = $("rlOn"); ro.classList.toggle("on", !!st.ligada); ro.textContent = st.ligada ? "Ligada" : "Desligada"; ro.setAttribute("aria-checked", st.ligada ? "true" : "false");
+    // 0.32.510 (pedido do dono: "aqui fica só a configuração da carteira; ligar sempre só em Dinheiro entrando, no A, B e C"):
+    // a Carteira só mostra se está ligada; liga e desliga no Caçador
+    const on = $("cfOn"); on.classList.toggle("on", !!c.on); on.innerHTML = "<b>" + (c.on ? "Ligada" : "Desligada") + '</b> · liga em <a href="#fluxo">Dinheiro entrando → Caçador</a>';
+    const ro = $("rlOn"); ro.classList.toggle("on", !!st.ligada); ro.innerHTML = "<b>" + (st.ligada ? "Ligada" : "Desligada") + '</b> · liga em <a href="#fluxo">Dinheiro entrando → Caçador</a>';
     if (!CF_DIRTY && !RL_DIRTY && !document.activeElement.closest("#cfRows")) $("cfRows").innerHTML = cfgRows(c, rc);
     if ($("sgBox")) $("sgBox").innerHTML = BB.sgHtml(P.stop_ganho);
     if (!CMP_PLAN && !document.activeElement.closest("#cmpBox")) drawCmp();
@@ -930,6 +933,7 @@
     let estado = partes.length
       ? '<div class="czstate on"><b>O Caçador está comprando sozinho</b> ' + partes.join(" e ") + ", e sai pelo alvo, stop e tempo abaixo."
       : '<div class="czstate off"><b>Nenhuma entrada está ligada: o Caçador não compra nada</b>, nem na FICTÍCIA nem na REAL. Os números dos blocos 2 e 3 e das abas "sombra" do Histórico são <b>só simulação</b> (o robô finge entrar com US$ 0,10). Para comprar, ligue a FICTÍCIA ou a REAL dentro de A, B ou C.';
+    if (realOn) estado += ' <button class="btn sm" type="button" data-czrealoff>Desligar a carteira REAL</button>';
     estado += (REAL ? "" : " Na FICTÍCIA agora: <b>" + ps.length + "</b> aberta" + (ps.length === 1 ? "" : "s") + " · <b>" + ts.length + "</b> fechada" + (ts.length === 1 ? "" : "s") +
       (ts.length ? " · resultado " + eth(res, 5) + (usdOf(res) ? ' <span class="muted">(' + esc(usdOf(res)) + ")</span>" : "") + " · acerto " + num(100 * win / ts.length, 0) + "%" : "") + ' · <a href="#historico" data-hif="cacador">ver no Histórico</a>') + "</div>";
     const swE = (k, tipo, on) => '<button class="btn sm tgl sw ' + (on ? "on" : "off") + (tipo === "real" ? " czreal" : "") + '" type="button" role="switch" aria-checked="' + on + '" data-czent="' + k + '" data-czt="' + tipo + '">' + (on ? "Ligado" : "Desligado") + "</button>";
@@ -1193,7 +1197,13 @@
   };
   const setBool = (el, v) => { el.classList.toggle("on", v); el.classList.toggle("off", !v); el.setAttribute("aria-checked", String(v)); el.textContent = v ? "Ligado" : "Desligado"; };
   document.addEventListener("click", async (e) => {
-    const t = e.target.closest ? e.target.closest("[data-czk],[data-czent],[data-czg],[data-czuse],[data-czits],[data-hif],#hiMore,[data-czs],[data-czsx],[data-hsx],[data-czhold],[data-shsell],#shOpen,#rugAddB,[data-rugoff],[data-czrealon]") : null; if (!t) return;
+    const t = e.target.closest ? e.target.closest("[data-czk],[data-czent],[data-czg],[data-czuse],[data-czits],[data-hif],#hiMore,[data-czs],[data-czsx],[data-hsx],[data-czhold],[data-shsell],#shOpen,#rugAddB,[data-rugoff],[data-czrealon],[data-czrealoff]") : null; if (!t) return;
+    if (t.dataset.czrealoff != null) {            // 0.32.510: desligar a REAL toda também fica aqui (a Carteira não tem mais a chave)
+      if (!confirm("Desligar a carteira REAL da Robinhood?\n\nNenhuma compra REAL nova sai (Caçador e cópia de traders). As posições REAL abertas continuam e vendem pelas regras delas.")) return;
+      const r = await post("/api/hood/real", { on: false }, t);
+      if (r && r.error) { alert(r.error); return; }
+      toast("Carteira REAL desligada"); P = null; return load();
+    }
     if (t.dataset.czrealon != null) {             // 0.32.508: liga a carteira REAL aqui mesmo, sem ir para Carteira
       const w = prompt("Ligar a carteira REAL da Robinhood?\n\nAs entradas do Caçador com REAL ligada passam a comprar com DINHEIRO DE VERDADE (" + num(((P && P.real_cfg) || {}).real_eth_por_compra, 4) + " ETH cada).\n\nDigite LIGAR para confirmar:");
       if (!w) return;
@@ -1243,7 +1253,8 @@
       } else {
         const cur = c.cz_on ? String(c.cz_ents == null ? (c.cz_entrada || "b") : c.cz_ents) : "";
         const nv = "abc".split("").filter((x) => (x === k ? !cur.includes(x) : cur.includes(x))).join("");
-        czSave({ cz_ents: nv, cz_on: nv.length > 0, cz_entrada: nv[0] || c.cz_entrada || "b" });
+        // 0.32.510: a chave da Carteira saiu; ligar uma entrada na FICTÍCIA liga a carteira fictícia junto
+        czSave(Object.assign({ cz_ents: nv, cz_on: nv.length > 0, cz_entrada: nv[0] || c.cz_entrada || "b" }, nv.length > cur.length && !c.on ? { on: true } : {}));
       }
     }
     else if (t.dataset.czg) { CZG = t.dataset.czg; czGridDraw(); }

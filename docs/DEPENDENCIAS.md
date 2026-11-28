@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.509 · 2026-11-28 · Comparar configurações: sem aviso quando a sua já é idêntica**.
-Referência Git na emissão: `9c3dcd0ac352658dfeed52edd82dc0a03af5623e`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.510 · 2026-11-28 · Robinhood: ligar só no Caçador, hold por carteira e sem pedido de salvar senha**.
+Referência Git na emissão: `66132fc4df51c9e84449dec964a0aa470f6a729c`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

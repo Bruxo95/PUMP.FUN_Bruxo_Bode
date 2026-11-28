@@ -131,3 +131,13 @@ def test_real_limits_and_screens_0_32_508():
     assert "!x.hold && (!soCz" in sala and 'id="holdBox"' in open("web/sala.html", encoding="utf-8").read()
     js = open("web/hood.js", encoding="utf-8").read()
     assert "String(cur[k]) !== String(all[k])" in js and "data-czrealon" in js and "data-rlzerar" in js
+
+
+def test_carteira_sem_chaves_de_ligar_e_hold_por_carteira_0_32_510():
+    """0.32.510 (pedido do dono): a Carteira não tem chave de ligar (só o estado; liga no Caçador), a chave da carteira não é campo de
+    senha (o navegador parava de pedir para salvar os valores como senha) e o hold segue a carteira do topo (tela e Sala)."""
+    html = open("web/hood.html", encoding="utf-8").read()
+    assert 'type="password"' not in html and 'id="cfOn" type="button"' not in html and 'id="rlOn" type="button"' not in html
+    js = open("web/hood.js", encoding="utf-8").read()
+    assert ".filter((p) => !!p.real === !!REAL)" in js and "data-czrealoff" in js
+    assert "!!h.real === real" in open("web/sala.js", encoding="utf-8").read()
