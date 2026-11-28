@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.514 · 2026-11-28 · BOOST: aviso de que a REAL usa outro valor por entrada, com botão para igualar**.
-Referência Git na emissão: `4205a97081ef400e88027a9ace1fe4f7802e1b73`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.515 · 2026-11-28 · Robinhood: carteira conectada no topo, últimas transações, Histórico dos períodos e esconder trades antigos**.
+Referência Git na emissão: `45f9f7e5e7404951addb2335ecc0988928efd43e`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

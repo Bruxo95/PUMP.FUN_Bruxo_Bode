@@ -120,6 +120,12 @@
   .czparcs{display:flex;flex-direction:column;gap:6px;padding:8px 0 4px}
   .czpstep{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted,#8b93a7)}.czpstep b{color:var(--text,#e8eaf0);min-width:22px}
   .czpstep input.in{width:84px;height:32px}.czpstep em{font-style:normal}
+  /* 0.32.512: carteira conectada no topo e últimas transações */
+  .wtop{margin-bottom:16px}.wtop-h{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}.wtop-h>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .wtop small{color:var(--muted,#8b93a7);font-size:12px}.wtop-a{font-size:14px;overflow-wrap:anywhere}.wtop-s b{font-family:var(--mono);font-size:22px}
+  .wtop-tx{margin-top:12px;border-top:1px solid var(--line2,#2a2f3a);padding-top:10px}.wtop-tx ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+  .wtop-tx li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line,#262a33)}.wtop-tx li b{min-width:80px}
+  .hiper{margin:0 0 12px;padding-top:0;border-top:0}
   @media (max-width:600px){.czpstep{gap:4px;font-size:12px}.czpstep input.in{width:58px}}
   .shcard{margin-bottom:16px;padding:0;overflow:hidden}
   .shsum{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px}
@@ -202,6 +208,9 @@
       <div class="modal" id="sysM" hidden role="dialog" aria-modal="true" aria-labelledby="sysMT"><div class="modal-box">
         <header><div><h2 id="sysMT">Monitor da Robinhood Chain</h2><div class="sub">leitura da rede pelo RPC grátis oficial</div></div><div class="sp"></div><button class="btn sm" id="sysMX">Fechar</button></header>
         <div id="sysMB"></div></div></div>
+      <div class="modal" id="perM" hidden role="dialog" aria-modal="true" aria-labelledby="perMT"><div class="modal-box">
+        <header><div><h2 id="perMT">Histórico dos períodos</h2><div class="sub" id="perMS"></div></div><div class="sp"></div><button class="btn sm" id="perMX" type="button">Fechar</button></header>
+        <div id="perMB"></div></div></div>
       <div class="modal" id="shM" hidden role="dialog" aria-modal="true" aria-labelledby="shMT"><div class="modal-box">
         <header><div><h2 id="shMT">Vender o hold</h2><div class="sub" id="shMS"></div></div><div class="sp"></div><button class="btn sm" id="shMX" type="button">Fechar</button></header>
         <div id="shMB"></div></div></div>
@@ -265,6 +274,7 @@
       </section>
       <section class="view" data-view="historico" hidden>
         <div class="perg hiw" id="hiW"></div>
+        <div class="bmper hiper" data-novo-ate="2026-12-12"><button class="btn sm" id="hiPerBtn" type="button">📅 Histórico dos períodos</button><span class="muted small" id="hiPerNow"></span><span class="sp"></span><button class="btn sm" id="hiOldBtn" type="button">🧹 Esconder trades antigos</button></div>
         <div class="kpis" id="hiK"></div>
         <div class="card" style="margin-top:16px"><header><div><h2>Posições fechadas</h2><div class="sub" id="hiSub">mais novas primeiro</div></div></header>
           <div class="seg hifs" id="hiF"></div>
@@ -279,6 +289,7 @@
 
       </section>
       <section class="view" data-view="carteira" hidden>
+        <div class="card wtop" id="wTop" data-novo-ate="2026-12-12"></div>
         <div class="card shcard" id="shCard"></div>
         <div class="card" id="cmpCard" style="margin-bottom:16px"><header><div><h2>Comparar com outro usuário</h2><div class="sub">mostra o que está igual e o que está diferente da configuração de outra conta e copia só o que você escolher · a REAL nunca liga sozinha</div></div></header>
           <div id="cmpBox"></div></div>

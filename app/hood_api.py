@@ -1,6 +1,8 @@
 """Rotas da Robinhood Chain (0.32.208). Só admin. Separadas de api.py e da BNB para ficar isolada do que já funciona."""
 from __future__ import annotations
 
+import time
+
 from fastapi import Depends
 
 from .db import audit
@@ -367,6 +369,33 @@ def add_routes(app, get_watch, admin_only, db) -> None:
         await audit(db, u["id"], "Robinhood: histórico REAL " + ("escondido (zerado na tela)" if on else "mostrado de novo"),
                     f"{r['escondidas']} trades escondidos; nada foi apagado")
         return {"ok": True, **r}
+
+    @app.post("/api/hood/historico/antigos")
+    async def hood_hist_antigos(body: dict, u: dict = Depends(admin_only)):
+        """0.32.512 (pedido do dono): esconde os trades fechados antes de uma data (FICTÍCIA ou REAL); nada é apagado."""
+        c = cp()
+        if c is None:
+            return {"error": "leitura da Robinhood Chain desligada"}
+        real, ate = bool((body or {}).get("real")), (body or {}).get("ate")
+        if ate is not None:
+            try:
+                ate = float(ate)
+            except (TypeError, ValueError):
+                return {"error": "data inválida"}
+            if not (1.6e9 < ate < time.time() + 86400):
+                return {"error": "data inválida"}
+        r = await c.hide_hist_before(u["id"], real, ate)
+        await audit(db, u["id"], "Robinhood: histórico " + ("REAL" if real else "FICTÍCIO") + (" antigo escondido" if ate else " mostrado inteiro"),
+                    f"{r['escondidas']} trades escondidos (fechados antes de {ate}); nada foi apagado" if ate else "")
+        return {"ok": True, **r}
+
+    @app.get("/api/hood/periodos")
+    async def hood_periodos(real: int = 0, u: dict = Depends(admin_only)):
+        """0.32.512 (pedido do dono): períodos diários da carteira (FICTÍCIA ou REAL), como o Histórico dos períodos do pump."""
+        c = cp()
+        if c is None:
+            return {"error": "leitura da Robinhood Chain desligada"}
+        return c.periodos(u["id"], bool(real))
 
     @app.post("/api/hood/real/cfg")
     async def hood_real_cfg(body: dict, u: dict = Depends(admin_only)):

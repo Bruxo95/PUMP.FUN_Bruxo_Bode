@@ -666,11 +666,11 @@ class Book:
         self.dirty_pos.add(p["id"])
         return tr
 
-    def wallet(self, now: float) -> dict:
+    def wallet(self, now: float, closed: list | None = None) -> dict:
         open_val = sum(max(0.0, self.value_now(p)) for p in self.pos.values())
         total = self.cash + open_val
         ini = self.cfg["saldo_inicial"]
-        closed = self.trades
+        closed = self.trades if closed is None else closed       # 0.32.512: sem os trades antigos escondidos
         wins = [x for x in closed if x["pnl_eth"] > 0]
         return {"saldo": round(self.cash, 6), "em_posicoes": round(open_val, 6), "total": round(total, 6),
                 "inicial": ini, "resultado": round(total - ini, 6), "resultado_pct": round(100 * (total - ini) / ini, 2) if ini else 0,
@@ -2029,7 +2029,7 @@ class Copier:
     async def save_real_cfg(self, uid: str, raw: dict, nota: str | None = TELA) -> dict:
         antes = self.cfg_snap(uid)
         rc = self.rcfg(uid)
-        keep = {k: rc[k] for k in ("real_on", "on_since", "hist_desde") if k in rc}
+        keep = {k: rc[k] for k in ("real_on", "on_since", "hist_desde", "hist_desde_sim") if k in rc}
         self.real_cfg[uid] = {**hoodreal.clean(raw, rc), **keep}
         self.book(uid).dirty_book = True
         await self.flush()
@@ -2373,6 +2373,72 @@ class Copier:
         await self.flush()
         return {"escondidas": n if on else 0, "desde": rc.get("hist_desde")}
 
+    async def hide_hist_before(self, uid: str, real: bool, ate: float | None) -> dict:
+        """0.32.512 (pedido do dono, 28/11: "remove os trades antigos, deixa só os novos"): esconde do Histórico, dos resultados e dos
+        períodos os trades fechados ANTES de `ate` (FICTÍCIA ou REAL). Não apaga nada do banco; ate=None mostra tudo de novo.
+        O saldo da carteira não muda (o dinheiro desses trades já entrou ou saiu)."""
+        rc = self.rcfg(uid)
+        k = "hist_desde" if real else "hist_desde_sim"
+        if ate:
+            rc[k] = float(ate)
+        else:
+            rc.pop(k, None)
+        L = self.rbook(uid).trades if real else self.book(uid).trades
+        self.book(uid).dirty_book = True
+        await self.flush()
+        return {"escondidas": sum(1 for x in L if (x.get("close_t") or 0) < float(ate)) if ate else 0, "desde": rc.get(k)}
+
+    def hist_trades(self, uid: str, real: bool) -> list[dict]:
+        """Trades fechados que a tela mostra (sem os escondidos por hist_desde / hist_desde_sim)."""
+        rc = self.rcfg(uid)
+        desde = float(rc.get("hist_desde" if real else "hist_desde_sim") or 0)
+        L = self.rbook(uid).trades if real else self.book(uid).trades
+        return [x for x in L if (x.get("close_t") or 0) >= desde] if desde else list(L)
+
+    def real_txs(self, uid: str, n: int = 15) -> list[dict]:
+        """0.32.512 (pedido do dono: "na Carteira, as últimas transações"): compras e vendas da carteira REAL com o hash, a partir das
+        posições abertas e dos trades fechados guardados (vale depois de reiniciar). Abastecimentos de outra rede não entram."""
+        rb = self.real.get(uid)
+        if rb is None:
+            return []
+        out = []
+        def nome(x):
+            return x.get("simbolo") or x.get("nome") or (x.get("token") or "")[:10]
+        for x in list(rb.pos.values()) + list(rb.trades[:200]):
+            if x.get("tx_in"):
+                out.append({"t": x.get("open_t"), "tipo": "compra", "token": x.get("token"), "nome": nome(x), "eth": -float(x.get("eth_in") or 0), "tx": x["tx_in"]})
+            for v in x.get("vendas") or []:
+                if v.get("tx"):
+                    out.append({"t": v.get("t"), "tipo": "venda", "token": x.get("token"), "nome": nome(x), "eth": float(v.get("eth") or 0), "tx": v["tx"],
+                                "parte": v.get("frac")})
+            if x.get("tx_out"):
+                parc = sum(float(v.get("eth") or 0) for v in x.get("vendas") or [])
+                out.append({"t": x.get("close_t"), "tipo": "venda", "token": x.get("token"), "nome": nome(x),
+                            "eth": round(float(x.get("eth_out") or 0) - parc, 9), "tx": x["tx_out"]})
+        seen, res = set(), []
+        for e in sorted(out, key=lambda e: e.get("t") or 0, reverse=True):
+            if e["tx"] in seen:
+                continue
+            seen.add(e["tx"])
+            res.append(e)
+            if len(res) >= n:
+                break
+        return res
+
+    def periodos(self, uid: str, real: bool) -> dict:
+        """0.32.512 (pedido do dono: "o histórico de períodos igual ao do pump"): períodos diários (01, 02…) dos trades fechados da
+        carteira, fechando à meia-noite de Berlim. Usa a mesma conta do BOOST (boostperiodos.build); os campos *_sol são ETH aqui."""
+        from datetime import datetime, timezone
+        from . import boostperiodos
+        iso = lambda t: datetime.fromtimestamp(float(t), timezone.utc).isoformat() if t else None
+        L = [{"pnl_sol": float(x.get("pnl_eth") or 0), "sol_in": float(x.get("eth_in") or 0), "pnl_pct": float(x.get("pnl_pct") or 0),
+              "symbol": x.get("simbolo") or x.get("nome") or (x.get("token") or "")[:10], "mint": x.get("token"),
+              "closed_at": iso(x.get("close_t")), "opened_at": iso(x.get("open_t")), "reason": x.get("motivo")}
+             for x in self.hist_trades(uid, real) if x.get("close_t")]
+        r = boostperiodos.build(L, lambda _t: boostperiodos.ABA)
+        r["moeda"] = "ETH"
+        return r
+
     def close_manual(self, uid: str, pid: str, frac: float = 1.0) -> dict | None:
         b = self.book(uid)
         p = b.pos.get(pid)
@@ -2473,7 +2539,9 @@ class Copier:
         rb = self.rbook(uid)
         desde = float(rc.get("hist_desde") or 0)
         rtr = [x for x in rb.trades if (x.get("close_t") or 0) >= desde] if desde else rb.trades
-        base["porque"] = why_lost(rtr if real else b.trades, now)
+        sdesde = float(rc.get("hist_desde_sim") or 0)            # 0.32.512: trades antigos escondidos também na FICTÍCIA
+        str_ = [x for x in b.trades if (x.get("close_t") or 0) >= sdesde] if sdesde else b.trades
+        base["porque"] = why_lost(rtr if real else str_, now)
         # 0.32.505 (caso BITGOIN: o hold aparecia e sumia): a Carteira mostra os holds das DUAS carteiras, não só a do topo
         holds = []
         for bk, rl in ((b, False), (rb, True)):
@@ -2487,6 +2555,9 @@ class Copier:
         base["holds"] = sorted(holds, key=lambda x: x["open_t"], reverse=True)
         base["hist_desde"] = desde or None
         base["hist_escondidas"] = len(rb.trades) - len(rtr)
+        base["hist_desde_sim"] = sdesde or None
+        base["hist_escondidas_sim"] = len(b.trades) - len(str_)
+        base["real_txs"] = self.real_txs(uid)                    # 0.32.512: últimas transações da carteira REAL (Carteira)
         if real:
             base["espelho"] = self.mirror_report(uid, now)
             pos = []
@@ -2508,7 +2579,7 @@ class Copier:
                                                   "px_src", "dev", "espera", "aba", "cz", "hold", "hold_de", "tokens_left")}, "venda_travada": p["token"] in self.no_sell, "sem_liquidez": p["token"] in self.no_liq,
                         "pnl_eth": round(v, 6), "pnl_pct": round(pct, 2),
                         "fecha_em": p["open_t"] + float((p.get("cz") or {}).get("max_h") or b.cfg["max_hold_h"]) * 3600})
-        return {**base, "real": False, "carteira": b.wallet(now), "posicoes": self._supply(pos), "trades": self._supply([dict(t) for t in b.trades[:500]]), "eventos": b.events[:100],
+        return {**base, "real": False, "carteira": b.wallet(now, str_), "posicoes": self._supply(pos), "trades": self._supply([dict(t) for t in str_[:500]]), "eventos": b.events[:100],
                 "nomes": self._names(b.events[:100])}
 
     # ------------------------------------------------------------------ banco (hood_books, hood_positions, hood_trades)
@@ -2578,7 +2649,7 @@ class Copier:
             self._sg_wire(b)
             b.dirty_book = novo.get("cfg_v") != velho.get("cfg_v")
             if isinstance(rc, dict):
-                self.real_cfg[r["user_id"]] = {**hoodreal.clean(rc, rc), **{k: rc[k] for k in ("real_on", "on_since", "hist_desde") if k in rc}}
+                self.real_cfg[r["user_id"]] = {**hoodreal.clean(rc, rc), **{k: rc[k] for k in ("real_on", "on_since", "hist_desde", "hist_desde_sim") if k in rc}}
             if mudou:                                # guarda no Histórico da configuração como estava antes (dá para voltar)
                 vr = velho.get("real") if isinstance(velho.get("real"), dict) else {}
                 antes = {k: v for k, v in {**clean_cfg({**velho, "cfg_v": CFG_V}), **hoodreal.clean(vr, vr)}.items() if k not in HIST_SKIP}

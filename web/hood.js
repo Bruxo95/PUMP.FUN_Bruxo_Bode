@@ -648,6 +648,7 @@
     $("hiSom").hidden = true;
     if (!REAL && !CZ) loadCz(false);
     hiWallet(w);
+    hiPerNow();
     const ts = HIF === "todas" ? all : all.filter((x) => hiOrig(x) === HIF);
     // 0.32.294 (pedido do Bruxo, 11/11): taxas pagas e lucro real (já sem as taxas) em cada fechada e no total
     const pn = ts.reduce((a, x) => a + (x.pnl_eth || 0), 0), win = ts.filter((x) => x.pnl_eth > 0).length, txs = ts.reduce((a, x) => a + tx(x), 0);
@@ -1146,7 +1147,7 @@
     if (VIEW === "visao") { drawMy(); drawVisao(); }
     if (VIEW === "posicoes") drawPos();
     if (VIEW === "historico") drawHist();
-    if (VIEW === "carteira") { drawCarteira(); drawGas(); loadGas(false); }
+    if (VIEW === "carteira") { drawWTop(); drawCarteira(); drawGas(); loadGas(false); }
     if (VIEW === "traders") drawTraders();
     if (VIEW === "fluxo") { drawFx(); loadFx(false); }
     if (VIEW === "admin") loadAdmin(false);
@@ -1479,6 +1480,204 @@
   });
   $("sysM").addEventListener("click", (e) => { if (e.target === $("sysM")) $("sysM").hidden = true; });
 
+  // 0.32.512 (pedido do dono: "o histórico de período e a parada dos períodos igual ao do pump"): as funções abaixo vieram do
+  // Histórico dos períodos do BOOST (web/app.js), com ETH no lugar de SOL. Os períodos saem de /api/hood/periodos.
+  const hsg = (v, u) => (v == null ? "–" : '<span class="' + cls(v) + '">' + (v > 0 ? "+" : "") + num(v, 5) + (u ? " ETH" : "") + "</span>");
+  const hs4 = (v) => num(v, 5);
+  const hf = (v, d) => num(v, d);
+  const hpc = (n, d) => (n == null ? "–" : '<span class="' + cls(n) + '">' + (n > 0 ? "+" : "") + num(n, d == null ? 1 : d) + "%</span>");
+  const hUsd = (v) => { const r = usdRate(); return r && v != null && isFinite(v) ? usd(v * r, 2) : ""; };
+  // 0.32.469 (pedido do dono): horário do período, dica no gráfico (SOL e dólar) e as moedas ao passar em Acertos / Erros
+  let PER_PLOT = [];
+  const perHm = (t) => new Date(t * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+  function perHoras(p) {
+    const S = p.serie || [];
+    return (p.fechado ? "das " + perHm(p.ini) + " às " + perHm(p.fim - 60) : "das " + perHm(p.ini) + " até agora (" + perHm(Date.now() / 1000) + ")") +
+      (S.length ? " · " + (S.length > 1 ? "trades fechados das " + perHm(S[0][0]) + " às " + perHm(S[S.length - 1][0]) : "1 trade, fechado às " + perHm(S[0][0])) : "");
+  }
+  function perCoins(p, win) {
+    const L = (p.serie || []).filter((x) => (win ? x[2] > 0 : x[2] <= 0)).sort((a, b) => (win ? b[2] - a[2] : a[2] - b[2]));
+    if (!L.length) return "";
+    return '<div class="perpop" role="tooltip"><small>' + (win ? "Moedas com ganho" : "Moedas com perda") + "</small><ul>" +
+      L.map((x) => "<li><span><b>" + esc(x[3] || "–") + "</b><i>" + perHm(x[0]) + "</i></span><span><em>" + hsg(x[2], " ETH") + " " + hpc(x[4]) + "</em><i>" + hUsd(x[2]) + "</i></span></li>").join("") + "</ul></div>";
+  }
+  function perTip(ev) {
+    const el = ev.target.closest && ev.target.closest("[data-perplot]");
+    document.querySelectorAll("[data-perplot]").forEach((o) => { if (o !== el) o.querySelectorAll(".cline,.cdot,.ctip").forEach((n) => { n.hidden = true; }); });
+    const c = el && PER_PLOT[+el.dataset.perplot], sv = c && el.querySelector("svg"); if (!sv) return;
+    const r = sv.getBoundingClientRect(), cx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left, kx = r.width / c.w, ky = r.height / c.h;
+    let i = 0, best = Infinity;
+    c.S.forEach((x, j) => { const d = Math.abs(c.X(x[0]) * kx - cx); if (d < best) { best = d; i = j; } });
+    const x = c.S[i], px = c.X(x[0]) * kx, py = c.Y(x[1]) * ky, p = usdRate() || 0;
+    const L = el.querySelector(".cline"), Dt = el.querySelector(".cdot"), T = el.querySelector(".ctip");
+    L.hidden = Dt.hidden = T.hidden = false;
+    L.style.left = px + "px"; L.style.height = r.height + "px"; Dt.style.left = px + "px"; Dt.style.top = py + "px";
+    const row = (l, v) => "<span>" + l + " <b>" + v + "</b></span>", dol = (v) => (p ? " · " + hUsd(v) : "");
+    T.innerHTML = "<b>" + (i ? esc(x[3] || "–") + " · " + perHm(x[0]) : "Início do período") + "</b>" +
+      (i ? row("Este trade", hsg(x[2], " ETH") + dol(x[2])) : "") +
+      row("Acumulado", hsg(x[1], " ETH") + dol(x[1])) +
+      (c.ini == null ? "" : row("Carteira", hs4(c.ini + x[1]) + " ETH" + (p ? " · " + usd((c.ini + x[1]) * p, 2) : ""))) +
+      (p ? '<span class="muted">dólar pelo preço do ETH de agora</span>' : "");
+    T.style.left = Math.max(0, Math.min(px - T.offsetWidth / 2, r.width - T.offsetWidth)) + "px";
+  }
+  document.addEventListener("mousemove", perTip);
+  document.addEventListener("touchstart", perTip, { passive: true });
+  function perSpark(serie, w, h, ini) {
+    if (!serie || serie.length < 1) return '<p class="muted small">Sem trades neste período.</p>';
+    const S = [[serie[0][0] - 1, 0]].concat(serie), xs = S.map((x) => x[0]), ys = S.map((x) => x[1]);
+    const t0 = Math.min(...xs), t1 = Math.max(...xs) || t0 + 1; let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys); if (hi - lo < 1e-6) { hi += 0.01; lo -= 0.01; }
+    const X = (t) => 4 + (t - t0) / ((t1 - t0) || 1) * (w - 8), Y = (v) => 4 + (hi - v) / (hi - lo) * (h - 8);
+    let d = ""; S.forEach((x, i) => { d += (i ? " L" : "M") + X(x[0]).toFixed(1) + " " + Y(x[1]).toFixed(1); });
+    const col = ys[ys.length - 1] >= 0 ? "#22c55e" : "#ef4444";
+    const n = PER_PLOT.push({ S, X, Y, w, h, ini }) - 1;
+    return '<div class="perplot" data-perplot="' + n + '"><svg class="perspark" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="Resultado acumulado do período"><line x1="4" x2="' + (w - 4) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#5d5d66" stroke-dasharray="3 4" opacity=".6"/>' +
+      '<path d="' + d + " L" + X(t1).toFixed(1) + " " + Y(0).toFixed(1) + " L" + X(t0).toFixed(1) + " " + Y(0).toFixed(1) + 'Z" fill="' + col + '" opacity=".14"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><i class="cline" hidden></i><i class="cdot" hidden></i><div class="ctip" hidden></div></div>';
+  }
+  // 0.32.477 (pedido do dono, 27/11): em que horas o BOOST ganha e perde (melhor, médio, pior, só perda, ficar de fora), em cada
+  // período e no geral. A conta é do servidor (boostperiodos.horarios); aqui só mostra.
+  const perH = (h) => String(h % 24).padStart(2, "0") + "h";
+  const perFx = (a, b) => "das " + perH(a) + " às " + perH(b === undefined ? a + 1 : b);
+  function perHorarios(H, geral) {
+    if (!H) return "";
+    const nt = (x) => x.trades + (x.trades > 1 ? " trades" : " trade") + " · " + x.ganhos + (x.ganhos === 1 ? " ganhou" : " ganharam") + (geral ? " · " + x.dias + (x.dias > 1 ? " dias" : " dia") : "");
+    const box = (l, x, vazio) => '<div class="perk"><small>' + l + "</small><b>" + (x ? perFx(x.hora) : "–") + "</b><span>" +
+      (x ? hsg(x.saldo_sol, " ETH") + (hUsd(x.saldo_sol) ? " · " + hUsd(x.saldo_sol) : "") + "<br>" + nt(x) : vazio) + "</span></div>";
+    const chips = (t, L, c, vazio) => '<div class="perhl"><small>' + t + "</small>" + (L.length ? '<ul class="perchips">' + L.map((x) => '<li class="' + c + '"><b>' + perH(x.hora) + "–" + perH(x.hora + 1) + "</b><span>" + hsg(x.saldo_sol, " ETH") + (hUsd(x.saldo_sol) ? " · " + hUsd(x.saldo_sol) : "") + "</span>" +
+      "<i>" + x.ganhos + " de " + x.trades + (x.trades > 1 ? " ganharam" : " ganhou") + (geral ? " · " + x.dias + (x.dias > 1 ? " dias" : " dia") : "") + "</i></li>").join("") + "</ul>" : '<p class="muted small">' + vazio + "</p>") + "</div>";
+    const fora = (H.evitar || []).map((x) => perFx(x[0], x[1]));
+    const resumo = fora.length
+      ? '<div class="peravoid"><small>' + (geral ? "Resumo: horas para NÃO participar" : "Neste período, ficar de fora") + "</small><b>" + fora.join(" · ") + "</b><span>Esses horários somaram " + hsg(H.evitar_sol, " ETH") + " (" + hUsd(H.evitar_sol) + ") em " + H.evitar_trades + (H.evitar_trades > 1 ? " trades" : " trade") +
+        ". Sem eles o resultado seria " + hsg(H.sem_evitar_sol, " ETH") + " (" + hUsd(H.sem_evitar_sol) + ") em vez de " + hsg(H.total_sol, " ETH") + ". Também ficariam de fora " + H.evitar_ganhos + (H.evitar_ganhos === 1 ? " trade que ganhou" : " trades que ganharam") + ".</span></div>"
+      : '<div class="peravoid ok"><small>' + (geral ? "Resumo: horas para NÃO participar" : "Neste período, ficar de fora") + "</small><b>Nenhum horário</b><span>" + (geral && H.regra ? "Nenhuma hora no prejuízo tem ainda a base mínima (" + H.regra.trades + " trades em " + H.regra.dias + " dias, perdendo em 2 de cada 3)." : "Nenhuma hora fechou no prejuízo.") + "</span></div>";
+    // 0.32.478 (pedido do dono, 27/11): o quadro aberto deixava a janela grande e poluída. Agora fica fechado numa linha
+    // (melhor, pior, ficar de fora) com a faixa das 24 horas, e a seta abre o detalhe.
+    const pill = (c, t) => '<span class="perpill ' + c + '">' + t + "</span>";
+    const topo = (H.melhor ? pill("up", "melhor " + perH(H.melhor.hora) + "–" + perH(H.melhor.hora + 1)) : "") +
+      (H.pior && (!H.melhor || H.pior.hora !== H.melhor.hora) ? pill(H.pior.saldo_sol < 0 ? "down" : "neutral", "pior " + perH(H.pior.hora) + "–" + perH(H.pior.hora + 1)) : "") +
+      (fora.length ? pill("down", "ficar de fora: " + fora.length + (fora.length > 1 ? " faixas" : " faixa")) : "");
+    return '<details class="perhr"><summary><span class="perhrt"><b>' + (geral ? "Horários no geral (todos os períodos)" : "Horários deste período") + "</b>" + topo +
+      '<span class="sp"></span><i class="perarw" aria-hidden="true"></i></span>' + perFaixa(H.horas || [], geral) + "</summary>" +
+      '<div class="perhr3">' + box("Melhor horário", H.melhor, "") + box("Horário médio", H.medio, "precisa de 3 horas com trade") + box("Pior horário", H.pior, "só uma hora com trade") + "</div>" +
+      '<p class="muted small">Média por hora com trade: ' + hsg(H.media_hora_sol, " ETH") + ". O horário médio é o do meio, do melhor para o pior.</p>" +
+      chips("Horas que mais dão lucro", H.lucro || [], "up", "Nenhuma hora no lucro.") +
+      chips(geral ? "Horas que deram prejuízo em todos os dias (2 ou mais)" : "Horas só com perda (nenhum ganho)", H.sempre_perda || [], "down", geral ? "Nenhuma hora perdeu em todos os dias." : "Nenhuma hora ficou só com perda.") +
+      resumo + (geral && (H.observar || []).length ? chips("No prejuízo, mas ainda com poucos dados ou sem repetir (só observar)", H.observar, "warn", "") : "") +
+      '<details class="perdet"><summary>Ver hora por hora</summary><ul>' + (H.horas || []).map((x) => "<li><span>" + perFx(x.hora) + ' <small class="muted">' + nt(x) + "</small></span><span>" + hsg(x.saldo_sol, "") + " <small>" + hUsd(x.saldo_sol) + "</small></span></li>").join("") + "</ul></details>" +
+      (geral ? '<p class="muted small">Horário de Berlim, pela hora em que a compra entrou. É o que já aconteceu: não garante o que vai acontecer, e tirar horários olhando o passado sempre parece melhor do que será. Só mostra: o BOOST continua comprando em qualquer hora.</p>' : "") + "</details>";
+  }
+  // 0.32.478: faixa das 24 horas (verde ganhou, vermelho perdeu, cinza sem trade); a cor fica mais forte quanto maior o valor
+  // perto da maior hora do quadro. Classes em vez de style="" porque a CSP do painel não deixa estilo inline.
+  function perFaixa(horas, geral) {
+    const M = {}; let mx = 0;
+    horas.forEach((x) => { M[x.hora % 24] = x; mx = Math.max(mx, Math.abs(x.saldo_sol || 0)); });
+    let h = '<span class="perfx" role="img" aria-label="Resultado por hora do dia">';
+    for (let i = 0; i < 24; i++) {
+      const x = M[i], v = x ? x.saldo_sol || 0 : 0, n = x && mx ? Math.min(4, Math.max(1, Math.ceil(Math.abs(v) / mx * 4))) : 0;
+      const t = perH(i) + "–" + perH(i + 1) + (x ? " · " + (v > 0 ? "+" : "") + hs4(v) + " ETH · " + x.ganhos + " de " + x.trades + (x.trades > 1 ? " ganharam" : " ganhou") + (geral ? " · " + x.dias + (x.dias > 1 ? " dias" : " dia") : "") : " · sem trade");
+      h += '<i class="' + (x ? (v >= 0 ? "u" : "d") + n : "z") + '" title="' + t + '"></i>';
+    }
+    return h + '</span><span class="perfxh" aria-hidden="true"><i>00h</i><i>06h</i><i>12h</i><i>18h</i><i>24h</i></span>';
+  }
+  function perCard(p, anchor) {
+    const velho = !!p.antes_do_recomeco, delta = p.saldo_carteira_sol == null ? p.saldo_sol || 0 : p.saldo_carteira_sol;     // 0.32.465
+    const ini = anchor == null || velho ? null : anchor + (p.antes_sol || 0), fim = ini == null ? null : ini + delta, cp = ini ? (fim - ini) / ini * 100 : null;
+    const preco = usdRate() || 0, bal = (v) => hs4(v) + " ETH" + (preco ? '<small class="perusd muted">≈ ' + usd(v * preco, 2) + "</small>" : "");
+    const res = (v) => '<small class="perusd">' + hUsd(v) + "</small>";                                 // 0.32.465 (pedido do dono): dólar
+    const dia = new Date(p.ini * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Berlin" });
+    const kp = (l, v, s, pop) => '<div class="perk' + (pop ? ' hov" tabindex="0' : "") + '"><small>' + l + "</small><b>" + v + "</b>" + (s ? "<span>" + s + "</span>" : "") + (pop || "") + "</div>";
+    // 0.32.478 (pedido do dono): faixa de cor na lateral (verde lucro, vermelho prejuízo) e o número em destaque, para um período
+    // não se misturar com o outro.
+    const lado = !p.trades ? "zero" : (p.saldo_sol || 0) >= 0 ? "pos" : "neg";
+    return '<section class="percard ' + lado + (p.fechado ? "" : " now") + '"><header><span class="pernum">' + p.rotulo + '</span><h3>Período ' + p.rotulo + '</h3><span class="muted">' + dia + '</span><span class="muted small perhoras">' + perHoras(p) + "</span>" +
+      (p.fechado ? '<span class="tag neutral">ENCERRADO</span>' : '<span class="tag win">EM ANDAMENTO</span>') + '<span class="sp"></span><b class="perres">' + (p.trades ? hsg(p.saldo_sol, " ETH") + res(p.saldo_sol) : '<span class="muted">sem trades</span>') + "</b></header>" +
+      '<div class="perg">' +
+      kp("Carteira no início", ini == null ? "–" : bal(ini), velho ? "antes do recomeço da carteira" : ini == null ? "carteira REAL: saldo do começo não é guardado" : p.recomecou_em ? "recomeçada em " + esc(hora(p.recomecou_em)) : "") +
+      kp("Carteira no fim", fim == null ? "–" : bal(fim), cp == null ? "" : hpc(cp) + " no período") +
+      kp("Resultado do período", p.trades ? hsg(p.saldo_sol, "") + " ETH" + res(p.saldo_sol) : "–", p.pct_sobre_investido == null ? "" : hpc(p.pct_sobre_investido) + " sobre o investido (" + hs4(p.investido_sol) + " ETH)") +
+      kp("Trades", String(p.trades), (p.acerto == null ? "" : p.acerto + "% de acerto") + (p.investido_sol ? '<small class="perusd muted">investido ' + hs4(p.investido_sol) + " ETH ≈ " + hUsd(p.investido_sol) + "</small>" : "")) +
+      kp("Acertos", '<span class="up">' + p.ganhos + "</span>", p.ganhos ? "soma dos ganhos <b class=\"up\">+" + hf(p.pct_ganhos_soma, 1) + "%</b> · " + hsg(p.ganhos_sol, " ETH") + res(p.ganhos_sol) : "", p.ganhos ? perCoins(p, true) : "") +
+      kp("Erros", '<span class="down">' + p.perdas + "</span>", p.perdas ? "soma das perdas <b class=\"down\">" + hf(p.pct_perdas_soma, 1) + "%</b> · " + hsg(p.perdas_sol, " ETH") + res(p.perdas_sol) : "", p.perdas ? perCoins(p, false) : "") +
+      kp("Melhor trade", p.melhor ? esc(p.melhor.symbol || "") : "–", p.melhor ? hsg(p.melhor.sol, " ETH") + " (" + hpc(p.melhor.pct) + ")" + res(p.melhor.sol) : "") +
+      kp("Pior trade", p.pior ? esc(p.pior.symbol || "") : "–", p.pior ? hsg(p.pior.sol, " ETH") + " (" + hpc(p.pior.pct) + ")" + res(p.pior.sol) : "") + "</div>" +
+      '<div class="perchart"><small class="muted">resultado acumulado do período, trade a trade</small>' + perSpark(p.serie, 420, 70, ini) + "</div>" + perHorarios(p.horarios, false) +
+      (p.lista && p.lista.length ? '<details class="perdet"><summary>Ver os ' + p.lista.length + " trades</summary><ul>" + p.lista.slice().reverse().map((t) => "<li><span>" + esc(t.symbol || "") + "</span><span>" + hsg(t.pnl_sol, "") + " <small>" + hpc(t.pnl_pct) + "</small> <small>" + hUsd(t.pnl_sol) + "</small></span></li>").join("") + "</ul></details>" : "") + "</section>";
+  }
+  const HPER = { r: {}, t: {} };
+  async function hiPerData(force) {
+    const rm = !!REAL;
+    if (!force && HPER.r[rm] && Date.now() - (HPER.t[rm] || 0) < 30000) return HPER.r[rm];
+    let r = null; try { r = await BB.api("/api/hood/periodos?real=" + (rm ? 1 : 0), { quiet: true }); } catch (e) { /* */ }
+    if (r && !r.error) { HPER.r[rm] = r; HPER.t[rm] = Date.now(); }
+    return HPER.r[rm] || null;
+  }
+  async function hiPerNow() {
+    const el = $("hiPerNow"); if (!el) return;
+    const rm = !!REAL, r = await hiPerData(false); if (!r || rm !== !!REAL) return;
+    const p = (r.periodos || [])[0];
+    el.innerHTML = p ? "Período <b>" + p.rotulo + "</b> em andamento · " + (p.trades ? hsg(p.saldo_sol, 1) + " · " + p.trades + " trades" : "sem trades ainda") + " · fecha à meia-noite (Berlim)" : "Período 01 começa no primeiro trade fechado desta carteira.";
+  }
+  async function openHiPer() {
+    const rm = !!REAL;
+    $("perMT").textContent = "Histórico dos períodos · " + (rm ? "REAL" : "FICTÍCIA");
+    $("perMS").textContent = "carregando…"; $("perMB").innerHTML = ""; $("perM").hidden = false;
+    const r = await hiPerData(true);
+    if (!r) { $("perMS").textContent = "Não consegui carregar os períodos."; return; }
+    const w = (P && P.carteira) || {}, L = r.periodos || [];
+    const anchor = w.total == null ? null : w.total - (r.total_sol || 0);
+    $("perMS").textContent = "Cada período é um dia e fecha à meia-noite (horário de Berlim). O 01 começa no primeiro trade fechado desta carteira. Resultado líquido, já com taxas. O dólar é pela cotação do ETH de agora." + (rm ? "" : " Trades escondidos como antigos não entram.");
+    PER_PLOT = [];
+    const tot = L.reduce((a, p) => a + (p.saldo_sol || 0), 0), g = L.reduce((a, p) => a + (p.ganhos || 0), 0), e = L.reduce((a, p) => a + (p.perdas || 0), 0);
+    const gs = L.reduce((a, p) => a + (p.ganhos_sol || 0), 0), es = L.reduce((a, p) => a + (p.perdas_sol || 0), 0);
+    $("perMB").innerHTML = L.length ? '<div class="perhead"><div><small>Períodos</small><b>' + L.length + '</b></div><div><small>Resultado de todos</small><b>' + hsg(tot, 1) + '<small class="perusd">' + hUsd(tot) + '</small></b></div><div><small>Acertos</small><b class="up">' + g + '</b><small class="perusd">' + hsg(gs, 1) + (hUsd(gs) ? " · " + hUsd(gs) : "") + '</small></div><div><small>Erros</small><b class="down">' + e + '</b><small class="perusd">' + hsg(es, 1) + (hUsd(es) ? " · " + hUsd(es) : "") + "</small></div></div>" +
+      (r.horarios ? '<section class="percard pergeral">' + perHorarios(r.horarios, true) + "</section>" : "") + L.map((p) => perCard(p, anchor)).join("")
+      : '<p class="muted">Ainda não há trade fechado nesta carteira. O período 01 começa no primeiro.</p>';
+  }
+  // 0.32.512 (pedido do dono: "remove os trades antigos, deixa só os novos"): esconde os fechados antes de uma data (FICTÍCIA ou REAL
+  // do topo). Nada é apagado: dá para mostrar tudo de novo.
+  function openHiOld() {
+    const rm = !!REAL, desde = P && (rm ? P.hist_desde : P.hist_desde_sim), n = P ? (rm ? P.hist_escondidas : P.hist_escondidas_sim) : 0;
+    $("perMT").textContent = "Esconder trades antigos · " + (rm ? "REAL" : "FICTÍCIA");
+    $("perMS").textContent = "os trades fechados antes da data saem do Histórico, dos resultados e dos períodos desta tela · nada é apagado do banco · o saldo da carteira não muda";
+    $("perMB").innerHTML = (desde ? '<p class="decbox">Hoje estão escondidos <b>' + num(n || 0, 0) + "</b> trades fechados antes de <b>" + esc(hora(desde)) + '</b>. <button class="btn sm" type="button" data-hioldoff>Mostrar todos de novo</button></p>' : "") +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="small">Esconder os fechados antes de <input class="in" type="date" id="hiOldD" value="2026-11-12"></label>' +
+      '<button class="btn primary" type="button" data-hioldgo>Esconder</button></div><p class="muted small">Dia escolhido às 00:00 (Berlim). Ex.: 12/11 esconde tudo até o fim de 11/11.</p>';
+    $("perM").hidden = false;
+  }
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest ? e.target.closest("#hiPerBtn,#hiOldBtn,[data-hioldgo],[data-hioldoff],#perMX") : null;
+    if (!t) { if (e.target && e.target.id === "perM") $("perM").hidden = true; return; }
+    if (t.id === "perMX") { $("perM").hidden = true; return; }
+    if (t.id === "hiPerBtn") { openHiPer(); return; }
+    if (t.id === "hiOldBtn") { openHiOld(); return; }
+    let ate = null;
+    if (t.dataset.hioldgo != null) {
+      const d = String(($("hiOldD") || {}).value || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { alert("Escolha a data."); return; }
+      const [y, m, dd] = d.split("-").map(Number);
+      const off = new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleString("en-US", { timeZone: "Europe/Berlin", hour: "2-digit", hourCycle: "h23" });
+      ate = Date.UTC(y, m - 1, dd) / 1000 - (parseInt(off, 10) - 12) * 3600;          // 00:00 de Berlim nesse dia
+      if (!confirm("Esconder os trades " + (REAL ? "REAL" : "FICTÍCIOS") + " fechados antes de " + dd + "/" + m + "/" + y + "?\n\nNada é apagado; dá para mostrar de novo.")) return;
+    }
+    const r = await post("/api/hood/historico/antigos", { real: !!REAL, ate }, t);
+    if (r && r.error) { alert(r.error); return; }
+    $("perM").hidden = true; HPER.t = {};
+    toast(ate ? r.escondidas + " trades antigos escondidos" : "Todos os trades aparecem de novo");
+    P = null; load();
+  });
+  // 0.32.512 (pedido do dono: "na Carteira, no topo, o endereço da carteira conectada, o link para abrir, o saldo em ETH e dólar e
+  // as últimas transações"): carteira REAL (a que tem a chave colada).
+  function drawWTop() {
+    const box = $("wTop"); if (!box || !P) return;
+    const st = P.real_status || {}, a = st.endereco, ex = P.explorer || "https://robinhoodchain.blockscout.com", L = P.real_txs || [];
+    if (!a) { box.innerHTML = '<div class="wtop-h"><div><small>Carteira conectada</small><b>Nenhuma carteira conectada</b><span class="muted small">cole a chave da carteira REAL em Valores da cópia (coluna REAL) para conectar</span></div></div>'; return; }
+    const sal = st.saldo, txl = (h) => '<a href="' + esc(ex) + "/tx/" + esc(h) + '" target="_blank" rel="noopener" class="mono">' + esc(h.slice(0, 10)) + "…</a>";
+    box.innerHTML = '<div class="wtop-h"><div><small>Carteira conectada · REAL</small><b class="mono wtop-a">' + esc(a) + '</b><span class="row" style="gap:8px;flex-wrap:wrap"><a class="btn sm" href="' + esc(ex) + "/address/" + esc(a) + '" target="_blank" rel="noopener">Abrir a carteira ↗</a><button class="btn sm" type="button" data-copyaddr="' + esc(a) + '">Copiar endereço</button>' +
+      (st.ligada ? '<span class="tag win">REAL ligada</span>' : '<span class="tag neutral">REAL desligada</span>') + '</span></div>' +
+      '<div class="wtop-s"><small>Saldo</small><b>' + (sal == null ? "—" : num(sal, 6) + " ETH") + "</b><span>" + (sal == null ? "lendo a rede…" : esc(usdOf(sal))) + "</span></div></div>" +
+      '<div class="wtop-tx"><small>Últimas transações</small>' + (L.length ? '<ul>' + L.map((x) => '<li><span class="tag ' + (x.tipo === "compra" ? "sim" : "win") + '">' + (x.tipo === "compra" ? "COMPRA" : "VENDA") + "</span><b>" + esc(x.nome || "") + "</b>" +
+        '<span class="' + cls(x.eth) + '">' + (x.eth > 0 ? "+" : "") + num(x.eth, 6) + " ETH</span><small class=\"muted\">" + esc(usdOf(Math.abs(x.eth))) + "</small><small class=\"muted\">" + esc(hora(x.t)) + "</small>" + txl(x.tx) + "</li>").join("") + "</ul>"
+        : '<p class="muted small">Nenhuma compra ou venda REAL guardada ainda. Abastecimentos de outra rede ficam em Abastecer.</p>') + "</div>";
+  }
   async function boot() {
     $("boot").innerHTML = BB.loader("Carregando", { grid: 4, pattern: "sweep", font: 15, cell: 7, glow: true });
     $("hdOut").addEventListener("click", BB.logout);

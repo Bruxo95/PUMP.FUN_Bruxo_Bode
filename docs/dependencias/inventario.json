@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "4205a97081ef400e88027a9ace1fe4f7802e1b73",
-    "application_version": "0.32.514 · 2026-11-28 · BOOST: aviso de que a REAL usa outro valor por entrada, com botão para igualar",
+    "repository_reference": "45f9f7e5e7404951addb2335ecc0988928efd43e",
+    "application_version": "0.32.515 · 2026-11-28 · Robinhood: carteira conectada no topo, últimas transações, Histórico dos períodos e esconder trades antigos",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "5babfe9c2da407b91ff268b4a1b808cf587c48273794d98d5f0eb9d78744c13e",
+      "app/version.py": "8bec4a1ccbddc35578cc1f8ea73cb89026dc10f50ede40795164ee8521272f64",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "944529d889a66df94ee47965e56f35a738ee5d728e3bdb642b45234fe8853ab2"
+  "pdf_sha256": "04f85e016a3932351bb546dfe524d3496c0fb5aa02a63c3170003953443d6c55"
 }

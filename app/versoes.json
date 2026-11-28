@@ -3325,6 +3325,11 @@
    "versao": "0.32.514",
    "inicio": "2026-11-28T14:05:00+00:00",
    "titulo": "BOOST: aviso de que a REAL usa outro valor por entrada, com botão para igualar"
+  },
+  {
+   "versao": "0.32.515",
+   "inicio": "2026-11-28T14:06:58+00:00",
+   "titulo": "Robinhood: carteira conectada no topo, últimas transações, Histórico dos períodos e esconder trades antigos"
   }
  ]
 }
