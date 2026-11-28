@@ -904,7 +904,7 @@
   }
   // 0.32.489 (pedido do Bruxo, áudio de 27/11): compras FICTÍCIAS pelas entradas do Caçador e a grade de % de entrada e saída
   const CZ_IN = [["cz_eth", "Valor por compra", "ETH", 0.0001, 5, 0.0001], ["cz_entrada_max_pct", "Só entra até (acima do preço inicial do pool; 0 = sem limite)", "%", 0, 100000, 10],
-    ["cz_alvo_pct", "Vende tudo no alvo", "%", 1, 100000, 5], ["cz_stop_pct", "Stop de perda (0 = sem stop)", "%", 0, 100, 5], ["cz_max_h", "Tempo máximo", "h", 0.1, 168, 1]];
+    ["cz_alvo_pct", "Vende tudo no alvo (com a venda em partes: o resto)", "%", 1, 100000, 5], ["cz_stop_pct", "Stop de perda (0 = sem stop)", "%", 0, 100, 5], ["cz_max_h", "Tempo máximo", "h", 0.1, 168, 1]];
   let CZG = null;
   // 0.32.491 (pedido do dono: "explica o A, B e C, o que fazem e como são"): as 3 entradas viram cartões que dá para escolher
   const CZ_ENT = {
@@ -951,7 +951,32 @@
       // 0.32.503 (pedido do dono): nunca vender 100% no alvo; guarda X% (hold) caso o token exploda
       '<div class="czrow czhold"><span><b>Guardar uma parte no alvo (hold)</b><small>' + (c.cz_hold_on ? "ligado: quando bater o alvo, vende " + num(100 - (+c.cz_hold_pct || 20), 0) + "% e guarda " + num(+c.cz_hold_pct || 20, 0) + "%. A parte guardada não tem stop nem tempo: fica em Carteira → Shitcoin hold até você vender." : "desligado: no alvo vende 100%.") + " Vale para A, B e C, na FICTÍCIA e na REAL.</small>" +
         '<span class="seg czholdp">' + [10, 20, 30, 40, 50, 60, 70, 80, 90].map((v) => '<button type="button" data-czhold="' + v + '" class="' + (+c.cz_hold_pct === v ? "on" : "") + '">' + v + "%</button>").join("") + "</span></span>" +
-        '<button class="btn tgl sw ' + (c.cz_hold_on ? "on" : "off") + '" type="button" role="switch" aria-checked="' + !!c.cz_hold_on + '" data-czk="cz_hold_on">' + (c.cz_hold_on ? "Ligado" : "Desligado") + "</button></div>";
+        '<button class="btn tgl sw ' + (c.cz_hold_on ? "on" : "off") + '" type="button" role="switch" aria-checked="' + !!c.cz_hold_on + '" data-czk="cz_hold_on">' + (c.cz_hold_on ? "Ligado" : "Desligado") + "</button></div>" +
+      czParcHtml(c);
+  }
+  // 0.32.511 (pedido do dono, 28/11: "o pico chegou a +86% e só sai no alvo de 100%; quero sair 25%, 50%..."): até 4 degraus
+  // "quando subir X% vende Y% da posição" antes do alvo; o alvo vende o resto (ou guarda o hold). Vale para A, B e C, FICTÍCIA e REAL,
+  // inclusive para as posições já abertas.
+  function czSteps(c) {
+    const out = []; let tot = 0;
+    [1, 2, 3, 4].map((i) => [+c["cz_p" + i + "_pct"] || 0, +c["cz_p" + i + "_venda"] || 0]).sort((a, b) => a[0] - b[0])
+      .forEach(([nv, vd]) => { if (nv > 0 && vd > 0 && tot < 100) { vd = Math.min(vd, 100 - tot); out.push([nv, vd]); tot += vd; } });
+    return out;
+  }
+  function czParcHtml(c) {
+    const on = !!c.cz_parc_on, st = czSteps(c), tot = st.reduce((a, x) => a + x[1], 0), alvo = +c.cz_alvo_pct || 100;
+    const antes = st.filter((x) => x[0] < alvo), depois = st.filter((x) => x[0] >= alvo);
+    const resumo = !on ? "desligado: a posição sai inteira no alvo, no stop ou no tempo."
+      : !st.length ? "ligado, mas nenhum degrau tem % de alta e % de venda preenchidos."
+      : "ligado: " + antes.map((x) => "+" + num(x[0], 0) + "% vende " + num(x[1], 0) + "%").join(" · ") + (antes.length ? " · " : "") + "no alvo +" + num(alvo, 0) + "% vende o resto" +
+        (tot < 100 ? " (" + num(100 - tot, 0) + "%)" : "") + (c.cz_hold_on ? ", guardando o hold" : "") + "." +
+        (depois.length ? ' <span class="down">Degrau a partir de +' + num(depois[0][0], 0) + "% não vale: o alvo (+" + num(alvo, 0) + "%) vende antes.</span>" : "");
+    const sw = (k, v) => '<button class="btn tgl sw ' + (v ? "on" : "off") + '" type="button" role="switch" aria-checked="' + !!v + '" data-czk="' + k + '">' + (v ? "Ligado" : "Desligado") + "</button>";
+    const inp = (k, max) => '<input class="in" type="number" data-czn="' + k + '" min="0" max="' + max + '" step="5" value="' + esc(c[k] == null ? 0 : c[k]) + '" aria-label="' + k + '">';
+    return '<div class="czrow czparc"><span><b>Vender em partes antes do alvo</b><small>' + resumo + " A % de venda é da posição comprada. Vale para A, B e C, na FICTÍCIA e na REAL, também nas posições já abertas.</small></span>" + sw("cz_parc_on", on) + "</div>" +
+      (on ? '<div class="czparcs">' + [1, 2, 3, 4].map((i) => '<label class="czpstep"><b>' + i + "º</b><span>quando subir</span>" + inp("cz_p" + i + "_pct", 100000) + "<em>%</em><span>vende</span>" + inp("cz_p" + i + "_venda", 100) + "<em>% da posição</em></label>").join("") +
+        '<p class="muted small" style="margin:2px 0 0">0 em qualquer um dos dois campos desliga o degrau. Os degraus podem estar em qualquer ordem.</p>' +
+        '<div class="czrow"><span><b>Depois da 1ª venda em partes, o resto sai se voltar ao empate (0%)</b><small>protege o que sobrou: se o token subir, vender uma parte e depois cair, o resto não vira prejuízo.</small></span>' + sw("cz_parc_be", c.cz_parc_be) + "</div></div>" : "");
   }
   async function czSave(body) {
     const r = await BB.api("/api/hood/conta", { body, quiet: true });
@@ -1231,7 +1256,7 @@
     if (t.id === "hiMore") { HI_N += 40; drawHist(); return; }
     const c = (P && P.cfg_sim) || {};
     if (t.dataset.czk) {
-      const k = t.dataset.czk, on = k === "copia_traders" ? c.copia_traders === false : k === "cz_hold_on" ? !c.cz_hold_on : !c.cz_on;
+      const k = t.dataset.czk, on = k === "copia_traders" ? c.copia_traders === false : ["cz_hold_on", "cz_parc_on", "cz_parc_be"].includes(k) ? !c[k] : !c.cz_on;
       const ents = String(c.cz_ents == null ? (c.cz_entrada || "b") : c.cz_ents);
       if (k === "cz_on" && on && !confirm("Ligar as compras FICTÍCIAS pelo Caçador?\n\nCada entrada " + (ents.split("").map((x) => x.toUpperCase()).join(", ") || "(nenhuma ligada)") + " compra " + num(c.cz_eth, 4) + " ETH do saldo fictício, sozinha, e sai pelo alvo, stop e tempo que estão na tela. Nunca compra na REAL.")) return;
       czSave({ [k]: on });

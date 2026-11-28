@@ -334,3 +334,33 @@ def test_rug_pull_guarda_o_criador_e_nunca_mais_compra_dele():
     assert set(f.rug) == {dev, lp, TOKEN.lower()} and f.rug[dev]["papel"] == "criou o token" and f.rug[lp]["simbolo"] == "PP"
     assert "rug pull" in hoodcopy.Copier.rug_why(f, dev, None) and hoodcopy.Copier.rug_why(f, "0x" + "cc" * 20, None) is None
 
+
+
+def test_saida_em_partes_do_cacador():
+    """0.32.511 (pedido do dono, 28/11: "o pico chegou a +86% e só sai no alvo de 100%; quero sair 25%, 50%...")."""
+    from app import hoodcopy
+    key = [hoodcopy.ZERO, TOKEN, 0, 60, hoodcopy.ZERO]
+    cfg = {"slip_pct": 0, "gas_eth": 0, "cz_eth": 0.002, "cz_parc_on": True, "cz_parc_be": True,
+           "cz_p1_pct": 50, "cz_p1_venda": 25, "cz_p2_pct": 25, "cz_p2_venda": 25, "cz_p3_pct": 200, "cz_p3_venda": 10}
+    b = hoodcopy.Book("u", cfg)
+    t = time.time()
+    p = b.buy({"wallet": "cacador-a", "token": TOKEN, "t": t, "eth": None, "amount": 0}, 0.000001, t, key, "cacador")
+    p["cz"] = {"entrada": "A", "alvo": 100.0, "stop": 50.0, "max_h": 1.0}
+    tot = p["tokens"]
+    assert hoodcopy.cz_steps(b.cfg) == [(25.0, 25.0), (50.0, 25.0), (200.0, 10.0)]
+    assert b.on_price(TOKEN, 0.0000012, t + 1) == [] and p["tokens_left"] == tot   # +20%: nenhum degrau
+    b.on_price(TOKEN, 0.0000013, t + 2)                                        # +30%: vende 25% da posição
+    assert abs(p["tokens_left"] - tot * 0.75) < tot * 1e-6 and p["cz"]["parc_feito"] == [25.0]
+    b.on_price(TOKEN, 0.0000013, t + 3)
+    assert abs(p["tokens_left"] - tot * 0.75) < tot * 1e-6                     # o mesmo degrau não vende de novo
+    b.on_price(TOKEN, 0.0000016, t + 4)                                        # +60%: mais 25% da posição
+    assert abs(p["tokens_left"] - tot * 0.5) < tot * 1e-6 and p["id"] in b.pos
+    r = b.on_price(TOKEN, 0.0000005, t + 5)                                    # voltou abaixo do empate: o resto sai
+    assert r and "empate" in r[0]["motivo"] and p["id"] not in b.pos
+    # desligado (padrão): nada muda
+    assert hoodcopy.CFG_DEFAULT["cz_parc_on"] is False and hoodcopy.cz_steps(hoodcopy.clean_cfg({})) == []
+    b2 = hoodcopy.Book("u", {"slip_pct": 0, "gas_eth": 0})
+    q = b2.buy({"wallet": "cacador-a", "token": TOKEN, "t": t, "eth": None, "amount": 0}, 0.000001, t, key, "cacador")
+    q["cz"] = {"entrada": "A", "alvo": 100.0, "stop": 50.0, "max_h": 1.0}
+    assert b2.on_price(TOKEN, 0.0000016, t + 1) == [] and q["tokens_left"] == q["tokens"]
+    assert hoodcopy.clean_cfg({"cz_p1_venda": 150})["cz_p1_venda"] == 100

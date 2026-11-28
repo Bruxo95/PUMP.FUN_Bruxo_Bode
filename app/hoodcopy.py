@@ -63,7 +63,12 @@ CFG_DEFAULT = {"on": True, "auto_top": True, "manual": [], "modo": {}, "bloquead
                # 0.32.503 (pedido do dono: "nunca vender 100%, fazer hold de 10% a 90%"): no alvo do Caçador vende (100 − X)% e guarda X%
                "cz_hold_on": False, "cz_hold_pct": 20.0,
                "copia_traders": True, "cz_on": False, "cz_entrada": "b", "cz_ents": "b", "cz_real_ents": "", "cz_eth": 0.002, "cz_entrada_max_pct": 0.0,
-               "cz_alvo_pct": 100.0, "cz_stop_pct": 50.0, "cz_max_h": 24.0, "cfg_v": CFG_V}
+               "cz_alvo_pct": 100.0, "cz_stop_pct": 50.0, "cz_max_h": 24.0,
+               # 0.32.511 (pedido do dono, 28/11: "o pico chegou a +86% e só sai no alvo de 100%; quero sair 25%, 50%..."): saída em partes
+               # do Caçador. Até 4 degraus "quando subir X% vende Y% da posição"; o alvo continua vendendo o resto. Começa desligada.
+               # cz_parc_be: depois da 1ª venda em partes, o resto sai se voltar a 0% (empate)
+               "cz_parc_on": False, "cz_parc_be": False, "cz_p1_pct": 25.0, "cz_p1_venda": 25.0, "cz_p2_pct": 50.0, "cz_p2_venda": 25.0,
+               "cz_p3_pct": 0.0, "cz_p3_venda": 0.0, "cz_p4_pct": 0.0, "cz_p4_venda": 0.0, "cfg_v": CFG_V}
 # valores que eram o padrão até a 0.32.321 → quem ainda está neles (não escolheu outro) passa para o padrão novo, uma vez só
 CFG_OLD = {"stop_pct": 0.0, "trader_so_lucro": True, "trail_ativa_pct": 20.0, "trail_dist_pct": 10.0, "gas_eth": 0.00002}
 REAL_OLD = {"real_stop_pct": 0.0, "real_trader_so_lucro": True, "real_trail_ativa_pct": 20.0, "real_trail_dist_pct": 10.0}
@@ -74,9 +79,11 @@ CFG_LIMITS = {"eth_por_compra": (0.0001, 5), "max_abertas": (1, 100), "max_hold_
               "slip_pct": (0, 50), "gas_eth": (0, 0.01), "saldo_inicial": (0.001, 1000), "trail_ativa_pct": (1, 10000),
               "trail_dist_pct": (1, 1000), "max_acima_pct": (0, 500), "max_atraso_s": (5, 90), "sg_fixo_pct": (0, 500),
               "cz_eth": (0.0001, 5), "cz_entrada_max_pct": (0, 100000), "cz_alvo_pct": (1, 100000), "cz_stop_pct": (0, 100),
-              "cz_max_h": (0.1, 168), "cz_hold_pct": (10, 90)}
+              "cz_max_h": (0.1, 168), "cz_hold_pct": (10, 90),
+              "cz_p1_pct": (0, 100000), "cz_p2_pct": (0, 100000), "cz_p3_pct": (0, 100000), "cz_p4_pct": (0, 100000),
+              "cz_p1_venda": (0, 100), "cz_p2_venda": (0, 100), "cz_p3_venda": (0, 100), "cz_p4_venda": (0, 100)}
 CFG_BOOLS = ("on", "auto_top", "so_verificado", "so_lp_presa", "sair_liquidez", "sair_travado", "um_por_token", "sair_trader", "trader_so_lucro", "sair_dev", "trail_on", "pausa_trader", "sg_on",
-             "copia_traders", "cz_on", "cz_hold_on")
+             "copia_traders", "cz_on", "cz_hold_on", "cz_parc_on", "cz_parc_be")
 CZ_ENTRADAS = ("a", "b", "c")
 TRAIL_MIN_LOCK = 2.0
 LIQ_EXIT = 0.30              # 0.32.327: retirada de 30% ou mais da liquidez de um pool com posição aberta = sai
@@ -324,6 +331,45 @@ def clean_cfg(raw: dict | None, base: dict | None = None) -> dict:
     return out
 
 
+def cz_steps(cfg: dict) -> list[tuple[float, float]]:
+    """0.32.511: degraus da saída em partes do Caçador, do menor para o maior: (subiu X%, vende Y% da posição comprada).
+    Degrau com X ou Y zero não vale; a soma das vendas nunca passa de 100%."""
+    if not cfg.get("cz_parc_on"):
+        return []
+    out, tot = [], 0.0
+    for nv, vd in sorted((float(cfg.get(f"cz_p{i}_pct") or 0), float(cfg.get(f"cz_p{i}_venda") or 0)) for i in range(1, 5)):
+        if nv > 0 and vd > 0 and tot < 100:
+            vd = min(vd, 100 - tot)
+            out.append((nv, vd))
+            tot += vd
+    return out
+
+
+def cz_parcial(p: dict, cfg: dict, pct: float) -> tuple[float, str] | None:
+    """0.32.511: próximo degrau da saída em partes que esta posição do Caçador alcançou → (parte do que SOBROU a vender, motivo).
+    Os degraus valem também para posições já abertas (lê a configuração de agora); o feito fica em p["cz"]["parc_feito"]."""
+    cz = p.get("cz") or {}
+    if pct >= float(cz.get("alvo") or 1e18):
+        return None                                 # no alvo quem vende é a regra do alvo (o resto, ou o hold)
+    feito = cz.setdefault("parc_feito", [])
+    tot, left = float(p.get("tokens") or 0), float(p.get("tokens_left") or 0)
+    if tot <= 0 or left <= 0:
+        return None
+    for nv, vd in cz_steps(cfg):
+        if nv in feito or pct < nv:
+            continue
+        feito.append(nv)
+        return min(1.0, vd / 100 * tot / left), f"Caçador: saída em partes +{nv:g}% · vendeu {vd:g}% da posição ({pct:+.1f}%)"
+    return None
+
+
+def cz_empate(p: dict, cfg: dict, pct: float) -> str | None:
+    """0.32.511: com cz_parc_be, depois da 1ª venda em partes o resto sai se voltar a 0%."""
+    if cfg.get("cz_parc_on") and cfg.get("cz_parc_be") and (p.get("cz") or {}).get("parc_feito") and pct <= 0:
+        return f"Caçador: voltou ao empate depois de vender em partes ({pct:+.1f}%)"
+    return None
+
+
 class Book:
     """Carteira fictícia em ETH de uma conta."""
 
@@ -530,6 +576,13 @@ class Book:
                 why = (f"Caçador: alvo +{cz['alvo']:g}%" if pct >= cz["alvo"] else
                        f"Caçador: stop −{cz['stop']:g}%" if cz["stop"] and pct <= -cz["stop"] else None)
                 h = float(self.cfg.get("cz_hold_pct") or 0) if self.cfg.get("cz_hold_on") else 0.0
+                why = why or cz_empate(p, self.cfg, pct)
+                if not why and (pp := cz_parcial(p, self.cfg, pct)):     # 0.32.511: saída em partes antes do alvo
+                    r = self.sell(p, pp[0], px, t, pp[1])
+                    self.dirty_pos.add(p["id"])
+                    if r:
+                        out.append(r)
+                    continue
                 if why and h and pct >= cz["alvo"]:     # 0.32.503: no alvo vende (100 − h)% e guarda h% como hold
                     r = self.split_hold(p, h, px, t, why)
                     if r:
@@ -1414,6 +1467,13 @@ class Copier:
                        f"Caçador: stop −{cz['stop']:g}%" if cz["stop"] and pct <= -cz["stop"] else None)
                 bk = self.books.get(uid)
                 h = float(bk.cfg.get("cz_hold_pct") or 0) if bk is not None and bk.cfg.get("cz_hold_on") else 0.0
+                bcfg = bk.cfg if bk is not None else {}
+                why = why or cz_empate(p, bcfg, pct)
+                if not why and not p.get("selling") and (p.get("sell_retry_at") or 0) <= time.time() and (pp := cz_parcial(p, bcfg, pct)):
+                    rb.dirty_pos.add(p["id"])           # 0.32.511: saída em partes na REAL do Caçador
+                    p["retry_frac"] = pp[0]            # se falhar, a nova tentativa do laço vende a mesma parte
+                    self._spawn(self._real_sell(uid, p, pp[0], pp[1]))
+                    continue
                 if why and not p.get("selling") and (p.get("sell_retry_at") or 0) <= time.time():
                     if h and pct >= cz["alvo"]:    # 0.32.503: vende (100 − h)% e a sobra fica como hold
                         p["hold"], p["hold_de"] = h, {"entrada": cz.get("entrada"), "open_t": p["open_t"], "vendeu_t": time.time()}

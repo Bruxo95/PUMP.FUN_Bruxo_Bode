@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "66132fc4df51c9e84449dec964a0aa470f6a729c",
-    "application_version": "0.32.510 · 2026-11-28 · Robinhood: ligar só no Caçador, hold por carteira e sem pedido de salvar senha",
+    "repository_reference": "b32e09c48c797302073f5654ca5f10eb06bd5e74",
+    "application_version": "0.32.511 · 2026-11-28 · Robinhood: Caçador vende em partes antes do alvo (25%, 50%…)",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "546414ee82dfec74a94a22c46b08ac74adae1cf12f58dd34d478804df34914ec",
+      "app/version.py": "cfd686d4b99533be5d098e71184ba97a109cc210fd3436ac97654051264c613a",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "305b1d5df4937f7c8972d7b7ff7081825299ff6bb7624a9abe49b48841bb6fa8"
+  "pdf_sha256": "91a899b67b824b32eed61c33072688641a029256fda9083b46b926038a81810a"
 }
