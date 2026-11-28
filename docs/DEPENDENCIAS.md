@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.518 · 2026-11-28 · BOOST: botão para desligar a REAL todo dia às 20:55 (Berlim)**.
-Referência Git na emissão: `5e34300121476d2933bdb701c03529a7258e473d`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.519 · 2026-11-28 · BOOST: religar a REAL às 08:00 (Berlim) e bloco Horário da REAL no topo**.
+Referência Git na emissão: `0a37cc06108770c0a8cdc60adae32db939ef6046`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

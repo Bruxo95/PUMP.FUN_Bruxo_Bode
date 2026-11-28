@@ -21,3 +21,15 @@ def test_desliga_uma_vez_por_dia_as_20_55():
     assert bmcurfew.due(_t(20, 56, 29), True, True, "2026-11-28") == "2026-11-29"
     assert bmcurfew.due(_t(20, 55), False, True, None) is None                 # opção desligada
     assert bmcurfew.due(_t(20, 55), True, False, None) is None                 # a REAL já está desligada
+
+
+def test_religar_as_8_so_o_que_o_horario_desligou():
+    """0.32.519 (pedido do dono, 28/11): religa às 08:00 (Berlim), uma vez por dia, só se foi o horário das 20:55 que desligou."""
+    assert USER_KEYS["pump_bm_real_wake"][1] is False and USER_KEYS["pump_bm_real_curfew_off"][1] is False
+    h, m = bmcurfew.RELIGA_HORA, bmcurfew.RELIGA_MINUTO
+    assert (h, m) == (8, 0)
+    assert bmcurfew.due(_t(7, 59, 29), True, True, None, h, m) is None
+    assert bmcurfew.due(_t(8, 0, 29), True, True, None, h, m) == "2026-11-29"
+    assert bmcurfew.due(_t(8, 10, 29), True, True, "2026-11-29", h, m) is None
+    assert bmcurfew.due(_t(8, 0, 29), True, False, None, h, m) is None         # desligada à mão: não religa
+    assert bmcurfew.due(_t(8, 0, 29), False, True, None, h, m) is None         # opção desligada

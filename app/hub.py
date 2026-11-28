@@ -1875,7 +1875,7 @@ class PumpHub:
         for uid, pf in list(self.engines.items()):
             if getattr(pf, "role", "user") != "admin" or not hasattr(pf, "manual_buy"):
                 continue
-            self._bm_curfew(uid, pf, now)                 # 0.32.518: desliga a REAL do BOOST às 20:55 (Berlim), se ligado
+            self._bm_curfew(uid, pf, now)                 # 0.32.518/519: REAL do BOOST desliga 20:55 e religa 08:00 (Berlim)
             if getattr(pf.cfg, "pump_bm_on", False):
                 if hasattr(pf, "bm_step_sync"):
                     pf.bm_step_sync()
@@ -1886,20 +1886,34 @@ class PumpHub:
 
     def _bm_curfew(self, uid: str, pf: PumpFun, now: float) -> None:
         """0.32.518 (pedido do dono, 28/11): com "Desligar a REAL às 20:55" ligado, desliga o "Também na REAL" do BOOST uma vez
-        por dia às 20:55 de Berlim. Gravar e registrar vão POR FORA (o BOOST nunca espera o banco); erro aqui nunca para o BOOST."""
+        por dia às 20:55 de Berlim; 0.32.519: com "Religar às 08:00" ligado, religa às 08:00 o que o horário desligou. Gravar e registrar vão POR FORA (o BOOST nunca espera o banco); erro aqui nunca para o BOOST."""
         try:
             from . import bmcurfew
-            day = bmcurfew.due(now, bool(getattr(pf.cfg, "pump_bm_real_curfew", False)), bool(getattr(pf.cfg, "pump_bm_real", False)),
-                               pf.__dict__.get("bm_curfew_day"))
-            if not day:
+            c, loop = pf.cfg, asyncio.get_running_loop()
+            real = bool(getattr(c, "pump_bm_real", False))
+            if real and getattr(c, "pump_bm_real_curfew_off", False):
+                c.pump_bm_real_curfew_off = False          # a pessoa religou: um desligar à mão depois disso não é religado às 08:00
+                loop.create_task(self.save_settings(pf))
+            day = bmcurfew.due(now, bool(getattr(c, "pump_bm_real_curfew", False)), real, pf.__dict__.get("bm_curfew_day"))
+            if day:
+                pf.bm_curfew_day = day
+                c.pump_bm_real, c.pump_bm_real_curfew_off = False, True
+                pf._emit("[PUMP REAL] BOOST: REAL desligada às 20:55 (horário de Berlim), como programado. Posições abertas seguem "
+                         "e saem pelas regras de saída." + (" Volta sozinha às 08:00." if getattr(c, "pump_bm_real_wake", False)
+                                                            else " Para religar: BOOST → Também na REAL."))
+                loop.create_task(self.save_settings(pf))
+                loop.create_task(audit(self.db, uid, "desligar real", "BOOST: REAL desligada às 20:55 (horário de Berlim), automático"))
                 return
-            pf.bm_curfew_day = day
-            pf.cfg.pump_bm_real = False
-            pf._emit("[PUMP REAL] BOOST: REAL desligada às 20:55 (horário de Berlim), como programado. Posições abertas seguem "
-                     "e saem pelas regras de saída. Para religar: BOOST → Também na REAL.")
-            loop = asyncio.get_running_loop()
-            loop.create_task(self.save_settings(pf))
-            loop.create_task(audit(self.db, uid, "desligar real", "BOOST: REAL desligada às 20:55 (horário de Berlim), automático"))
+            # 0.32.519 (pedido do dono, 28/11): religa às 08:00 só a REAL que o horário das 20:55 desligou
+            day = bmcurfew.due(now, bool(getattr(c, "pump_bm_real_wake", False)), not real and bool(getattr(c, "pump_bm_real_curfew_off", False)),
+                               pf.__dict__.get("bm_wake_day"), bmcurfew.RELIGA_HORA, bmcurfew.RELIGA_MINUTO)
+            if day:
+                pf.bm_wake_day = day
+                c.pump_bm_real, c.pump_bm_real_curfew_off = True, False
+                pf._emit("[PUMP REAL] BOOST: REAL religada às 08:00 (horário de Berlim), como programado"
+                         + ("." if getattr(c, "pump_real_enabled", False) else ", mas a Execução real está desligada: nada compra na REAL até ligar."))
+                loop.create_task(self.save_settings(pf))
+                loop.create_task(audit(self.db, uid, "ligar real", "BOOST: REAL religada às 08:00 (horário de Berlim), automático"))
         except Exception as e:
             log.warning("boost (desligar a REAL às 20:55): %s", str(e)[:160])
 

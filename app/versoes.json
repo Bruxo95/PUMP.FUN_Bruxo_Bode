@@ -3350,6 +3350,11 @@
    "versao": "0.32.518",
    "inicio": "2026-11-28T16:00:00+00:00",
    "titulo": "BOOST: botão para desligar a REAL todo dia às 20:55 (Berlim)"
+  },
+  {
+   "versao": "0.32.519",
+   "inicio": "2026-11-28T16:30:00+00:00",
+   "titulo": "BOOST: religar a REAL às 08:00 (Berlim) e bloco Horário da REAL no topo"
   }
  ]
 }

@@ -1392,4 +1392,9 @@ label.chgrp{cursor:pointer}
 .nc-money.part .nc-pct{font-size:15px;color:#fff;background:#16a34a;padding:1px 8px;border-radius:99px}
 .nc-money.part.down .nc-pct{background:#b91c1c}
 .nc-money.part small{color:#d1fae5}
+/* 0.32.519 (pedido do dono, 28/11): "Horário da REAL" no topo do BOOST — desligar 20:55 e, logo abaixo, religar 08:00 */
+.bmsched{display:inline-flex;flex-direction:column;gap:6px;padding:8px 12px;border:1px solid rgba(251,191,36,.45);border-radius:12px;background:rgba(251,191,36,.07)}
+.bmsched-t{font-size:12px;color:#fbbf24;letter-spacing:.02em}
+.bmsched .jtsw{display:flex;align-items:center;justify-content:space-between;gap:10px}
+@media (max-width:560px){.bmsched{display:flex;width:100%}}
 
