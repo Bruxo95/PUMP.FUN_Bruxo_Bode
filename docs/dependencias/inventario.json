@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "be077aaae33112decb20becd86f80b69455ff361",
-    "application_version": "0.32.521 · 2026-11-28 · BOOST: modo pânico, etiqueta do BOOST EXTRA na Sala e letras maiores no celular",
+    "repository_reference": "94593cb6f5641269ab3ea0d94a0fb893b88b7265",
+    "application_version": "0.32.522 · 2026-11-28 · Histórico dividido por período e market cap da moeda (entrada, pico e saída) no detalhe",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "52d00a25cded855eb4b35e59e98c391ec9a7724a96c968d8e3ac02d519219e75",
+      "app/version.py": "b6d258c04e9441739372bf964965303726d146ce393025023bfb55074a6647ac",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "32a18a8aab3e898442930505a6fd1d4bd52b1bbce06cb4cc0a09c9ee3ff6a5e5"
+  "pdf_sha256": "5b32066b8ff89f330b1dcd220e817a75eef7657cec3f1197a312bf3ebf59018d"
 }

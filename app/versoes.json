@@ -3365,6 +3365,11 @@
    "versao": "0.32.521",
    "inicio": "2026-11-28T17:45:00+00:00",
    "titulo": "BOOST: modo pânico, etiqueta do BOOST EXTRA na Sala e letras maiores no celular"
+  },
+  {
+   "versao": "0.32.522",
+   "inicio": "2026-11-28T18:30:00+00:00",
+   "titulo": "Histórico dividido por período e market cap da moeda (entrada, pico e saída) no detalhe"
   }
  ]
 }

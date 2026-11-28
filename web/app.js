@@ -4391,6 +4391,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       row("Origem", pfW(t.wallet, t) + thBtn(t, "Ver resultados deste trader")) +
       row("Preço de entrada → saída", ex(t.price_in) + " → " + ex(t.price_out)) +
       row("Melhor e pior momento", (t.best_pct == null ? "–" : pc(t.best_pct)) + " · " + (t.worst_pct == null ? "–" : pc(t.worst_pct))) +
+      mcRows(t) +
       row(gross != null && gross < 0 ? "Perda geral (antes das taxas)" : "Ganho geral (antes das taxas)", gross == null ? "–" : sg(gross)) +
       row("Taxas pagas", t.fees_sol == null ? "–" : s4(t.fees_sol) + " SOL" + (partes ? " · " + partes : "") + (t.real ? '<br><span class="muted small">estimativa pelas porcentagens de cada taxa; o líquido é a diferença real de SOL na carteira</span>' : "")) +
       (fp.slippage > 0 ? row("Slippage simulado", s4(fp.slippage) + ' SOL <span class="muted small">já está no preço, fora das taxas</span>') : "") +
@@ -4400,6 +4401,19 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       row("Vendas", (t.sells || []).length ? (t.sells || []).map((s) => dt(s.at) + " · " + f((s.frac || 0) * 100, 0) + "% · " + s4(s.sol) + " SOL" + (s.why ? " · " + esc(s.why) : "")).join("<br>") : "–") +
       "</tbody></table></div>" + '<p class="muted small" style="margin-top:8px">No Histórico ficam todas as fechadas; em Base geral → Aprendizado das posições, se saiu cedo ou na hora certa (1 h depois de fechar).</p>';
     POS_ID = null; $("posM").hidden = false; $("posMX").focus();
+  }
+  // 0.32.522 (pedido do dono, 28/11: "quanto já tinha dentro da moeda antes da nossa entrada, quanto antes do rug pull e quanto
+  // nós investimos"): market cap (valor de todos os tokens da moeda) na entrada, no pico (entrada × melhor momento, antes de cair)
+  // e na saída, e o nosso investimento em % disso. Dados que o trade já guarda; trade antigo sem market cap mostra "não guardado".
+  function mcRows(t) {
+    const r = (l, v) => "<tr><td><b>" + l + "</b></td><td>" + v + "</td></tr>";
+    const p = (D && D.sol_usd) || 0, sol = (v) => f(v, v >= 100 ? 0 : 1) + " SOL" + (p ? ' <span class="muted small">≈ ' + usd(v * p, 0) + "</span>" : "");
+    const a = +t.mcap_in || 0, b = +t.mcap_out || 0, pk = a && t.best_pct != null ? a * (1 + t.best_pct / 100) : 0, nos = +t.sol_in || 0;
+    if (!a) return r("Na moeda antes de entrarmos", '<span class="muted">não guardado neste trade</span>');
+    return r("Na moeda antes de entrarmos", sol(a) + ' <span class="muted small">market cap (valor de todos os tokens) quando entramos</span>') +
+      (pk ? r("No pico, antes de cair", sol(pk) + " " + pc(pk / a * 100 - 100) + ' <span class="muted small">pelo melhor momento do trade</span>') : "") +
+      (b ? r("Na saída", sol(b) + " " + pc(b / a * 100 - 100) + (pk && b < pk ? ' <span class="muted small">' + pc(b / pk * 100 - 100) + " desde o pico</span>" : "")) : "") +
+      r("Nós investimos", s4(nos) + " SOL" + (p ? ' <span class="muted small">≈ ' + usd(nos * p, 2) + "</span>" : "") + (nos ? ' <span class="muted small">· ' + f(nos / a * 100, 2) + "% do market cap da entrada</span>" : ""));
   }
   function openNtf(i) {
     const n = NTFL[i]; if (!n) return;
@@ -6353,8 +6367,17 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     hSet("hRep", !HIST.aba || !TR ? "" : '<div class="abg hrep-h"><b>Traders repetidos</b> <span class="muted">clique para ver só os trades dele</span>' + (ME && ME.role === "admin" ? '<span class="sp"></span><button class="btn sm" data-hrel="1">Gerar relatório</button>' : "") + "</div>" +
       '<div class="hrep-s">Todo o tempo</div><div class="hreps">' + (rp(TR.todo) || '<span class="muted small">Nenhum trader com 2 trades ou mais.</span>') + '</div><div class="hrep-s">Últimas 24 h</div><div class="hreps">' + (rp(TR.h24) || '<span class="muted small">Nenhum trader com 2 trades ou mais nas últimas 24 h.</span>') + "</div>");
     HIST_C = NW; HIST_L = V;
-    hSet("hCards", V.map((t, i) => '<div class="abc hc" data-htrade="' + i + '" role="button" tabindex="0"><div class="abc-t"><b>' + esc(t.symbol || "?") + '</b><span class="sp"></span><b class="hc-r">' + sg(t.pnl_sol, "") + '<small class="usdv">' + solUsd(t.pnl_sol) + "</small></b></div>" +
-      '<div class="hc-a">' + abaTag(t) + (t.bm_pct == null ? "" : " " + bmReforco(t)) + "</div>" + hWho(t) + '<div class="abc-d hc-m">' + esc(t.reason || "") + '</div><div class="abc-n"><div><small>%</small><b>' + pc(t.pnl_pct) + "</b></div><div><small>Investido</small><b>" + s4(t.sol_in) + usdSub(t.sol_in, true) + "</b></div><div><small>Segurou</small><b>" + hms(t.hold_s) + "</b></div></div>" + hFees(hGross(t), t.fees_sol, t.pnl_sol) + '<div class="muted small">' + dt(t.closed_at) + "</div></div>").join("") || '<p class="muted">' + (HIST.w ? "Os trades deste trader são mais antigos que os " + A.length + " carregados no painel." : "Nenhum trade com esse filtro.") + "</p>");
+    // 0.32.522 (pedido do dono, 28/11: "dividir também o histórico por período"): um período = um dia, fecha à meia-noite de
+    // Berlim (igual ao Histórico dos períodos do BOOST). O cabeçalho soma TODOS os trades do dia com o filtro de agora.
+    const dayK = (t) => new Date(t.closed_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+    const DAYS = {}; T.forEach((t) => { const k = dayK(t), d = (DAYS[k] = DAYS[k] || { n: 0, w: 0, p: 0, inv: 0 }); d.n++; d.w += t.pnl_sol > 0; d.p += t.pnl_sol || 0; d.inv += t.sol_in || 0; });
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+    const perHead = (k) => { const d = DAYS[k], [y, m, dd] = k.split("-"), wd = new Date(k + "T12:00:00Z").toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" });
+      return '<div class="hper ' + (d.p >= 0 ? "pos" : "neg") + '"><b>' + (k === hoje ? "Hoje" : "Período") + " " + dd + "/" + m + '</b><span class="muted">' + wd.charAt(0).toUpperCase() + wd.slice(1) + (k === hoje ? " · em andamento" : "") + '</span><span class="sp"></span>' +
+        "<span>" + d.n + " trade" + (d.n > 1 ? "s" : "") + " · " + f(d.w / d.n * 100, 0) + '% de acerto</span><b class="hper-r">' + sg(d.p, " SOL") + '<small class="usdv">' + solUsd(d.p) + "</small>" + (d.inv ? " <small>" + pc(d.p / d.inv * 100) + "</small>" : "") + "</b></div>"; };
+    let lastK = "";
+    hSet("hCards", V.map((t, i) => { const k = dayK(t), hd = k !== lastK ? perHead(k) : ""; lastK = k; return hd + '<div class="abc hc" data-htrade="' + i + '" role="button" tabindex="0"><div class="abc-t"><b>' + esc(t.symbol || "?") + '</b><span class="sp"></span><b class="hc-r">' + sg(t.pnl_sol, "") + '<small class="usdv">' + solUsd(t.pnl_sol) + "</small></b></div>" +
+      '<div class="hc-a">' + abaTag(t) + (t.bm_pct == null ? "" : " " + bmReforco(t)) + "</div>" + hWho(t) + '<div class="abc-d hc-m">' + esc(t.reason || "") + '</div><div class="abc-n"><div><small>%</small><b>' + pc(t.pnl_pct) + "</b></div><div><small>Investido</small><b>" + s4(t.sol_in) + usdSub(t.sol_in, true) + "</b></div><div><small>Segurou</small><b>" + hms(t.hold_s) + "</b></div></div>" + hFees(hGross(t), t.fees_sol, t.pnl_sol) + '<div class="muted small">' + dt(t.closed_at) + "</div></div>"; }).join("") || '<p class="muted">' + (HIST.w ? "Os trades deste trader são mais antigos que os " + A.length + " carregados no painel." : "Nenhum trade com esse filtro.") + "</p>");
     $("hMore").hidden = T.length <= V.length; $("hMore").textContent = "Ver mais (" + (T.length - V.length) + " restantes)";
     hSet("hByC", BY.map((b) => '<div class="abc"><div class="abc-t"><div class="hc-w">' + abaTag(b.t) + hWho(b.t) + '</div><span class="sp"></span><b class="hc-r">' + sg(b.p, "") + '<small class="usdv">' + solUsd(b.p) + '</small></b></div><div class="abc-n"><div><small>%</small><b>' + (b.inv ? pc(b.p / b.inv * 100) : "–") + "</b></div><div><small>Trades</small><b>" + b.n + "</b></div><div><small>Acerto</small><b>" + f((b.w / b.n) * 100, 0) + "%</b></div></div>" + hFees(b.gn ? b.g : null, b.fn ? b.fee : null, b.p) + "</div>").join("") || '<p class="muted">Sem trades fechados ainda.</p>');
     if ($("tPart")) table("tPart", ["Quando", "Token", "Trader", "Vendeu", "Recebeu", "Motivo", "Transação"], PS, "Nenhuma venda parcial em posição aberta.");
