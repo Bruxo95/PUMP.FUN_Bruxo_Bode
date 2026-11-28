@@ -1233,23 +1233,31 @@
       <!-- ========================================================= ADMINISTRAÇÃO (só admin) -->
       <section class="view" data-view="admin" hidden>
         <div class="kpis" id="aKpis"></div>
-        <div class="card">
+        <!-- 0.32.528 (pedido do dono, 28/11: "rolagem quase infinita, muito bagunçado"): a tela do admin em 4 abas -->
+        <nav class="admtabs" id="admTabs" role="tablist" aria-label="Administração" data-novo-ate="2026-12-12">
+          <button type="button" role="tab" data-admt="usuarios"><i class="admi">👥</i>Usuários <b id="admTnU"></b></button>
+          <button type="button" role="tab" data-admt="chaves"><i class="admi">🔑</i>Chaves do sistema <b id="admTnC"></b></button>
+          <button type="button" role="tab" data-admt="status"><i class="admi">📡</i>Status geral <b id="admTnS"></b></button>
+          <button type="button" role="tab" data-admt="apis"><i class="admi">📊</i>Uso das APIs <b id="admTnA"></b></button>
+        </nav>
+        <div class="card" data-admp="usuarios" data-nosanf>
           <header><div><h2>Usuários</h2><div class="sub">categoria, bloqueio e uso de cada conta · nunca mostra as chaves de ninguém, só se estão configuradas</div></div><div class="sp"></div>
             <input class="in" id="aFind" placeholder="Filtrar por nome ou e-mail" style="width:220px"></header>
           <div class="tbl-wrap"><table id="tUsers"></table></div>
         </div>
-        <div class="card">
+        <div class="card" data-admp="chaves" data-nosanf hidden>
           <header><div><h2>Chaves do sistema — visualização para todos</h2><div class="sub">usadas por quem ainda não tem chave própria, só para VER a ferramenta funcionando (top traders, cotações). Nunca executam nada em nome de ninguém · o valor nunca volta para a tela</div></div></header>
           <div id="sysKeys"></div>
         </div>
-        <div class="card">
+        <div class="card" data-admp="status" data-nosanf hidden>
           <header><div><h2>Status geral do sistema</h2><div class="sub">monitor compartilhado, conexões e erros</div></div></header>
           <div class="cfgs" id="adminS"></div>
         </div>
-        <div class="card">
-          <header><div><h2>Uso das APIs</h2><div class="sub" id="apiUSub">chamadas deste mês e pico por minuto hoje, em % do limite grátis · desde a versão 0.31.76</div></div><div class="sp"></div><button class="btn sm" id="apiURef">Atualizar</button></header>
-          <div class="help"><p>Quando uma API passar de <b>80%</b>, o certo é diminuir as consultas ou subir de plano. Criar várias contas grátis do mesmo serviço para somar limites costuma ser proibido pelos termos e pode bloquear a chave. Cada pessoa pode usar a própria chave (Carteiras → Chaves), que conta separado.</p></div>
-          <div class="tbl-wrap"><table id="apiU" class="daytbl"></table></div>
+        <div class="card" data-admp="apis" data-nosanf hidden>
+          <header><div><h2>Uso das APIs</h2><div class="sub" id="apiUSub">chamadas deste mês e pico por minuto hoje, em % do limite grátis · clique numa API para ver as chaves dela</div></div><div class="sp"></div><button class="btn sm" id="apiUAll">Abrir todas</button><button class="btn sm" id="apiURef">Atualizar</button></header>
+          <div class="apialert" id="apiUAl" hidden></div>
+          <div class="tbl-wrap"><table id="apiU" class="daytbl nocard apiu"></table></div>
+          <details class="help apihelp"><summary>Quando uma API passa de 80%</summary><p>O certo é diminuir as consultas ou subir de plano. Criar várias contas grátis do mesmo serviço para somar limites costuma ser proibido pelos termos e pode bloquear a chave. Cada pessoa pode usar a própria chave (Carteiras → Chaves), que conta separado.</p></details>
         </div>
       </section>
 

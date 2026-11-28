@@ -3172,13 +3172,55 @@
       (c.entrou || []).length ? '<b class="up">' + c.entrou.map(esc).join(", ") + "</b>" : "–", '<span class="wrapcell">' + esc(c.gargalo || "–") + "</span>",
       '<span class="wrapcell">' + (c.chance_alta_barrados || []).slice(0, 6).map((x) => esc(x.symbol || "?") + ": " + esc(x.motivo)).join("<br>") + "</span>"]), "Ainda sem listas registradas.");
   }
+  // 0.32.528 (pedido do dono, 28/11: "tela do admin com rolagem quase infinita; Helius e Solana Tracker abrem todas as chaves de
+  // uma vez"): abas (Usuários, Chaves do sistema, Status geral, Uso das APIs) e, no uso das APIs, uma linha por API que abre as
+  // chaves dela. A linha da API mostra a chave MAIS perto do limite (é ela que estoura primeiro) e a soma das chamadas.
+  let ADMT = (() => { try { return localStorage.getItem("pf_admt") || "usuarios"; } catch (e) { return "usuarios"; } })();
+  const API_OPEN = new Set();
+  function admTab(t) {
+    ADMT = ["usuarios", "chaves", "status", "apis"].includes(t) ? t : "usuarios";
+    try { localStorage.setItem("pf_admt", ADMT); } catch (e) { /* */ }
+    document.querySelectorAll("#admTabs [data-admt]").forEach((b) => { const on = b.dataset.admt === ADMT; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+    document.querySelectorAll("[data-admp]").forEach((c) => { c.hidden = c.dataset.admp !== ADMT; });
+  }
+  function admBadge(id, txt, cls) { const e = $(id); if (!e) return; e.textContent = txt == null ? "" : String(txt); e.className = cls || ""; }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("#admTabs [data-admt]"); if (t) { admTab(t.dataset.admt); return; }
+    const g = e.target.closest("[data-apig]");
+    if (g) { const k = g.dataset.apig; API_OPEN.has(k) ? API_OPEN.delete(k) : API_OPEN.add(k); apiDraw(); return; }
+    if (e.target.closest("#apiUAll")) { const all = API_LAST && API_LAST.groups.every((x) => x.L.length < 2 || API_OPEN.has(x.k));
+      (API_LAST ? API_LAST.groups : []).forEach((x) => { if (x.L.length > 1) all ? API_OPEN.delete(x.k) : API_OPEN.add(x.k); }); apiDraw(); }
+  });
+  document.addEventListener("keydown", (e) => { const g = e.target.closest && e.target.closest("[data-apig]"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); g.click(); } });
+  let API_LAST = null;
   async function loadApiUsage() {
     const r = await BB.api("/api/admin/api-usage"); if (r.error || !$("apiU")) return;
-    const bar = (p) => p == null ? '<span class="muted">sem limite publicado</span>' : '<b class="' + (p >= 80 ? "down" : p >= 50 ? "" : "up") + '">' + f(p, 0) + "%</b>";
-    table("apiU", ["API", "Chave", "Chamadas no mês", "Limite grátis/mês", "Uso do mês", "No ritmo atual o mês fecha em", "Pico por minuto hoje", "Limite por minuto", "Uso por minuto"],
-      (r.apis || []).map((x) => [esc(x.api), esc(x.chave || "–"), f(x.mes, 0), x.limite_mes ? f(x.limite_mes, 0) : "–", bar(x.pct_mes),
-        x.limite_mes ? f(x.projecao_mes, 0) + " (" + bar(x.pct_projecao) + ")" : "–", String(x.pico_min), x.limite_min ? f(x.limite_min, 0) : "–", bar(x.pct_min)]),
-      "Ainda sem chamadas contadas (o medidor começou nesta versão).");
+    const by = {}, order = [];
+    (r.apis || []).forEach((x) => { const k = String(x.api || "?"); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(x); });
+    const hi = (x) => Math.max(+x.pct_mes || 0, +x.pct_projecao || 0, +x.pct_min || 0);
+    const groups = order.map((k) => { const L = by[k].slice().sort((a, b) => hi(b) - hi(a) || (b.mes || 0) - (a.mes || 0)); return { k, L, top: L[0], hi: hi(L[0]), mes: L.reduce((a, x) => a + (+x.mes || 0), 0), usadas: L.filter((x) => (x.mes || 0) > 0).length }; });
+    groups.sort((a, b) => b.hi - a.hi || b.mes - a.mes);
+    API_LAST = { groups };
+    apiDraw();
+  }
+  function apiDraw() {
+    const el = $("apiU"); if (!el || !API_LAST) return;
+    const G = API_LAST.groups;
+    const bar = (p) => p == null ? '<span class="muted">sem limite</span>' : '<span class="apibar ' + (p >= 80 ? "down" : p >= 50 ? "warn" : "up") + '"><span class="trk"><i style="width:' + Math.min(100, Math.max(2, +p)) + '%"></i></span><b>' + f(p, 0) + "%</b></span>";
+    const cells = (x, mes) => '<td data-l="Chamadas no mês" class="num">' + f(mes == null ? x.mes : mes, 0) + '</td><td data-l="Limite/mês" class="num">' + (x.limite_mes ? f(x.limite_mes, 0) : "–") + '</td><td data-l="Uso do mês">' + bar(x.pct_mes) +
+      '</td><td data-l="Mês fecha em">' + (x.limite_mes ? bar(x.pct_projecao) : "–") + '</td><td data-l="Pico/min hoje" class="num">' + (x.pico_min ?? "–") + (x.limite_min ? '<span class="muted"> / ' + f(x.limite_min, 0) + "</span>" : "") + '</td><td data-l="Uso por minuto">' + bar(x.pct_min) + "</td>";
+    const head = "<thead><tr><th>API</th><th>Chamadas no mês</th><th>Limite grátis/mês</th><th>Uso do mês</th><th>O mês fecha em</th><th>Pico por minuto</th><th>Uso por minuto</th></tr></thead>";
+    if (!G.length) { el.innerHTML = head + '<tbody><tr><td class="empty" colspan="7">Ainda sem chamadas contadas.</td></tr></tbody>'; return; }
+    el.innerHTML = head + G.map((g) => {
+      const multi = g.L.length > 1, open = multi && API_OPEN.has(g.k), lvl = g.hi >= 80 ? "down" : g.hi >= 50 ? "warn" : "up";
+      const name = '<span class="apidot ' + lvl + '"></span><b>' + esc(g.k) + "</b>" + (multi ? '<span class="apin">' + g.L.length + " chaves" + (g.usadas < g.L.length ? " · " + g.usadas + " em uso" : "") + "</span>" : (g.top.chave ? '<span class="apin">' + esc(g.top.chave) + "</span>" : ""));
+      const row = '<tr class="apig' + (multi ? " multi" : "") + (open ? " open" : "") + '"' + (multi ? ' data-apig="' + esc(g.k) + '" role="button" tabindex="0" aria-expanded="' + open + '"' : "") + '><td data-l="API">' + (multi ? '<span class="apich">▸</span>' : '<span class="apich"></span>') + name +
+        (multi ? '<span class="apimax">mais usada: ' + esc(g.top.chave || "sem chave (padrão)") + "</span>" : "") + "</td>" + cells(g.top, g.mes) + "</tr>";
+      return row + (open ? g.L.map((x) => '<tr class="apik"><td data-l="Chave"><span class="apich"></span>' + esc(x.chave || "sem chave (padrão)") + "</td>" + cells(x) + "</tr>").join("") : "");
+    }).join("");
+    const alto = G.filter((g) => g.hi >= 80), al = $("apiUAl");
+    if (al) { al.hidden = !alto.length; al.innerHTML = alto.length ? "⚠️ <b>Perto do limite:</b> " + alto.map((g) => esc(g.k) + " " + f(g.hi, 0) + "%").join(" · ") : ""; }
+    admBadge("admTnA", alto.length ? "⚠ " + alto.length : "", alto.length ? "down" : "");
   }
   function renderFunnel() {
     const F = (EX && EX.funnel) || null; if (!F || !$("exFunK")) return;
@@ -4282,7 +4324,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (VIEW === "semanas") loadWk(true);
     if (VIEW === "tradershist") loadTH(true);
     if (VIEW === "carteiras") { drawRealTabs(); drawTabGate(); buildAllCfg(); loadFollow(); loadSecrets(); loadApplied(); loadConfigUsers(); loadCmpAll().then(() => cfgTab()); loadQ().then(() => cfgTab()); cfgTab(); walTab(); walletLoad(true); loadMirror(); loadSg(); if (WALT === "hist") loadCfgHist(); }
-    if (VIEW === "admin") { loadApiUsage(); loadAdmin(); loadSysKeys(); loadUsers(); }
+    if (VIEW === "admin") { admTab(ADMT); loadApiUsage(); loadAdmin(); loadSysKeys(); loadUsers(); }
     if (VIEW === "loggeral") lgTab();
     if (VIEW === "sistema") { sysTab(); openSys(); }
     if (VIEW === "usar") loadUsar(true);
@@ -6794,6 +6836,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   }
   async function loadSysKeys() {
     const r = await BB.api("/api/admin/keys"); if (r.error) return;
+    { const K = Object.values(r.keys || {}), ok = K.filter((v) => v && (v.configured || v.configurada || v.set)).length; admBadge("admTnC", K.length ? ok + "/" + K.length : "", ok < K.length ? "warn" : ""); }   // 0.32.528
     $("sysKeys").innerHTML = Object.entries(r.keys).map(([k, v]) => '<div class="secret"><div><div class="name">' + esc(v.label) + '</div><div class="muted" style="font-size:12.5px">' + esc(KEY_HINT[k] || "") +
       (v.link ? ' <a href="' + esc(v.link) + '" target="_blank" rel="noopener">Onde criar →</a>' : "") + (v.updated_at ? "<br>Atualizada em " + dt(v.updated_at) : "") + "</div>" + keyHow(k) + "</div>" +
       "<div>" + (v.configured ? '<span class="tag win">Configurada: sim</span>' : '<span class="tag loss">Configurada: não</span>') + "</div>" +
@@ -7015,6 +7058,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   async function loadAdmin() {
     const A = (ADMIN = await BB.api("/api/admin/status")); if (A.error) return;
     const m = A.monitor || {}, rpc = m.rpc || {}, pp = m.pumpportal || {}, j = m.jupiter || {};
+    { const ruim = !rpc.ws || (A.db_errors || []).length > 0; admBadge("admTnS", ruim ? "⚠" : "ok", ruim ? "down" : "up"); }   // 0.32.528
     $("adminS").innerHTML = [["Usuários cadastrados", A.users_total], ["Motores carregados", A.users_loaded], ["Com execução real ON", A.real_on], ["Trava do real (.env)", A.real_allowed ? "liberado" : "travado"],
       ["Monitor Solana", rpc.ws ? "conectado · " + (rpc.subs || 0) + " carteiras" : rpc.error || "desconectado"], ["Trades lidos / erros", (rpc.parsed || 0) + " / " + (rpc.tx_errors || 0)], ["PumpPortal (tokens novos)", pp.ws ? "conectado · " + (pp.new_tokens || 0) : pp.error || "desconectado"],
       ["Jupiter", j && j.on ? "ok " + (j.latency_ms || "") + " ms" : (j && j.error) || "–"], ["Preço do SOL", m.sol_usd ? "$" + f(m.sol_usd, 2) : "–"], ["Chaves do sistema", Object.entries(A.system_keys || {}).filter((x) => x[1]).map((x) => ({ solanatracker_api_key: "Solana Tracker", pumpportal_api_key: "PumpPortal", jupiter_api_key: "Jupiter", rpc_url: "RPC próprio", jev_api_key: "Jev", alchemy_api_key: "Alchemy" }[x[0]])).join(", ") || "nenhuma"], ["No ar há", hms(A.uptime_s)],
@@ -7034,6 +7078,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     sel.innerHTML = '<option value="">Todos os usuários</option>' + USERS.map((u) => '<option value="' + esc(u.user_id) + '">' + esc(u.email || u.user_id.slice(0, 8)) + "</option>").join("");
     sel.value = cur;
     const day = Date.now() - 86400000, A = ADMIN || {};
+    admBadge("admTnU", USERS.length);   // 0.32.528
     kpis("aKpis", [["Usuários", String(USERS.length), USERS.filter((u) => u.role === "admin").length + " admin", "usr"],
       ["Ativos em 24 h", String(USERS.filter((u) => u.ultimo_acesso && new Date(u.ultimo_acesso) > day).length), "abriram o painel", "mon"],
       ["Bloqueados", String(USERS.filter((u) => u.bloqueado).length), "não copiam nem entram", "hit"],

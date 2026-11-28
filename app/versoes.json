@@ -3400,6 +3400,11 @@
    "versao": "0.32.529",
    "inicio": "2026-11-28T22:10:00+00:00",
    "titulo": "BOOST: sanfona do Para voltar ao saldo, investido × ganho do dia em dólar e etiqueta do BOOST na Sala do PC"
+  },
+  {
+   "versao": "0.32.530",
+   "inicio": "2026-11-28T23:00:00+00:00",
+   "titulo": "Administração em abas e Uso das APIs agrupado por API"
   }
  ]
 }
