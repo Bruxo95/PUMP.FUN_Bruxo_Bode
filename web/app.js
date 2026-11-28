@@ -1987,8 +1987,25 @@
     toast(k === "all" ? "Seu BOOST foi desligado." : "Sua REAL do BOOST foi desligada.");
     await poll(true); if (VIEW === "boost") loadBm(); bmcBar(true);
   }
+  // 0.32.513 (pedido do dono, 28/11: "uma pequena informação lá em cima de quanta % está usando, para não estourar o limite"):
+  // só CoinGecko e o Helius mais perto do limite; rota leve, no máximo 1 leitura por minuto
+  const APIL = { t: 0, r: null };
+  async function bmApiLim() {
+    const el = $("bmApiLim"); if (!el) return;
+    if (!ME || ME.role !== "admin" || ME.view_by) { el.hidden = true; return; }
+    if (Date.now() - APIL.t > 60000) { APIL.t = Date.now(); APIL.r = await BB.api("/api/admin/api-usage/limite", { quiet: true }).catch(() => null); }
+    const L = (APIL.r && APIL.r.apis) || []; if (!L.length) { el.hidden = true; return; }
+    const pc = (p) => (p == null ? null : +p), cls = (p) => (p >= 80 ? "down" : p >= 50 ? "warn" : "up");
+    const one = (x) => { const m = pc(x.pct_mes), pj = pc(x.pct_projecao), mi = pc(x.pct_min);
+      const parts = [m != null ? '<b class="' + cls(m) + '">' + f(m, 0) + "%</b> do mês" + (pj != null ? " (fecha em " + '<span class="' + cls(pj) + '">' + f(pj, 0) + "%</span>)" : "") : "",
+        mi != null ? '<span class="' + cls(mi) + '">' + f(mi, 0) + "%</span> por minuto" : ""].filter(Boolean);
+      return "<span><b>" + esc(x.api) + "</b> " + (parts.join(" · ") || "sem limite publicado") + "</span>"; };
+    el.innerHTML = '<span class="muted">Limite das APIs:</span> ' + L.map(one).join('<span class="muted"> · </span>');
+    el.hidden = false;
+  }
   async function bmcBar(force) {
     const box = $("bmCmp"); if (!box) return;
+    bmApiLim();
     if (!ME || ME.role !== "admin" || ME.view_by) { box.hidden = true; return; }
     box.hidden = false;
     if (force || !BMC.r || Date.now() - BMC.t > 60000) {

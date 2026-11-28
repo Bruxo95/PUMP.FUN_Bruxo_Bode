@@ -49,6 +49,18 @@ WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 
 
+def api_limite(rows: list[dict]) -> list[dict]:
+    """0.32.513: CoinGecko e o Helius mais perto do limite (maior % entre mês, projeção do mês e minuto)."""
+    alto = lambda x: max(float(x.get(k) or 0) for k in ("pct_mes", "pct_projecao", "pct_min"))
+    out = []
+    for nome, pre in (("CoinGecko", "coingecko"), ("Helius", "helius")):
+        L = [x for x in rows or [] if str(x.get("api") or "").lower().startswith(pre)]
+        if L:
+            x = max(L, key=alto)
+            out.append({"api": nome, **{k: x.get(k) for k in ("pct_mes", "pct_projecao", "pct_min")}, "chaves": len(L)})
+    return out
+
+
 def create_app(hub, auth, cfg) -> FastAPI:
     app = FastAPI(title="PUMP FUN COPY", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -1785,6 +1797,12 @@ def create_app(hub, auth, cfg) -> FastAPI:
         us = getattr(hub, "usage", None)
         return {"apis": hub.api_usage_view(), "janelas": us.windows() if us else [],      # 0.32.185: 1/6/12/24 h e total
                 "por_aba": us.por_aba() if us else [], "desde": us.started if us else None}
+
+    @app.get("/api/admin/api-usage/limite")
+    async def admin_api_limite(u: dict = Depends(admin_only)):
+        """0.32.513 (pedido do dono, 28/11: "uma pequena informação lá em cima de quanta % está usando, para não estourar o
+        limite"): só CoinGecko e UMA linha do Helius (a chave mais perto do limite), sem a tabela toda."""
+        return {"apis": api_limite(hub.api_usage_view())}
 
     @app.get("/api/admin/logs")
     async def admin_logs(after: int = 0, level: str = "INFO", q: str = "", limit: int = 400,
