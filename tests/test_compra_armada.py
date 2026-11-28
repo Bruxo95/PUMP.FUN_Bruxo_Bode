@@ -190,3 +190,52 @@ def test_opcao_comeca_ligada_e_aparece_nas_regras():
     assert USER_KEYS["pump_bm_armada"][1] is True
     html = open("web/app.html", encoding="utf-8").read()
     assert 'data-toggle="pump_bm_armada"' in html
+
+
+def test_compra_real_pela_jupiter_usa_uma_cotacao_e_nao_espera_a_fila():
+    """0.32.525 (AID, 28/11 21:43: Jupiter levou 9,4 s): uma cotação só (rota da Jupiter), sem esperar a fila de 50/min."""
+    from app import jupiter as J
+    q = J.JupiterQuoter(None)
+    q.jup_limit._next = time.monotonic() + 30               # fila cheia: uma chamada normal esperaria 30 s
+    seen = []
+
+    async def quote(inp, out, amount, dexes, direct=True, urgent=False):
+        seen.append(("quote", dexes, urgent))
+        await q._jup_wait(urgent)
+        return {"outAmount": "1000", "inAmount": str(amount)}
+    q._quote = quote
+    jw = J.JupiterWallet.__new__(J.JupiterWallet)
+    jw.dex = q
+
+    async def swap_tx(quote_, prio=None, amount=None, out_mint=None, urgent=False):
+        seen.append(("swap", urgent))
+        return "RAW", "BH"
+
+    async def send(raw, fast=False):
+        seen.append(("send", fast))
+        return "sig", "confirmada", None
+    jw._swap_tx, jw._send_and_confirm = swap_tx, send
+    t0 = time.monotonic()
+    r = asyncio.run(jw.fast_swap(J.SOL, M, 50_000_000, 1500))
+    assert r["ok"] and time.monotonic() - t0 < 1.0
+    assert seen == [("quote", None, True), ("swap", True), ("send", True)] and "jup_cotar_ms" in r["lat"]
+
+
+def test_pumpreal_usa_a_jupiter_rapida_na_compra():
+    pr = real()
+    calls = []
+
+    class FakeJ:
+        async def fast_swap(self, inp, out, amount, slip_bps, prio=None):
+            calls.append(("fast", slip_bps))
+            return {"ok": True, "status": "confirmada", "signature": "s", "lat": {"confirmar_ms": 500}}
+
+        async def _dex_swap(self, *a, **k):
+            calls.append(("lento",))
+            return {"ok": True}
+    pr.jup = FakeJ()
+    from app.pumpfun import SOL_MINT
+    r = asyncio.run(pr._jup(SOL_MINT, M, 50_000_000, 1500))
+    assert r["ok"] and calls == [("fast", 1500)] and r["lat"]["confirmar_ms"] == 500
+    asyncio.run(pr._jup(M, SOL_MINT, 10, 1500))             # venda continua pelo caminho de antes
+    assert calls[-1] == ("lento",)

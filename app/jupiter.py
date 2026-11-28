@@ -54,6 +54,11 @@ class _Limiter:
                 await asyncio.sleep(self._next - now)
             self._next = max(now, self._next) + self.gap
 
+    def take(self) -> None:
+        """0.32.525: chamada urgente (compra REAL) — passa na frente da fila sem esperar; as próximas é que esperam."""
+        now = time.monotonic()
+        self._next = max(now, self._next) + self.gap
+
 
 class JupiterQuoter:
     def __init__(self, http, api_key: str = "", per_min: float = 50):
@@ -66,12 +71,15 @@ class JupiterQuoter:
         self.status: dict = {}
         self.no_route = 0
 
-    async def _jup_wait(self) -> None:
+    async def _jup_wait(self, urgent: bool = False) -> None:
         if time.monotonic() < self._jup_block_until:
             await asyncio.sleep(self._jup_block_until - time.monotonic())
+        if urgent:
+            self.jup_limit.take()
+            return
         await self.jup_limit.wait()
 
-    async def _quote(self, inp: str, out: str, amount: int, dexes: str | None, direct: bool = True) -> dict | None:
+    async def _quote(self, inp: str, out: str, amount: int, dexes: str | None, direct: bool = True, urgent: bool = False) -> dict | None:
         """Cotação na Jupiter. HTTP 400 não é queda da API: é "sem rota". Nesse caso tenta de novo permitindo passar
         por SOL — ainda só dentro da mesma DEX."""
         params = {"inputMint": inp, "outputMint": out, "amount": str(amount), "slippageBps": 50,
@@ -80,7 +88,7 @@ class JupiterQuoter:
             params["dexes"] = dexes
             if direct:
                 params["onlyDirectRoutes"] = "true"
-        await self._jup_wait()
+        await self._jup_wait(urgent)
         t0 = time.monotonic()
         try:
             r = await self.http.get(f"{self.jup_base}/swap/v1/quote", params=params, headers=self.jup_headers,
@@ -196,7 +204,8 @@ class JupiterWallet:
     async def best_quote(self, inp: str, out: str, amount: int):
         return await self.dex.best_quote(inp, out, amount)
 
-    async def _swap_tx(self, quote: dict, prio: str | None = None, amount: int | None = None, out_mint: str | None = None) -> tuple[str, str]:
+    async def _swap_tx(self, quote: dict, prio: str | None = None, amount: int | None = None, out_mint: str | None = None,
+                       urgent: bool = False) -> tuple[str, str]:
         """prio: None = taxa de prioridade fixa; 'high'/'veryHigh' = taxa dinâmica da Jupiter, com teto.
         Devolve (transação assinada em base64, blockhash). amount: entrada máxima pedida (padrão: a da cotação).
         out_mint (0.32.242, compra do Dormant): o token precisa cair na conta da própria carteira."""
@@ -206,7 +215,7 @@ class JupiterWallet:
             fee = int(self.priority_sol * 1e9)
         body = {"quoteResponse": quote, "userPublicKey": self.wallet.address, "wrapAndUnwrapSol": True,
                 "dynamicComputeUnitLimit": True, "prioritizationFeeLamports": fee}
-        await self.dex._jup_wait()
+        await self.dex._jup_wait(urgent)
         r = await self.http.post(f"{self.dex.jup_base}/swap/v1/swap", json=body, headers=self.dex.jup_headers,
                                  timeout=15)
         try:
@@ -227,7 +236,7 @@ class JupiterWallet:
         signed = VersionedTransaction(tx.message, [self.wallet.keypair])
         return base64.b64encode(bytes(signed)).decode(), str(tx.message.recent_blockhash)
 
-    async def _send_and_confirm(self, raw: str) -> tuple[str | None, str, str | None]:
+    async def _send_and_confirm(self, raw: str, fast: bool = False) -> tuple[str | None, str, str | None]:
         """(assinatura, status, erro). Simulação prévia ligada: se o preço mínimo não der, nada é enviado.
         Reenvia a MESMA transação a cada ~2 s até confirmar (não duplica: mesma assinatura)."""
         try:
@@ -235,8 +244,10 @@ class JupiterWallet:
                                                             "preflightCommitment": "processed", "maxRetries": 3}])
         except Exception as e:
             return None, "recusada", str(e)[:160]
-        for i in range(80):                           # até ~60 s (validade do blockhash)
-            await asyncio.sleep(0.75)
+        t_send = time.monotonic()
+        for i in range(80 if not fast else 150):      # até ~60 s (validade do blockhash)
+            # 0.32.525: na compra REAL confere a cada 0,3 s nos primeiros 8 s (quando quase toda transação confirma)
+            await asyncio.sleep(0.3 if fast and time.monotonic() - t_send < 8 else 0.75 if not fast else 0.5)
             if i % 3 == 2:
                 try:
                     await self._rpc("sendTransaction", [raw, {"encoding": "base64", "skipPreflight": True, "maxRetries": 0}])
@@ -265,6 +276,29 @@ class JupiterWallet:
             st, err = await txguard.reconcile(self._rpc, sig, blockhash)
         return {"ok": st == "confirmada", "signature": sig, "status": st, "reason": err,
                 "out": int(q.get("outAmount") or 0), "venue": venue, "quotes": allq}
+
+    async def fast_swap(self, inp: str, out: str, amount: int, slip_bps: int, prio: str | None = "high") -> dict:
+        """0.32.525 (AID do BOOST, 28/11 21:43: a compra REAL pela Jupiter levou 9,4 s). O _dex_swap cota em 4 lugares, um
+        depois do outro (Raydium, Orca, Meteora e a rota da Jupiter; os 3 primeiros nunca têm o pool de um token da pump.fun
+        e ainda tentam de novo), e cada consulta espera a vez na fila de 50 por minuto (1,2 s cada) junto com as cotações do
+        BOOST. Para a compra REAL: UMA cotação, a melhor rota da Jupiter, passando na frente da fila, e confirmação conferida
+        a cada 0,3 s. Mesma verificação (txguard) e mesma slippage."""
+        t0 = time.monotonic()
+        q = await self.dex._quote(inp, out, amount, None, direct=False, urgent=True)
+        if not q:
+            return {"ok": False, "status": "falhou", "reason": "Jupiter sem cotação para esse token"}
+        t1 = time.monotonic()
+        try:
+            raw, blockhash = await self._swap_tx(dict(q, slippageBps=slip_bps), prio=prio, amount=amount, urgent=True)
+        except Exception as e:
+            return {"ok": False, "status": "falhou", "reason": f"erro ao montar a transação ({str(e)[:100]})"}
+        t2 = time.monotonic()
+        sig, st, err = await self._send_and_confirm(raw, fast=True)
+        if st == "pendente":
+            st, err = await txguard.reconcile(self._rpc, sig, blockhash)
+        return {"ok": st == "confirmada", "signature": sig, "status": st, "reason": err, "out": int(q.get("outAmount") or 0),
+                "lat": {"jup_cotar_ms": round((t1 - t0) * 1000), "jup_montar_ms": round((t2 - t1) * 1000),
+                        "confirmar_ms": round((time.monotonic() - t2) * 1000)}}
 
     async def usdc_to_sol(self, usdc: float, preview: bool = False) -> dict:
         """Troca USDC por SOL na carteira do bot (melhor rota/DEX). preview=True só cota, não troca."""

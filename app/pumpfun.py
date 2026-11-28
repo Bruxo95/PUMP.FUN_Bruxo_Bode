@@ -5603,12 +5603,15 @@ class PumpFun:
                 return
             fr = self._fee_rates(mint, True)
             spent, toks = res["sol_spent"], res["tokens"]
-            p = {"opened_at": now_iso(), "open_t": time.time(), "wallet": it["wallet"], "mint": mint, "symbol": sym,
+            # 0.32.525: a hora da posição é a da confirmação na rede, não a do fim da medição da carteira (~1 s depois)
+            t_in = min(time.time(), float(res.get("t_conf") or time.time()))
+            p = {"opened_at": datetime.fromtimestamp(t_in, timezone.utc).isoformat(timespec="seconds"), "open_t": t_in,
+                 "wallet": it["wallet"], "mint": mint, "symbol": sym,
                  "sol_in": round(spent, 9), "tokens": toks, "tokens_left": toks, "price_in": spent / toks,
                  "price_now": it.get("trader_price"), "trader_price": it.get("trader_price"),
                  "trader_sol": it.get("trader_sol"), "proceeds": 0.0, "mcap_in": it.get("mcap_in"), "real": True,
                  "venue_in": fr["venue_name"], "signature": res.get("signature"), "fees_sol": 0.0,
-                 "lag_s": round(max(0.0, time.time() - float(it.get("block_t") or it.get("t") or time.time())), 1),
+                 "lag_s": round(max(0.0, t_in - float(it.get("block_t") or it.get("t") or t_in)), 1),
                  "lat": dict(res.get("lat") or {}, total_ms=round(max(0.0, time.time() - float(it.get("t") or time.time())) * 1000),
                              fila_ms=round(max(0.0, float(it.get("t_run") or 0) - float(it.get("t") or 0)) * 1000) if it.get("t") else None)}
             if res.get("tentativas"):
@@ -6460,9 +6463,11 @@ class PumpReal:
         """Troca pela Jupiter (melhor rota entre as DEXs) — para tokens fora da pump.fun."""
         if self.jup is None:
             return {"status": "não executou", "reason": "Jupiter indisponível"}
-        r = await self.jup._dex_swap(inp, out, amount, slip_bps=slip_bps, prio="high")
+        # 0.32.525: compra REAL pela Jupiter com UMA cotação e sem esperar a fila de consultas (fast_swap)
+        fast = getattr(self.jup, "fast_swap", None) if inp == SOL_MINT else None
+        r = await (fast(inp, out, amount, slip_bps, prio="high") if fast else self.jup._dex_swap(inp, out, amount, slip_bps=slip_bps, prio="high"))
         return {"status": r.get("status") or ("confirmada" if r.get("ok") else "falhou"), "signature": r.get("signature"),
-                "reason": r.get("reason"), "ok": bool(r.get("ok"))}
+                "reason": r.get("reason"), "ok": bool(r.get("ok")), "lat": r.get("lat")}
 
     TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
     CLOSE_FEE_SOL = 0.000005                     # taxa base de uma transação com 1 assinatura
@@ -6705,6 +6710,7 @@ class PumpReal:
                     return fail(r.get("reason"))
                 pp_down = pp_down or bool(r.get("pp_down"))
             ms = round((time.monotonic() - ta) * 1000)
+            t_conf = time.time()                         # 0.32.525: hora em que a rede confirmou (antes de medir a carteira)
             if sol0 is None:
                 sol0, tok0 = await bal_task
                 sol1, tok1 = sol0, tok0
@@ -6736,7 +6742,7 @@ class PumpReal:
         if len(tries) > 1:
             lat["tentativas_ms"] = round((time.monotonic() - t_buy) * 1000)
         return {"ok": True, "signature": r.get("signature"), "sol_spent": max(0.0, -d if d is not None else sol0 - sol1),
-                "tokens": tok1 - tok0, "lat": lat or None, "tentativas": tries}
+                "tokens": tok1 - tok0, "lat": lat or None, "tentativas": tries, "t_conf": t_conf}
 
     async def sell(self, mint: str, frac: float, other: bool = False) -> dict:
         """Venda REAL de `frac` da posição (100% = tudo). Mede o SOL que entrou e quanto token sobrou.

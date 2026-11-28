@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-28**; revisão documental **2.0**.
-Aplicação: **0.32.524 · 2026-11-28 · BOOST: compra REAL armada, sem fila e na rota certa**.
-Referência Git na emissão: `f4546b227dfa7a5eaa237f3421adc5aa24f65527`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.525 · 2026-11-28 · Compra REAL pela Jupiter sem fila (de ~9 s para ~1–2 s)**.
+Referência Git na emissão: `4ab8ff6e6c70e133c3826be8524da6b71da2a1cb`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

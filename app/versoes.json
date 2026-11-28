@@ -3375,6 +3375,11 @@
    "versao": "0.32.524",
    "inicio": "2026-11-28T20:02:50+00:00",
    "titulo": "BOOST: compra REAL armada, sem fila e na rota certa"
+  },
+  {
+   "versao": "0.32.525",
+   "inicio": "2026-11-28T20:50:40+00:00",
+   "titulo": "Compra REAL pela Jupiter sem fila (de ~9 s para ~1–2 s)"
   }
  ]
 }

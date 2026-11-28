@@ -6166,7 +6166,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       st("Onde comprou", esc(p.venue_in || "–")) + st("Antes da entrada", p.antes ? f(p.antes.pos_pct, 0) + "% da faixa de 15 min" : "sem dado") +
       // 0.32.431 (pedido do dono): quanto levou cada parte da compra REAL, em milissegundos
       (p.lat && p.lat.total_ms != null ? st("Velocidade da compra", "<b>" + f(p.lat.total_ms / 1000, 2) + " s</b>" + '<small class="dim">' +
-        [["fila", p.lat.fila_ms], ["PumpPortal", p.lat.pumpportal_ms], ["saldo", p.lat.saldo_ms], ["simular", p.lat.simular_ms], ["enviar+confirmar", p.lat.confirmar_ms]]
+        [["fila", p.lat.fila_ms], ["PumpPortal", p.lat.pumpportal_ms], ["saldo", p.lat.saldo_ms], ["simular", p.lat.simular_ms], ["Jupiter cotar", p.lat.jup_cotar_ms], ["Jupiter montar", p.lat.jup_montar_ms], ["enviar+confirmar", p.lat.confirmar_ms], ["todas as tentativas", p.lat.tentativas_ms]]
           .filter((x) => x[1] != null).map((x) => x[0] + " " + x[1] + " ms").join(" · ") + (p.lat.armada ? " · compra armada (montada " + f((p.lat.armada_idade_ms || 0) / 1000, 1) + " s antes)" : "") + "</small>") : "") +
       // 0.32.524 (pedido do dono): cada tentativa da compra REAL — rota, tempo e motivo
       ((p.buy_tries || []).length ? st("Tentativas da compra", '<small class="dim">' + p.buy_tries.map((x, i) => (i + 1) + ". " + esc(x.via || "?") + " · " + f(x.ms || 0, 0) + " ms · " + esc(x.res || "") + (x.erro ? " (" + esc(String(x.erro).slice(0, 80)) + ")" : "")).join("<br>") + "</small>") : "") + "</dl>" +
