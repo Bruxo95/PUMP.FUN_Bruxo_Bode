@@ -4710,7 +4710,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     prot.lastElementChild.append(status.querySelector(".bmsched"), status.querySelector(".bmp-pan"));
     regras.classList.add("a-regras"); regras.dataset.nosanf = "1"; regras.querySelector("header h2").textContent = "Configuração";
     regras.querySelector("header .sub").textContent = "o essencial · os outros ajustes ficam no visual clássico e continuam valendo";
-    next.dataset.bmt = "regras"; regras.after(prot, next);
+    const lado = el("div", "a-cfg"); lado.dataset.bmt = "regras"; regras.before(lado); lado.append(regras, prot);   // 0.32 (dono, 29/11): um quadro ao lado do outro
+    next.dataset.bmt = "regras"; lado.after(next);
     const l = document.querySelector('#navBoostSub [data-bmgo="tokens"]'); if (l) l.textContent = "Ao vivo";
     const r = document.querySelector('#navBoostSub [data-bmgo="regras"]'); if (r) r.textContent = "Configuração";
     $("bmTabs").querySelector('[data-bmt="tokens"]').textContent = "Ao vivo";

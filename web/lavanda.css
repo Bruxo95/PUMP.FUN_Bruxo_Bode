@@ -152,9 +152,7 @@ html[data-layout="a"] .a-regras .bmrules{display:flex;flex-direction:column;gap:
 html[data-layout="a"] .a-regras .bmrules[hidden]{display:none!important}
 html[data-layout="a"] .a-regras .bmsec{border:0;background:none;padding:0;margin:0}
 html[data-layout="a"] .a-regras .bmsec-b{padding:0;border:0}
-html[data-layout="a"] .a-prot .bmctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
-html[data-layout="a"] .view[data-view="boost"]>:is(.a-regras,.a-prot){max-width:760px}
-html[data-layout="a"] .view[data-view="boost"]>.a-prot{margin-top:14px}
+html[data-layout="a"] .a-prot .bmctl{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 html[data-layout="a"] .a-liga>header>div:first-child{display:none}
 html[data-layout="a"] .a-liga :is(.bmctl,.bmp-on){margin:0;width:100%}
 html[data-layout="a"] .a-liga:has(#bmRealW:not([hidden])) #bmRealSt{display:none}
@@ -208,3 +206,8 @@ html[data-layout="a"] .view[data-view="boost"]>.a-agora{width:100%;margin:0 0 14
 html[data-layout="a"] .a-agora h2{color:#6e4300}
 html[data-layout="a"] #aAgora{display:flex;flex-direction:column;gap:10px}
 html[data-layout="a"] #aAgora .a-p{background:#fff}
+/* Configuração: os dois quadros lado a lado no computador e um embaixo do outro no celular */
+html[data-layout="a"] .a-cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;margin-bottom:14px}
+html[data-layout="a"] .a-cfg.ctoff{display:none!important}
+html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
+@media (max-width:1180px){html[data-layout="a"] .a-cfg{grid-template-columns:minmax(0,1fr)}}
