@@ -2543,6 +2543,14 @@ class PumpHub:
         # posições salvos no banco, separado por carteira — não só da memória da decisão, que zera quando o servidor reinicia
         in_sim = {t.get("mint") for t in mine_t if not t.get("real")} | {p["mint"] for p in mine_p if not p.get("real")}
         in_real = {t.get("mint") for t in mine_t if t.get("real")} | {p["mint"] for p in mine_p if p.get("real")}
+        c_ = pf.cfg
+        usa_real = bool(getattr(c_, "pump_real_enabled", False) or getattr(c_, "pump_bm_real", False)
+                        or getattr(c_, "pump_bm_real_curfew_off", False))       # quem não usa a REAL não vê o aviso
+        real_off = ("" if not usa_real or (getattr(c_, "pump_bm_real", False) and getattr(c_, "pump_real_enabled", False)) else
+                    "BOOST real desligado pelo horário das 20:55 — só a FICTÍCIA compra (religue em BOOST → Regras → Ligar)"
+                    if getattr(c_, "pump_bm_real_curfew_off", False) and not getattr(c_, "pump_bm_real", False) else
+                    "BOOST real desligado — só a FICTÍCIA compra (BOOST → Regras → Ligar)" if not getattr(c_, "pump_bm_real", False) else
+                    "Execução real desligada — só a FICTÍCIA compra")
         for m, b in sorted(bm.items.items(), key=lambda x: -x[1]["t0"])[:400]:
             v = bm.view(b)
             v["entrou_sim"], v["entrou_real"] = m in in_sim, m in in_real
@@ -2572,6 +2580,10 @@ class PumpHub:
                 v["sua"] = {"estado": "entrou", "motivo": "entrou (do histórico salvo)"}
             if m in in_real and not (v.get("sua_real") or {}).get("estado"):
                 v["sua_real"] = {"estado": "entrou", "motivo": "REAL entrou (do histórico salvo)"}
+            if not (v.get("sua_real") or {}).get("estado") and v["sua"].get("estado") and real_off:
+                # 0.32.566 (dono, 29/11 22:00: PINKJAK e DOUBT "ENTROU" no cartão, mas a REAL não comprou): o cartão dizia só o que a
+                # FICTÍCIA fez; com o BOOST real desligado agora diz que a REAL ficou de fora e por quê
+                v["sua_real"] = {"estado": "fora", "motivo": real_off}
             itens.append(v)
         fech = [t for t in mine_t if not t.get("real")]
         ganhos = [t for t in fech if (t.get("pnl_sol") or 0) > 0]

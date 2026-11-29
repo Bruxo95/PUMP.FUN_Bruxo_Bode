@@ -3580,6 +3580,11 @@
    "versao": "0.32.565",
    "inicio": "2026-11-29T20:14:01+00:00",
    "titulo": "Comparar: Descartar fica na conta e todo usuário compara com os admins"
+  },
+  {
+   "versao": "0.32.566",
+   "inicio": "2026-11-29T21:02:21+00:00",
+   "titulo": "BOOST: cartão avisa quando a REAL está desligada"
   }
  ]
 }
