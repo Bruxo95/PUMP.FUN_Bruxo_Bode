@@ -1554,7 +1554,7 @@
         x.safety_ok === true ? '<span class="up">sem trava</span>' : x.safety_ok === false ? '<span class="down">TRAVA</span>' : '<span class="dim">' + (x.safety_why || (x.progress || 0) > 60 ? "não conferido" : "conferindo…") + "</span>",
         bmSy(x.sybil, x.mint, r.sybil, x),
         x.buys_m5 == null ? "–" : (x.buys_m5 || 0) + " × " + (x.sells_m5 || 0) + (x.buys_src === "blockchain" ? ' <span class="tag up" title="Contado ao vivo pela blockchain desde que o token entrou no BOOST (0.32.458)">ao vivo</span>' : "") +
-          (x.vol_pool_1m != null && x.estado !== "terminou" ? '<br><span class="small muted" data-novo-ate="2026-12-13">volume ' + f(x.vol_pool_1m, 2) + " SOL/min no pool</span>" : ""), bmTrk(x.track),
+          (x.vol_pool_usd != null && x.estado !== "terminou" ? '<br><span class="small muted" data-novo-ate="2026-12-13">volume US$ ' + f(x.vol_pool_usd, 0) + " em 5 min no pool</span>" : ""), bmTrk(x.track),
         (res ? sg(res.pnl_sol) + " <small>" + pc(res.pnl_pct) + (res.real ? " · REAL" : "") + "</small>" : "–") +
           ((RM ? x.sinal_real : x.sinal_sim) ? "<br>" + bmSinal(RM ? x.sinal_real : x.sinal_sim) : "")];
     };
@@ -1625,7 +1625,7 @@
   const BMR = ["sol", "step_on", "step_mode", "step_mix3", "step_mix4", "step_mix5", "step_mix6", "step_mix7", "step_mix8", "step_pct3", "step_pct4", "step_pct5", "step_pct6", "step_pct7", "step_pct8", "max_open", "enter_max_pct", "mig_age_max_min", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
     "block_repeat", "block_scam", "vip_skip_repeat", "require_safety", "max_top10", "no_stop", "stop_pct", "trail_start",
     "trail_dist", "partial_on", "partial_at", "partial_frac", "ext_on", "ext_grow_pct", "ext_stop_pct", "ext_max_min",
-    "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s", "tneg_stop_pct", "cut_on", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct", "cut_micro_pct", "mig_age_min_min", "mig_vol_sol"];
+    "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s", "tneg_stop_pct", "cut_on", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct", "cut_micro_pct", "mig_age_min_min", "mig_vol_usd"];
   // 0.32.481: lembra se você estava vendo as regras da REAL ou da FICTÍCIA. Antes, depois de um deploy a página recarregava
   // sempre na FICTÍCIA e as regras da REAL que você tinha mudado pareciam ter "voltado".
   let BMRS = (() => { try { return localStorage.getItem("pf_bmrs") === "real" ? "real" : "sim"; } catch (e) { return "sim"; } })();
@@ -1744,7 +1744,7 @@
   // 0.32.465 (pedido do dono, 25/11: "muita informação, botão"): as regras viram blocos que abrem e fecham, com o resumo do que
   // está valendo; a opção que depende de uma chave desligada some. Só a tela: as chaves e os campos são os mesmos.
   const BM_SECS = [["ligar", "Ligar e valor", ["on", "real", "real_curfew", "real_wake", "real_curfew_off", "panic_on", "panic_ini", "panic_fim", "panic_pct", "real_follow", "armada", "sol", "step_on", "max_open"]],
-    ["entrada", "Quando entrar", ["mig_on", "mig_age_max_min", "mig_age_min_min", "enter_max_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys", "mig_vol_sol"]],
+    ["entrada", "Quando entrar", ["mig_on", "mig_age_max_min", "mig_age_min_min", "enter_max_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys", "mig_vol_usd"]],
     ["novos", "Tokens novos (curva)", ["new_on", "new_vol_usd", "new_age_max_min"]],
     ["corte", "Corte pelas carteiras", ["cut_on", "cut_bundle_pct", "cut_sniper_pct", "max_top10", "cut_funder_pct", "cut_micro_pct"]],
     ["golpe", "Proteção contra golpe", ["require_safety", "block_repeat", "block_scam", "scam_dump_pct", "scam_dump_min", "twin_min", "scam_keep_d", "vip_skip_repeat", "vip_keep_d"]],
@@ -1753,7 +1753,7 @@
     ["lucro", "Proteger o lucro", ["trail_start", "trail_dist", "partial_on", "partial_at", "partial_frac"]],
     ["avancado", "Avançado", ["hist_min", "fast"]]];
   // opção → chaves que precisam estar ligadas (uma basta) para ela aparecer; "!" = precisa estar desligada
-  const BM_DEP = { mig_age_max_min: ["mig_on"], mig_age_min_min: ["mig_on"], mig_vol_sol: ["mig_on"], new_vol_usd: ["new_on"], new_age_max_min: ["new_on"], scam_dump_pct: ["block_scam"], scam_dump_min: ["block_scam"],
+  const BM_DEP = { mig_age_max_min: ["mig_on"], mig_age_min_min: ["mig_on"], mig_vol_usd: ["mig_on"], new_vol_usd: ["new_on"], new_age_max_min: ["new_on"], scam_dump_pct: ["block_scam"], scam_dump_min: ["block_scam"],
     scam_keep_d: ["block_scam"], vip_keep_d: ["vip_skip_repeat"], ext_grow_pct: ["ext_on"], hold_profit_pct: ["hold_profit_on"], ext_stop_pct: ["ext_on", "hold_profit_on", "sg_after"],
     stop_pct: ["!no_stop"], tneg_sum_s: ["tneg_on"], tneg_streak_s: ["tneg_streak_on"], tneg_stop_pct: ["tneg_on", "tneg_streak_on"], partial_at: ["partial_on"], partial_frac: ["partial_on"],
     cut_bundle_pct: ["cut_on"], cut_sniper_pct: ["cut_on"], cut_funder_pct: ["cut_on"], cut_micro_pct: ["cut_on"] };
@@ -1783,7 +1783,7 @@
   function bmSum(id, g, real) {
     const n = (v) => String(v).replace(".", ",");
     if (id === "ligar") return (real ? "" : "fictícia " + (g("on") ? "ligada" : "desligada") + " · real " + (g("real") ? "ligada" : "desligada") + " · ") + n(g("sol")) + " SOL por entrada" + (g("step_on") ? " · muda " + bmStepWhen(g("step_mode"), (k) => g(k)) : "") + " · até " + g("max_open") + " posições";
-    if (id === "entrada") return g("mig_on") ? "até " + n(g("enter_max_pct")) + "% do BOOST · observa " + n(g("watch_s")) + " s · mín. " + g("min_buys") + " compras" + (Number(g("mig_vol_sol")) > 0 ? " · volume ≥ " + n(g("mig_vol_sol")) + " SOL/min" : "") + (Number(g("mig_age_min_min")) > 0 ? " · migrou com ≥ " + n(g("mig_age_min_min")) + " min" : "") : "migrações desligadas";
+    if (id === "entrada") return g("mig_on") ? "até " + n(g("enter_max_pct")) + "% do BOOST · observa " + n(g("watch_s")) + " s · mín. " + g("min_buys") + " compras" + (Number(g("mig_vol_usd")) > 0 ? " · volume ≥ US$ " + n(g("mig_vol_usd")) + " em 5 min" : "") + (Number(g("mig_age_min_min")) > 0 ? " · migrou com ≥ " + n(g("mig_age_min_min")) + " min" : "") : "migrações desligadas";
     if (id === "novos") return g("new_on") ? "ligado · volume US$ " + n(g("new_vol_usd")) + " · até " + n(g("new_age_max_min")) + " min" : "desligado";
     if (id === "golpe") { const L = []; if (g("block_scam")) L.push("DEV scam"); if (g("block_repeat")) L.push("nome repetido"); if (g("require_safety")) L.push("sem trava conferida"); return L.length ? "barra: " + L.join(", ") : "nada barrado"; }
     if (id === "corte") { const L = []; if (g("cut_on")) { if (+g("cut_bundle_pct")) L.push("bundle " + n(g("cut_bundle_pct")) + "%"); if (+g("cut_sniper_pct")) L.push("snipers " + n(g("cut_sniper_pct")) + "%"); if (+g("cut_funder_pct")) L.push("mesma origem " + n(g("cut_funder_pct")) + "%"); if (+g("cut_micro_pct")) L.push("repetidas " + n(g("cut_micro_pct")) + "%"); } if (+g("max_top10")) L.push("top 10 " + n(g("max_top10")) + "%"); return L.length ? "corta acima de: " + L.join(", ") : "desligado"; }

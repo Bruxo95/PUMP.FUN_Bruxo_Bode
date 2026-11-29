@@ -16,12 +16,17 @@ def test_volume_minimo_no_pool_para_migrados():
     bm = BoostMig(Svc({}), clock=lambda: now)
     b = pronto(bm, M, now - 35, now)
     assert bm.decide(cfg(), b, now, set(), 0)[0] == "entrar"                       # padrão 0 = sem limite
-    assert bm.decide(cfg(pump_bm_mig_vol_sol=5), b, now, set(), 0) == ("esperar", "volume no pool: aguardando a 1ª leitura do pool")
+    assert bm.decide(cfg(pump_bm_mig_vol_usd=5000), b, now, set(), 0) == ("esperar", "volume no pool: aguardando a 1ª leitura do pool")
     b["q_last"] = 80.0
-    b["volq"] = [[now - 120, 50.0], [now - 40, 1.5], [now - 10, 2.0]]               # o de 2 min atrás não conta
-    assert BoostMig.pool_vol(b, now) == 3.5
-    assert bm.decide(cfg(pump_bm_mig_vol_sol=5), b, now, set(), 0) == ("esperar", "volume no pool 3.50 de 5 SOL no último minuto")
-    assert bm.decide(cfg(pump_bm_mig_vol_sol=3), b, now, set(), 0)[0] == "entrar"
+    b["volq"] = [[now - 400, 50.0], [now - 240, 10.0], [now - 40, 1.5], [now - 10, 2.0]]   # 0.32.551: 5 min; o de 6 min atrás não conta
+    assert BoostMig.pool_vol(b, now) == 13.5
+    bm.svc.sol_usd = 0
+    assert bm.decide(cfg(pump_bm_mig_vol_usd=5000), b, now, set(), 0) == ("esperar", "volume no pool: aguardando o preço do SOL")
+    bm.svc.sol_usd = 200.0                                                             # 13,5 SOL × US$ 200 = US$ 2.700
+    assert bm.pool_vol_usd(b, now) == 2700.0
+    assert bm.decide(cfg(pump_bm_mig_vol_usd=5000), b, now, set(), 0) == ("esperar", "volume no pool US$ 2.700 de US$ 5.000 nos últimos 5 min")
+    assert bm.decide(cfg(pump_bm_mig_vol_usd=2500), b, now, set(), 0)[0] == "entrar"
+    assert bm.view(b)["vol_pool_usd"] == 2700.0                                       # vai para a lista e os cartões
 
 
 def test_volume_vem_das_leituras_do_saldo_de_sol_do_pool():
@@ -61,7 +66,46 @@ def test_idade_minima_na_migracao():
 
 
 def test_opcoes_comecam_desligadas_e_tem_versao_da_real():
-    for k in ("mig_vol_sol", "mig_age_min_min"):
+    for k in ("mig_vol_usd", "mig_age_min_min"):
         assert USER_KEYS["pump_bm_" + k][1] == 0.0 and k in BM_REAL_RULES and USER_KEYS["pump_bmr_" + k][1] == 0.0
     html = open("web/app.html", encoding="utf-8").read()
-    assert 'data-cfg="pump_bm_mig_vol_sol"' in html and 'data-cfg="pump_bm_mig_age_min_min"' in html
+    assert 'data-cfg="pump_bm_mig_vol_usd"' in html and 'data-cfg="pump_bm_mig_age_min_min"' in html
+
+
+def test_analise_das_carteiras_para_quando_o_token_e_descartado(tmp_path):
+    """0.32.551 (pedido do dono): token descartado do BOOST (fora para todo mundo) não gasta mais a Alchemy."""
+    from tests.test_boostmig import Svc, _pf
+    from app.hub import PumpHub
+    pf = _pf(tmp_path)
+    now = time.time()
+    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
+    b = bm.on_migration({"mint": M, "pool": "pump-amm"}, now - 30)
+    hub = PumpHub.__new__(PumpHub)
+    hub.bm, hub.system_keys, hub.engines = bm, {"alchemy_api_key": "k" * 20}, {"u1": pf}
+
+    async def go():
+        parada = asyncio.Event()
+
+        async def analise():
+            try:
+                await asyncio.sleep(30)
+            finally:
+                parada.set()
+        st = hub.sybil_state()
+        st["rodando"], st["fase"] = M, "a"
+        st["task"] = asyncio.create_task(analise())
+        await asyncio.sleep(0)
+        b["sybil_want"] = now
+        b["users"] = {"u1": {"estado": "esperar", "motivo": "observando", "real": {"estado": "esperar"}}}
+        PumpHub.sybil_tick(hub, now)
+        assert st["rodando"] == M                                             # ainda no páreo: continua
+        b["users"]["u1"]["estado"] = "fora"
+        PumpHub.sybil_tick(hub, now)
+        assert st["rodando"] == M                                             # a REAL ainda espera
+        b["users"]["u1"]["real"]["estado"] = "fora"
+        PumpHub.sybil_tick(hub, now)
+        await asyncio.wait_for(parada.wait(), 1)
+        assert st["rodando"] is None and b["sybil"]["parado"] and "descartado" in b["sybil"]["motivo"]
+        PumpHub.sybil_tick(hub, now)
+        assert st["rodando"] is None                                          # não volta para a fila
+    asyncio.run(go())

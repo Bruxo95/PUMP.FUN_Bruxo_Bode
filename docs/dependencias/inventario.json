@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "ef8462361e0463ffabe56f8deea3d73b8ca55801",
-    "application_version": "0.32.550 · 2026-11-29 · Comparar: regras da REAL do BOOST também avisam e ficam em laranja quando a outra pessoa muda",
+    "repository_reference": "5ffdaec4ed586cd1634a28b588e5ea59e4a7c9ca",
+    "application_version": "0.32.551 · 2026-11-29 · BOOST: volume dos migrados em US$ (5 min) e Alchemy para no token descartado",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "4dafc2e08addcf3db095c96dfab8f59d7d8317bbf1c067831dea168e1fb7a349",
+      "app/version.py": "f56e5d874845a0a21d2dbc604c89be838206ab11cdbf255caa1196dea6fa70a6",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "a5e555204595392f340d2e1aa80c811bf12ade7bddaecef7f6f3f04c5635c953",
+      "web/app.html": "490c1f1ce63e8f2a151ba04631f05c9cc7b9c6361edcb9ddfae046edb990b072",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.0",
+        "version": "5.0.1",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "511dbcedad81eb12e1a32026c15dfc2a42775752dc5f4b0afc5200c70f392d46"
+  "pdf_sha256": "2c77d28a14eb2dda8a633eeef0f525c2d7c77c3482604c762d04ba8ca0d73277"
 }

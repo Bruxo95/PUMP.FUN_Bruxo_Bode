@@ -2126,7 +2126,7 @@ class PumpHub:
                     u.update(estado="entrou", motivo=(f"entrou com {now - b['t0']:.0f} s de vida (token novo)" if novo
                                                       else f"entrou em {bm.progress(b, now):.0f}% do BOOST"), t=now)
                     b.setdefault("entry", {"prog": round(bm.progress(b, now), 1), "idade_s": round(now - b["t0"], 1), "vol_m5": b.get("vol_m5"),
-                                           "vol_pool_1m": boostmig.BoostMig.pool_vol(b, now), "buys_m5": b.get("buys_m5"), "sells_m5": b.get("sells_m5"),
+                                           "vol_pool_usd": bm.pool_vol_usd(b, now), "buys_m5": b.get("buys_m5"), "sells_m5": b.get("sells_m5"),
                                            "trend_pct": b.get("trend_pct"), "drawdown_pct": b.get("drawdown_pct"), "mcap_sol": b.get("mcap_sol")})
                     pos.append({"mint": m, "real": leg == "real" or later, "origem": "boostmig"})   # "later": já contada em bm_sim_after
                     bm.dirty.add(m)
@@ -2284,6 +2284,22 @@ class PumpHub:
         key = self.system_keys.get("alchemy_api_key")
         if not key or not boostmig.SYBIL_ON:
             return
+        # 0.32.551 (pedido do dono, 29/11: "se for descartado o token do BOOST, parar a consulta"): token que ficou fora para todo
+        # mundo não gasta mais a Alchemy — a análise em andamento para na hora e o token sai da fila
+        def descartado(x):
+            us = x.get("users") or {}
+            ests = [u.get("estado") for u in us.values()] + [u["real"].get("estado") for u in us.values() if isinstance(u.get("real"), dict)]
+            ests = [e for e in ests if e]
+            return bool(ests) and all(e == "fora" for e in ests)
+        cur = bm.items.get(st["rodando"]) if st.get("rodando") else None
+        if cur is not None and st.get("task") is not None and descartado(cur):
+            st["task"].cancel()
+            st["rodando"] = None
+            self.__dict__.setdefault("_sy_states", {}).pop(cur["mint"], None)
+            if not cur.get("sybil"):
+                cur["sybil"] = {"t": round(time.time()), "nivel": "sem dados", "parado": True, "cedo": bool(cur.get("sybil_cedo")),
+                                "motivo": "a análise parou: o token foi descartado do BOOST"}
+            bm.dirty.add(cur["mint"])
         if st["rodando"] and st.get("fase") == "b" and st.get("task") is not None and any(
                 x.get("sybil_want") and not x.get("sybil") for x in bm.items.values()):
             st["task"].cancel()                                # 0.32.445: token para comprar chegou → para a pendência na hora
@@ -2298,7 +2314,7 @@ class PumpHub:
         def novos(t):
             # 0.32.434 (pedido do dono, para economizar a Alchemy): só o token que passou em todos os filtros e está para ser
             # comprado (sybil_want, marcado em _bm_user) — DEV scam, descartado ou parado nos filtros não gasta nenhuma consulta
-            return [x for x in bm.items.values() if x.get("sybil_want") and not x.get("sybil") and x.get("sybil_tries", 0) < 3
+            return [x for x in bm.items.values() if x.get("sybil_want") and not x.get("sybil") and x.get("sybil_tries", 0) < 3 and not descartado(x)
                     and t - x["t0"] <= boostmig.JANELA_S and x.get("sybil_retry_t", 0) <= t
                     and t < float(x.get("sybil_dl") or float("inf"))]          # 0.32.486: passou do prazo, não consulta mais
         cand = novos(now) if len(st["feitos"]) < int(boostmig.SYBIL_MAX_H) else []
@@ -2349,7 +2365,7 @@ class PumpHub:
                     self.bm_wake()                     # 0.32.445: decide a compra já, sem esperar a volta de 3 s
             st["task"] = asyncio.create_task(run_a())
             return
-        pend = [m for m, x in states.items() if x["pend"] and m in bm.items]
+        pend = [m for m, x in states.items() if x["pend"] and m in bm.items and not descartado(bm.items[m])]
         if not pend:
             return
         m = max(pend, key=lambda k: bm.items[k]["t0"])         # entre as pendências, também a mais nova primeiro
@@ -2508,7 +2524,7 @@ class PumpHub:
         now = time.time()
         return {"progress": round(self.bm.progress(b, now), 1), "faltam_s": max(0, round(b["t0"] + boostmig.JANELA_S - now)),
                 "buys_m5": b.get("buys_m5"), "sells_m5": b.get("sells_m5"), "growth_pct": boostmig.BoostMig.buy_growth(b, now),
-                "vol_pool_1m": boostmig.BoostMig.pool_vol(b, now),   # 0.32.543: SOL que passou pelo pool no último minuto
+                "vol_pool_usd": self.bm.pool_vol_usd(b, now),   # 0.32.551: US$ que passaram pelo pool nos últimos 5 min (blockchain)
                 "trend_pct": b.get("trend_pct"), "drawdown_pct": b.get("drawdown_pct"), "mcap_sol": b.get("mcap_sol"),
                 "top10_pct": b.get("top10_pct"), "track": b.get("track")}
 

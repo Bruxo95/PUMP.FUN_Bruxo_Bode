@@ -109,7 +109,7 @@ SOL_MINT = "So11111111111111111111111111111111111111112"
 QUOTE_LAMPORTS = 10_000_000        # 0,01 SOL: cotação de compra da observação (como no original)
 POOL_TRIES = 4                     # 0.32.483: tentativas de achar as contas do pool pela transação da migração
 POOL_EVERY_S = 1.5                 # 0.32.483: preço do pool direto da blockchain (uma consulta para todos os tokens)
-POOL_VOL_WIN_S = 60.0              # 0.32.543: janela do volume em SOL do pool (regra de volume mínimo dos migrados)
+POOL_VOL_WIN_S = 300.0             # 0.32.551 (pedido do dono): volume dos últimos 5 min (era 1 min na 0.32.543)
 
 
 def vaults_from_tx(tx: dict | None, mint: str) -> dict | None:
@@ -1165,6 +1165,17 @@ class BoostMig:
             return None
         return round(sum(x[1] for x in (b.get("volq") or []) if x[0] >= now - win_s), 4)
 
+    def sol_usd(self) -> float:
+        try:
+            return float(getattr(self.svc, "sol_usd", 0) or 0)
+        except Exception:
+            return 0.0
+
+    def pool_vol_usd(self, b: dict, now: float) -> float | None:
+        """0.32.551: volume do pool nos últimos 5 min em US$ (SOL que passou pelo pool × preço do SOL)."""
+        v, px = self.pool_vol(b, now), self.sol_usd()
+        return None if v is None or px <= 0 else round(v * px, 2)
+
     def decide(self, c, b: dict, now: float, abertas_nomes: set, ja_aberto: int) -> tuple[str, str]:
         """Os filtros do guia, na ordem, com os limites DESTE usuário. Devolve (estado, motivo):
         "entrar", "esperar" (volta a olhar na próxima volta) ou "fora" (descartado de vez)."""
@@ -1259,14 +1270,15 @@ class BoostMig:
         mb = int(g("pump_bm_min_buys", 100))
         if mb > 0 and int(b.get("buys_m5") or 0) < mb:
             return "esperar", f"aguardando compras: {int(b.get('buys_m5') or 0)} de {mb} nos últimos 5 min"
-        vmin = float(g("pump_bm_mig_vol_sol", 0) or 0)
+        vmin = float(g("pump_bm_mig_vol_usd", 0) or 0)
         if vmin > 0 and b.get("kind") != "novo":
-            # 0.32.543 (pedido do dono, HAKIMI 29/11): volume mínimo em SOL no pool (blockchain) no último minuto
-            vs = self.pool_vol(b, now)
-            if vs is None:
-                return "esperar", "volume no pool: aguardando a 1ª leitura do pool"
-            if vs < vmin:
-                return "esperar", f"volume no pool {vs:.2f} de {vmin:g} SOL no último minuto"
+            # 0.32.543 (pedido do dono, HAKIMI 29/11): volume mínimo no pool (blockchain). 0.32.551 (pedido do dono): em US$ e nos
+            # últimos 5 min. Abaixo do mínimo o token espera; se não bater até o fim da janela de entrada do BOOST, fica fora.
+            vu = self.pool_vol_usd(b, now)
+            if vu is None:
+                return "esperar", "volume no pool: aguardando a 1ª leitura do pool" if b.get("q_last") is None else "volume no pool: aguardando o preço do SOL"
+            if vu < vmin:
+                return "esperar", f"volume no pool US$ {vu:,.0f} de US$ {vmin:,.0f} nos últimos 5 min".replace(",", ".")
         mx = float(g("pump_bm_max_top10", 35))
         if mx and b.get("top10_pct") is not None and b["top10_pct"] > mx:
             return "esperar", f"10 maiores com {b['top10_pct']:.0f}% (máximo {mx:.0f}%)"
@@ -1327,6 +1339,10 @@ class BoostMig:
                 "safety_why", "trend_pct", "drawdown_pct", "buys_m5", "sells_m5", "mcap_sol", "track", "result", "top10_pct", "entry",
                 "kind", "vol_m5", "boost_pago", "buys_src", "novo_info", "novo_add_s", "born_t", "sybil_want", "sybil_dl", "name_src", "name_s")
         out = {k: b.get(k) for k in keep}
+        try:                                   # 0.32.551: volume do pool em US$ nos últimos 5 min (lista e cartões do BOOST)
+            out["vol_pool_usd"] = self.pool_vol_usd(b, self.clock())
+        except Exception:
+            out["vol_pool_usd"] = None
         from .sybil import compact
         out["sybil"] = compact(b.get("sybil"))
         return out
