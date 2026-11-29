@@ -9,3 +9,10 @@ def test_rodada_da_carteira_dona_e_nome_clicavel():
     assert 'const dono = key === "real";' in r and "const all = bmNextTrades(dono);" in r
     assert "cur = vis(cur);" in r and "bmNextOld(vis(rest))" in r
     assert 'data-fxmint="' in js and 'closest("[data-fxmint]")' in js
+
+
+def test_cartao_inteiro_e_resultado_real_na_simulacao():
+    """0.32.556 (dono, 29/11: "clicar no bloco todo"; "o seu lucro REAL seria X em vez de Y")."""
+    js = pathlib.Path("web/app.js").read_text(encoding="utf-8")
+    assert '" bmnx-go" : "") + \'"\' + go' in js
+    assert "seu resultado REAL seria" in js

@@ -1650,3 +1650,4 @@ section[data-view="boost"] .bmtabs button{flex:none}
 .bmnx-coin{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}.bmnx-coin:hover{text-decoration-style:solid}
 .navsub #navGrp svg{display:none}
 .cmpbar-dif{border-color:var(--warn)!important}
+.bmnx-go{cursor:pointer;transition:border-color .15s,background .15s}.bmnx-go:hover,.bmnx-go:focus-visible{border-color:var(--info);background:#16181d;outline:none}

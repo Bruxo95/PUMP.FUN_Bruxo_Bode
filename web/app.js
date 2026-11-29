@@ -1950,7 +1950,9 @@
       // 0.32.552 (dono, 29/11: "clicar no nome da moeda mostra o FICTÍCIA × REAL"): o nome abre a janela daquela moeda
       res = '<div class="bmnx-r ' + cls(v) + '"><em>' + nome + (t.symbol ? ' · <button type="button" class="bmnx-coin" data-fxmint="' + esc(t.mint || "") + '" title="ver FICTÍCIA × REAL desta moeda">' + esc(t.symbol) + "</button>" : "") + "</em><strong>" + (v > 0 ? "+" : "") + s4(v) + " SOL</strong>" + (solUsd(v) ? "<strong>" + solUsd(v) + "</strong>" : "") + "</div>";
     }
-    return '<div class="bmnx ' + cl + (feito ? " feito" : "") + '"><small>' + top + "</small><b>" + bmNum(sol) + " SOL</b>" + (bmUsd(sol) ? "<i>" + bmUsd(sol) + "</i>" : "") + "<span>" + (feito ? "✓ feito" : bot) + "</span>" + res + "</div>";
+    // 0.32.556 (dono, 29/11: "clicar no bloco todo abre o FICTÍCIA × REAL"): o cartão inteiro de um trade feito abre a janela da moeda
+    const go = t && t.mint && !t.aberto ? ' data-fxmint="' + esc(t.mint) + '" role="button" tabindex="0" title="ver FICTÍCIA × REAL desta moeda"' : "";
+    return '<div class="bmnx ' + cl + (feito ? " feito" : "") + (go ? " bmnx-go" : "") + '"' + go + '><small>' + top + "</small><b>" + bmNum(sol) + " SOL</b>" + (bmUsd(sol) ? "<i>" + bmUsd(sol) + "</i>" : "") + "<span>" + (feito ? "✓ feito" : bot) + "</span>" + res + "</div>";
   }
   function bmNextOld(rest) {
     const rodadas = []; let g = [];
@@ -2008,6 +2010,7 @@
     M.setAttribute("aria-expanded", String(BMN_MORE));
   }
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#bmNextM")) { BMN_MORE = !BMN_MORE; renderBmNext(); } });
+  document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".bmnx-go")) { e.preventDefault(); e.target.click(); } });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-fxmint]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -2752,10 +2755,15 @@
         '<td class="mono">' + (extra ? "+" + sol(extra * 2) + "<small>por trade (compra + venda)</small>" : '<span class="muted">o de hoje</span>') + "</td>" +
         '<td class="mono">' + fmt(novo) + (novo < rede ? "<small>" + (nome === "Como foi" ? "" : "mesmo piso nas 3 opções · ") + "até " + fmt(rede - novo) + " mais rápido</small>" : "<small>medido</small>") + "</td>" +
         '<td class="' + ((CH[nome] || [])[1] || "") + '">' + ((CH[nome] || ["–"])[0]) + "</td>" +
-        '<td class="mono ' + vale + '">' + (ganhoSol != null && novo < rede ? "≈ " + s4(ganhoSol) + " SOL<small>" + f(ganhoPct, 1) + "% de preço · máximo, igual nas 3 · " + (vale === "up" ? "compensaria" : "não compensaria") + "</small>" : '<span class="muted">–</span>') + "</td></tr>";
+        '<td class="mono ' + vale + '">' + (ganhoSol != null && novo < rede ? "≈ " + s4(ganhoSol) + " SOL<small>" + f(ganhoPct, 1) + "% de preço · máximo, igual nas 3 · " + (vale === "up" ? "compensaria" : "não compensaria") + "</small>" +
+          // 0.32.556 (dono, 29/11: "explicar melhor o 22,9%: o seu lucro REAL seria X em vez de Y"): o resultado desta compra REAL
+          // refeito com a economia no preço menos a taxa a mais (compra + venda)
+          (x.r.pnl_sol != null ? "<small>seu resultado REAL seria <b class=\"" + cls(+x.r.pnl_sol + ganhoSol - extra * 2) + "\">" + (+x.r.pnl_sol + ganhoSol - extra * 2 >= 0 ? "+" : "") + s4(+x.r.pnl_sol + ganhoSol - extra * 2) + " SOL</b> em vez de <b>" + (+x.r.pnl_sol >= 0 ? "+" : "") + s4(+x.r.pnl_sol) + " SOL</b></small>" : "") : '<span class="muted">–</span>') + "</td></tr>";
     };
     return '<div class="fxsim"><b>Simulação nesta compra: e se pagasse mais para entrar mais rápido?</b>' +
       '<p class="small muted">A rede levou <b>' + fmt(rede) + "</b>. Hoje a taxa de prioridade é <b>" + s4(prio) + " SOL</b> por transação" + (ritmo != null ? "; nesta moeda o preço subia cerca de <b>" + f(ritmo, 1) + "% por segundo</b> (a REAL pagou " + (pp >= 0 ? "+" : "") + f(pp, 1) + "% a mais em " + f(atraso, 0) + " s)" : "") + ".</p>" +
+      // 0.32.556: em palavras, de onde sai o "% de preço" da última coluna
+      (ritmo != null && pp > 0 ? '<p class="small">Como ler: a REAL entrou <b>' + f(atraso, 1) + " s</b> depois da FICTÍCIA e pagou <b>" + f(pp, 1) + "% mais caro</b> por token. Se a rede levasse ~650 ms em vez de " + fmt(rede) + ", a REAL chegaria mais cedo e pagaria menos: o \"% de preço\" é essa diferença, e \"seu resultado REAL seria\" é o lucro desta compra refeito com ela, já descontada a taxa a mais. É o melhor caso (teto); não é garantido.</p>" : "") +
       // 0.32.547 (dono, 29/11: "o 10× aumenta em cima do 5×? o envio rápido soma 33,8 em cima?"): o teto é o mesmo nas três; dito antes da tabela
       '<p class="fxsimpiso"><b>Não somam:</b> as três opções param no mesmo teto de <b>~650 ms</b> (o bloco seguinte da Solana). Por isso o tempo e a economia são iguais nas três: é o <b>máximo</b> que dava para ganhar nesta compra. Pagar 10× não é "5× + um extra"; é uma ou outra. O que muda entre elas é só o <b>custo</b> e a <b>chance</b> de chegar perto desse teto.</p>' +
       '<div class="tbl-wrap"><table class="daytbl nocard fxsimt"><thead><tr><th>Opção</th><th>Taxa por transação</th><th>Custo a mais</th><th>Rede (melhor caso)</th><th>Chance de chegar perto do piso</th><th>Economia no preço (melhor caso)</th></tr></thead><tbody>' +

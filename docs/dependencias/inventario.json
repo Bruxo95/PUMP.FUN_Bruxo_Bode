@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "717d747662d941d70e14123f4eefc5006afd6002",
-    "application_version": "0.32.555 · 2026-11-29 · Menu: clicar de novo em BOOST ou Limpeza esconde e mostra o submenu",
+    "repository_reference": "eff4cbde96f3ef6e9ac30c1dc4838645fa28d62e",
+    "application_version": "0.32.556 · 2026-11-29 · Simulação diz o resultado REAL que teria; cartão inteiro dos Próximos trades abre o FICTÍCIA × REAL",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "76f30ace9ad70a284a7f58877f955b74290c0fb1224a3efe4477df8b621b2161",
+      "app/version.py": "8628f26a61768e0c7165c117201cedcb48b56cc0e2e8038c62f70182745c0911",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "cdf4924c4648a7820fcb09558121152791b6bfa17d4a6091b5c0c72e4a5083cc"
+  "pdf_sha256": "104c85f270890e9301081147578e31948c3cce78c0090d9d7281e9908b23f783"
 }

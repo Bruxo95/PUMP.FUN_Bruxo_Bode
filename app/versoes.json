@@ -3530,6 +3530,11 @@
    "versao": "0.32.555",
    "inicio": "2026-11-29T19:00:00+00:00",
    "titulo": "Menu: clicar de novo em BOOST ou Limpeza esconde e mostra o submenu"
+  },
+  {
+   "versao": "0.32.556",
+   "inicio": "2026-11-29T19:40:00+00:00",
+   "titulo": "Simulação diz o resultado REAL que teria; cartão inteiro dos Próximos trades abre o FICTÍCIA × REAL"
   }
  ]
 }
