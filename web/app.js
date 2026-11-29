@@ -2577,11 +2577,17 @@
     const seg = t.opened ? Math.max(0, t.closed - t.opened) : null;
     return '<small class="pertm">' + (t.opened ? "comprou " + hm(t.opened) + " → " : "") + "vendeu " + hm(t.closed) + (seg != null ? " · " + hms(seg) : "") + (t.sol_in ? " · " + s4(t.sol_in) + " SOL" : "") + "</small>";
   }
-  function perInvLine(p, preco) {
-    const inv = +p.investido_sol || 0, r = +p.saldo_sol || 0; if (!p.trades || !inv) return "";
-    const d = (v) => (preco ? usd(Math.abs(v) * preco, 2) : s4(Math.abs(v)) + " SOL"), pct = r / inv * 100, up = r >= 0;
-    return '<p class="perinv ' + (up ? "pos" : "neg") + '">' + (p.fechado ? "Neste dia" : "Hoje") + " você investiu <b>" + d(inv) + "</b> <small>(" + s4(inv) + " SOL)</small> e " +
-      (up ? "ganhou" : "perdeu") + ' <b class="' + (up ? "up" : "down") + '">' + d(r) + "</b> <small>(" + sg(r, " SOL") + ')</small> = <b class="' + (up ? "up" : "down") + '">' + (up ? "+" : "−") + f(Math.abs(pct), 1) + "%</b> do valor investido no dia.</p>";
+  // 0.32.536 (pedido do dono, 29/11: "eu não investi $350, aposto 0,10, ganho e reaposto os mesmos 0,10"): o % principal é sobre
+  // a CARTEIRA do começo do dia; as entradas, o valor médio e o máximo em jogo ao mesmo tempo dizem o que foi apostado de verdade.
+  // A soma das entradas vira "girou" (o mesmo SOL entra várias vezes).
+  function perInvLine(p, preco, ini) {
+    const inv = +p.investido_sol || 0, r = +p.saldo_sol || 0; if (!p.trades) return "";
+    const d = (v) => (preco ? usd(Math.abs(v) * preco, 2) : s4(Math.abs(v)) + " SOL"), up = r >= 0, cl = up ? "up" : "down", sgn = up ? "+" : "−";
+    const pctW = ini > 0 ? r / ini * 100 : null, med = inv / p.trades, jogo = +p.em_jogo_max_sol || 0;
+    return '<div class="perinv ' + (up ? "pos" : "neg") + '"><p>' + (p.fechado ? "Neste dia" : "Hoje") + " você " + (up ? "ganhou" : "perdeu") + ' <b class="' + cl + '">' + d(r) + "</b> <small>(" + sg(r, " SOL") + ")</small>" +
+      (pctW != null ? ' = <b class="' + cl + '">' + sgn + f(Math.abs(pctW), 1) + "% da carteira</b> <small>(começou o dia com " + s4(ini) + " SOL)</small>" : "") + ".</p>" +
+      '<p class="perinv2"><b>' + p.trades + "</b> entrada" + (p.trades > 1 ? "s" : "") + " de cerca de <b>" + s4(med) + " SOL</b>" +
+      (jogo ? " · no máximo <b>" + s4(jogo) + " SOL em jogo ao mesmo tempo</b>" : "") + ' · <span class="muted">o dinheiro girou ' + s4(inv) + " SOL no dia (o mesmo SOL entra várias vezes)</span></p></div>";
   }
   function perCard(p, anchor) {
     const velho = !!p.antes_do_recomeco, delta = p.saldo_carteira_sol == null ? p.saldo_sol || 0 : p.saldo_carteira_sol;     // 0.32.465
@@ -2594,12 +2600,12 @@
     // não se misturar com o outro.
     const lado = !p.trades ? "zero" : (p.saldo_sol || 0) >= 0 ? "pos" : "neg";
     return '<section class="percard ' + lado + (p.fechado ? "" : " now") + '"><header><span class="pernum">' + p.rotulo + '</span><h3>Período ' + p.rotulo + '</h3><span class="muted">' + dia + '</span><span class="muted small perhoras">' + perHoras(p) + "</span>" +
-      (p.fechado ? '<span class="tag neutral">ENCERRADO</span>' : '<span class="tag win">EM ANDAMENTO</span>') + '<span class="sp"></span><b class="perres">' + (p.trades ? sg(p.saldo_sol, " SOL") + res(p.saldo_sol) : '<span class="muted">sem trades</span>') + "</b></header>" + perInvLine(p, preco) +
+      (p.fechado ? '<span class="tag neutral">ENCERRADO</span>' : '<span class="tag win">EM ANDAMENTO</span>') + '<span class="sp"></span><b class="perres">' + (p.trades ? sg(p.saldo_sol, " SOL") + res(p.saldo_sol) : '<span class="muted">sem trades</span>') + "</b></header>" + perInvLine(p, preco, ini) +
       '<div class="perg">' +
       kp("Carteira no início", ini == null ? "–" : bal(ini), velho ? "antes do recomeço da carteira" : ini == null ? "carteira REAL: saldo do começo não é guardado" : p.recomecou_em ? "recomeçada em " + esc(dt(p.recomecou_em)) : "") +
       kp("Carteira no fim", fim == null ? "–" : bal(fim), cp == null ? "" : pc(cp) + " no período") +
-      kp("Resultado do BOOST", p.trades ? sg(p.saldo_sol, "") + " SOL" + res(p.saldo_sol) : "–", p.pct_sobre_investido == null ? "" : pc(p.pct_sobre_investido) + " sobre o investido (" + s4(p.investido_sol) + " SOL)") +
-      kp("Trades", String(p.trades), (p.acerto == null ? "" : p.acerto + "% de acerto") + (p.investido_sol ? '<small class="perusd muted">investido ' + s4(p.investido_sol) + " SOL ≈ " + usdN(p.investido_sol) + "</small>" : "")) +
+      kp("Resultado do BOOST", p.trades ? sg(p.saldo_sol, "") + " SOL" + res(p.saldo_sol) : "–", (ini > 0 && p.trades ? pc((p.saldo_sol || 0) / ini * 100) + " da carteira" : "") + (p.investido_sol ? '<small class="perusd muted">girou ' + s4(p.investido_sol) + " SOL no dia</small>" : "")) +
+      kp("Trades", String(p.trades), (p.acerto == null ? "" : p.acerto + "% de acerto") + (p.trades && p.investido_sol ? '<small class="perusd muted">entradas de ~' + s4(p.investido_sol / p.trades) + " SOL" + (p.em_jogo_max_sol ? " · máx. " + s4(p.em_jogo_max_sol) + " SOL em jogo" : "") + "</small>" : "")) +
       kp("Acertos", '<span class="up">' + p.ganhos + "</span>", p.ganhos ? "soma dos ganhos <b class=\"up\">+" + f(p.pct_ganhos_soma, 1) + "%</b> · " + sg(p.ganhos_sol, " SOL") + res(p.ganhos_sol) : "", p.ganhos ? perCoins(p, true) : "") +
       kp("Erros", '<span class="down">' + p.perdas + "</span>", p.perdas ? "soma das perdas <b class=\"down\">" + f(p.pct_perdas_soma, 1) + "%</b> · " + sg(p.perdas_sol, " SOL") + res(p.perdas_sol) : "", p.perdas ? perCoins(p, false) : "") +
       kp("Melhor trade", p.melhor ? esc(p.melhor.symbol || "") : "–", p.melhor ? sg(p.melhor.sol, " SOL") + " (" + pc(p.melhor.pct) + ")" + res(p.melhor.sol) : "") +

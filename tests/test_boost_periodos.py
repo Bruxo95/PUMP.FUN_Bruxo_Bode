@@ -66,3 +66,13 @@ def test_horarios_usa_a_hora_da_compra_e_junta_horas_seguidas():
     assert boostperiodos.horarios([(_t(24, 11, 2).timestamp(), t)])["melhor"]["hora"] == 10
     assert boostperiodos.faixas({5, 0, 1, 23}) == [[0, 2], [5, 6], [23, 24]]
     assert boostperiodos.horarios([]) is None
+
+
+def test_em_jogo_ao_mesmo_tempo():
+    """0.32.536 (pedido do dono, 29/11): o máximo em jogo ao mesmo tempo, não a soma de todas as entradas."""
+    from app.boostperiodos import em_jogo_max
+    iso = lambda t: __import__("datetime").datetime.fromtimestamp(t, __import__("datetime").timezone.utc).isoformat()
+    L = [(110, {"sol_in": 0.1, "opened_at": iso(100)}), (130, {"sol_in": 0.1, "opened_at": iso(120)}),      # uma depois da outra
+         (150, {"sol_in": 0.13, "opened_at": iso(125)})]                                                      # junto com a 2ª
+    assert em_jogo_max(L) == 0.23
+    assert em_jogo_max([(110, {"sol_in": 0.1, "opened_at": iso(100)}), (120, {"sol_in": 0.1, "opened_at": iso(110)})]) == 0.1

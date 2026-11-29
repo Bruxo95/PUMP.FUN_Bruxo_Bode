@@ -1537,4 +1537,6 @@ tr.apig.open .apich{transform:rotate(90deg)}
 .bmsolnote.both{border:1px dashed var(--line,#2a2f3a);background:transparent}
 .bmrsolnote{margin:2px 0 8px;padding:6px 10px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,.08);line-height:1.5}
 .bmrsolnote.ok{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.08)}
+/* 0.32.536: frase do período em duas linhas (resultado sobre a carteira · o que foi apostado de verdade) */
+div.perinv p{margin:0}div.perinv .perinv2{margin-top:4px;font-size:13.5px;color:var(--text)}
 

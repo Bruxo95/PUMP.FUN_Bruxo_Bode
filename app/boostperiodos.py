@@ -34,6 +34,24 @@ def _open(t: dict) -> float | None:
         return None
 
 
+def em_jogo_max(L) -> float:
+    """0.32.536 (pedido do dono, 29/11: "eu não investi 350, aposto 0,10 e reaposto"): o máximo de SOL em posições abertas AO
+    MESMO TEMPO no período (soma das entradas que se sobrepõem). Trade sem hora de abertura conta só no instante em que fechou."""
+    ev = []
+    for c, t in L:
+        v = float(t.get("sol_in") or 0)
+        if v <= 0:
+            continue
+        o = _open(t)
+        ev.append((o if o is not None and o <= c else c, 1, v))
+        ev.append((c, 0, v))                          # na mesma hora, fecha antes de abrir (não soma a que já saiu)
+    cur = best = 0.0
+    for _t, kind, v in sorted(ev):
+        cur = cur + v if kind else cur - v
+        best = max(best, cur)
+    return round(best, 6)
+
+
 def faixas(horas) -> list[list[int]]:
     """Horas soltas viram faixas seguidas: [0, 1, 5] → [[0, 2], [5, 6]] (o fim é a hora em que a faixa termina)."""
     out: list[list[int]] = []
@@ -143,7 +161,7 @@ def build(trades: list[dict], aba_of, now: float | None = None, since: float | N
             "n": i + 1, "rotulo": f"{i + 1:02d}", "dia": d.isoformat(), "ini": ini, "fim": fim, "fechado": now >= fim,
             "trades": len(L), "ganhos": len(ganhos), "perdas": len(perdas),
             "acerto": round(len(ganhos) / len(L) * 100) if L else None,
-            "saldo_sol": round(sum(g), 6), "investido_sol": round(inv, 6),
+            "saldo_sol": round(sum(g), 6), "investido_sol": round(inv, 6), "em_jogo_max_sol": em_jogo_max(L),
             "pct_sobre_investido": round(sum(g) / inv * 100, 2) if inv else None,
             "pct_ganhos_soma": round(sum(ganhos), 2), "pct_perdas_soma": round(sum(perdas), 2),
             "ganhos_sol": round(sum(x for x in g if x > 0), 6), "perdas_sol": round(sum(x for x in g if x <= 0), 6),

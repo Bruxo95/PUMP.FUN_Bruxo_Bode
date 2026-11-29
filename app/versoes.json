@@ -3430,6 +3430,11 @@
    "versao": "0.32.535",
    "inicio": "2026-11-29T02:10:00+00:00",
    "titulo": "BOOST: Regras explicam quem manda na REAL, aba REAL apagada quando não vale e Comparar depois dos números"
+  },
+  {
+   "versao": "0.32.536",
+   "inicio": "2026-11-29T02:50:00+00:00",
+   "titulo": "Histórico dos períodos: ganho em % da carteira, entradas e máximo em jogo no lugar do investido"
   }
  ]
 }
