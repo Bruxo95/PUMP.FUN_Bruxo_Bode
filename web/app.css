@@ -1509,4 +1509,21 @@ tr.apig.open .apich{transform:rotate(90deg)}
 .rgbody>.field{margin:0;padding:10px 0;border-top:1px solid rgba(255,255,255,.05)}
 .rgbody>#realTabs{grid-column:1/-1}
 @media (max-width:560px){.rgbody{grid-template-columns:1fr;padding:4px 12px 12px}.rgt{min-width:0}}
+/* 0.32.534: topo do BOOST em 3 blocos (Ligar · Horário da REAL · Proteção) e a linha da chave geral da REAL */
+.bmctl{display:grid;grid-template-columns:minmax(300px,1.3fr) minmax(260px,1fr) minmax(200px,.8fr);gap:10px;width:100%;margin-top:10px}
+.bmp{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line,#2a2f3a);border-radius:12px;background:rgba(255,255,255,.02);min-width:0}
+.bmp-t{font-size:12px;letter-spacing:.02em;color:var(--muted)}
+.bmp .jtsw{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}.bmp .jtsw>.small{flex:1 1 140px;min-width:0}.bmp .jtsw>.btn{flex:none;white-space:nowrap}
+.bmctl .bmsched{display:flex;width:auto}
+.bmp-pan .bmpanic{align-self:flex-start}
+.bmrealst{font-size:13px;line-height:1.5;padding:7px 10px;border-radius:10px;border:1px solid var(--line,#2a2f3a)}
+.bmrealst .btn{margin:4px 0 0}
+.bmrealst.bad{border-color:#ef4444;background:rgba(239,68,68,.12);color:#fecaca;animation:bmst 1.6s ease-in-out infinite}
+.bmrealst.warn{border-color:#f59e0b;background:rgba(245,158,11,.10)}
+.bmrealst.ok{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.08)}
+.bmrealst.neu{color:var(--muted)}
+@keyframes bmst{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px rgba(239,68,68,.35)}}
+@media (prefers-reduced-motion:reduce){.bmrealst.bad{animation:none}}
+@media (max-width:1100px){.bmctl{grid-template-columns:1fr 1fr}.bmp-on{grid-column:1/-1}}
+@media (max-width:560px){.bmctl{grid-template-columns:1fr}}
 

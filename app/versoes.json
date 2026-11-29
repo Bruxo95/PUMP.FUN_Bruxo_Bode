@@ -3420,6 +3420,11 @@
    "versao": "0.32.533",
    "inicio": "2026-11-29T00:45:00+00:00",
    "titulo": "Carteiras → Só na REAL em blocos e regras da REAL no comparar, copiar e aviso de mudança"
+  },
+  {
+   "versao": "0.32.534",
+   "inicio": "2026-11-29T01:20:00+00:00",
+   "titulo": "BOOST: topo em blocos e aviso fixo quando falta ligar a chave geral da REAL"
   }
  ]
 }

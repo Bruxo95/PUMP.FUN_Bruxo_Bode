@@ -1467,11 +1467,26 @@
       " · " + S.hora + " de " + S.max_h + " na última hora · " + (S.chamadas || 0) + " pedidos desde que o servidor subiu" + (S.rodando ? " · analisando agora" : "") + (S.pendentes ? " · " + S.pendentes + " carteira(s) na fila" : "") + (S.ritmo_s ? " · 1 pedido a cada " + f(S.ritmo_s, 2) + " s" : "") +
       (S.ultimo ? " · último: " + esc(S.ultimo.symbol || S.ultimo.mint.slice(0, 6)) + " (" + esc(S.ultimo.nivel) + ")" : "") + (S.ultimo_erro ? ' · <span class="down">erro: ' + esc(S.ultimo_erro) + "</span>" : "");
   }
+  // 0.32.534 (pedido do dono, 29/11: "liguei a REAL aqui, avisou que a outra estava desligada, mas eu não fui ligar; tem que ficar
+  // avisando que ainda falta"): no bloco "Ligar o BOOST", a linha diz o tempo todo se a REAL do BOOST compra de verdade e o que falta
+  function bmRealStatus(c, R) {
+    const el = $("bmRealSt"); if (!el) return;
+    const bm = !!c.pump_bm_real, wal = !!R.wallet_configured, geral = !!R.enabled, entra = !!c.pump_bm_on;
+    let cls, html;
+    if (!bm) { cls = "neu"; html = "REAL do BOOST desligada: entradas só na FICTÍCIA."; }
+    else if (!wal) { cls = "bad"; html = "⛔ <b>Falta configurar a carteira REAL.</b> Nada compra na REAL. " + '<button type="button" class="btn sm primary" data-goreal="1">Configurar →</button>'; }
+    else if (!geral) { cls = "bad"; html = "⛔ <b>Falta ligar a chave geral da REAL.</b> Sem ela, nada compra na REAL (nem o BOOST). " + '<button type="button" class="btn sm primary" data-goreal="1">Ligar a chave geral →</button>'; }
+    else if (!entra) { cls = "warn"; html = "⚠️ REAL pronta, mas o \"Entrar sozinho\" está desligado: o BOOST não decide entrar."; }
+    else { cls = "ok"; html = "✅ <b>Comprando na REAL:</b> chave geral ligada e BOOST na REAL ligado."; }
+    if (el.dataset.h !== cls + html) { el.dataset.h = cls + html; el.className = "bmrealst " + cls; el.innerHTML = html; }
+  }
   // 0.32.442 (dono, BRUISER 24/11): "Também na REAL" ligado sem a Execução real ligada (ou sem carteira) não compra nada na REAL
   function bmRealWarn() {
     const el = $("bmRealW"); if (!el) return;
+    // 0.32.534: a chave geral vem de D.real.enabled (o pump_real_enabled não vem nas opções da tela)
     const c = cfg() || {}, R = (D && D.real) || {}, why = !c.pump_bm_real ? "" : !R.wallet_configured ? "a carteira REAL não está configurada"
-      : !c.pump_real_enabled ? "a Execução real (chave geral da carteira REAL) está desligada" : !c.pump_bm_on ? "\"Entrar sozinho (FICTÍCIA)\" está desligado: o BOOST só decide entrar com ele ligado" : "";
+      : !R.enabled ? "a chave geral da REAL (Carteiras → REAL) está desligada" : !c.pump_bm_on ? "\"Entrar sozinho (FICTÍCIA)\" está desligado: o BOOST só decide entrar com ele ligado" : "";
+    bmRealStatus(c, R);
     el.hidden = !why;
     if (why) el.innerHTML = '<div class="cmpbar bmrw"><span>⛔ <b>"Também na REAL" está ligado, mas nada vai comprar na REAL</b>: ' + why + '. As entradas do BOOST ficam só na FICTÍCIA.</span>' +
       (/Execução|carteira/.test(why) ? '<a class="btn sm primary" href="#carteiras" data-gowal="real">Abrir Carteiras → REAL</a>' : "") + "</div>";
