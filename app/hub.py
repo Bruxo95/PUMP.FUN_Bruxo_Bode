@@ -1929,7 +1929,7 @@ class PumpHub:
         finally:
             pf.bm_step_saving = None
 
-    BM_ARM_NEAR = ("observando", "aguardando compras", "10 maiores com", "aguardando cotação")
+    BM_ARM_NEAR = ("observando", "aguardando compras", "10 maiores com", "aguardando cotação", "volume no pool")
 
     def _bm_arm_check(self, pf: PumpFun, m: str, b: dict, uu: dict, legs: list, own: bool, now: float) -> None:
         """0.32.524 (pedido do dono, 28/11: "ir armando a compra"): com a REAL do BOOST ligada, o token que já passou no DEV, na
@@ -2125,7 +2125,8 @@ class PumpHub:
                 elif ok:
                     u.update(estado="entrou", motivo=(f"entrou com {now - b['t0']:.0f} s de vida (token novo)" if novo
                                                       else f"entrou em {bm.progress(b, now):.0f}% do BOOST"), t=now)
-                    b.setdefault("entry", {"prog": round(bm.progress(b, now), 1), "idade_s": round(now - b["t0"], 1), "vol_m5": b.get("vol_m5"), "buys_m5": b.get("buys_m5"), "sells_m5": b.get("sells_m5"),
+                    b.setdefault("entry", {"prog": round(bm.progress(b, now), 1), "idade_s": round(now - b["t0"], 1), "vol_m5": b.get("vol_m5"),
+                                           "vol_pool_1m": boostmig.BoostMig.pool_vol(b, now), "buys_m5": b.get("buys_m5"), "sells_m5": b.get("sells_m5"),
                                            "trend_pct": b.get("trend_pct"), "drawdown_pct": b.get("drawdown_pct"), "mcap_sol": b.get("mcap_sol")})
                     pos.append({"mint": m, "real": leg == "real" or later, "origem": "boostmig"})   # "later": já contada em bm_sim_after
                     bm.dirty.add(m)
@@ -2507,6 +2508,7 @@ class PumpHub:
         now = time.time()
         return {"progress": round(self.bm.progress(b, now), 1), "faltam_s": max(0, round(b["t0"] + boostmig.JANELA_S - now)),
                 "buys_m5": b.get("buys_m5"), "sells_m5": b.get("sells_m5"), "growth_pct": boostmig.BoostMig.buy_growth(b, now),
+                "vol_pool_1m": boostmig.BoostMig.pool_vol(b, now),   # 0.32.543: SOL que passou pelo pool no último minuto
                 "trend_pct": b.get("trend_pct"), "drawdown_pct": b.get("drawdown_pct"), "mcap_sol": b.get("mcap_sol"),
                 "top10_pct": b.get("top10_pct"), "track": b.get("track")}
 

@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.542 · 2026-11-29 · Correção: tela do BOOST desmontada (um fechamento a mais no topo) e teste que confere todas as telas**.
-Referência Git na emissão: `447b00affe98fb699a05a9f999c24f8e3b2a4015`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.543 · 2026-11-29 · BOOST (migrados): volume mínimo em SOL no pool e idade mínima na migração**.
+Referência Git na emissão: `7cdd7e5ef800883cabcce9b67beb91d4bee028a2`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado
@@ -91,7 +91,7 @@ Dependências transitivas de JavaScript e pacotes de sistema da imagem não têm
 - Base Docker: `python:3.12-slim` (tag mutável).
 - Python no CI: `3.12`; patch não fixado.
 - Fontes: Inter, JetBrains Mono; versões não declaradas no código.
-- Geração opcional do PDF: ReportLab 5.0.0. Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa. Fora da contagem de execução da aplicação.
+- Geração opcional do PDF: ReportLab 5.0.1. Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa. Fora da contagem de execução da aplicação.
 
 | GitHub Action | Referência declarada |
 |---|---|

@@ -109,6 +109,7 @@ SOL_MINT = "So11111111111111111111111111111111111111112"
 QUOTE_LAMPORTS = 10_000_000        # 0,01 SOL: cotação de compra da observação (como no original)
 POOL_TRIES = 4                     # 0.32.483: tentativas de achar as contas do pool pela transação da migração
 POOL_EVERY_S = 1.5                 # 0.32.483: preço do pool direto da blockchain (uma consulta para todos os tokens)
+POOL_VOL_WIN_S = 60.0              # 0.32.543: janela do volume em SOL do pool (regra de volume mínimo dos migrados)
 
 
 def vaults_from_tx(tx: dict | None, mint: str) -> dict | None:
@@ -1087,6 +1088,18 @@ class BoostMig:
                 continue
             px = (qa / 10 ** v["qd"]) / (ba / 10 ** v["bd"])
             b["pool_t"] = now
+            # 0.32.543 (pedido do dono, HAKIMI 29/11: "regra de volume para os migrados"): volume em SOL lido do próprio pool — a soma
+            # das mudanças do saldo de SOL do pool entre uma leitura e outra (a cada 1,5 s). Compra põe SOL no pool, venda tira; compra e
+            # venda dentro do mesmo 1,5 s se anulam, então é um piso do volume real. Chega desde o 1º segundo (a DexScreener demora minutos).
+            q = qa / 10 ** v["qd"]
+            ql = b.get("q_last")
+            if ql is not None and abs(q - float(ql)) > 1e-9:
+                vq = b.setdefault("volq", [])
+                vq.append([round(now, 1), round(abs(q - float(ql)), 4)])
+                while vq and vq[0][0] < now - 300:
+                    vq.pop(0)
+            b["q_last"] = round(q, 6)
+            b.setdefault("q_first_t", round(now, 1))
             sm = b.setdefault("samples", [])
             if sm and b.get("px_src") != "pool (blockchain)":
                 # as leituras de antes eram da Jupiter (compra de 0,01 SOL, com taxa): põe na mesma régua do pool para não
@@ -1145,6 +1158,13 @@ class BoostMig:
         await asyncio.gather(*(one(m) for m in sorted(obs, key=lambda x: -self.items[x]["t0"])[:8]), return_exceptions=True)
 
     # ------------------------------------------------------------------ decisão de cada usuário
+    @staticmethod
+    def pool_vol(b: dict, now: float, win_s: float = POOL_VOL_WIN_S) -> float | None:
+        """0.32.543: SOL que passou pelo pool nos últimos win_s segundos (lido da blockchain); None = o pool ainda não foi lido."""
+        if b.get("q_last") is None:
+            return None
+        return round(sum(x[1] for x in (b.get("volq") or []) if x[0] >= now - win_s), 4)
+
     def decide(self, c, b: dict, now: float, abertas_nomes: set, ja_aberto: int) -> tuple[str, str]:
         """Os filtros do guia, na ordem, com os limites DESTE usuário. Devolve (estado, motivo):
         "entrar", "esperar" (volta a olhar na próxima volta) ou "fora" (descartado de vez)."""
@@ -1177,6 +1197,17 @@ class BoostMig:
                     return "fora", "não deu para saber a idade do token"
                 if now - float(bt) > amax * 60:
                     return "fora", f"token com {(now - float(bt)) / 60:.1f} min de vida (máximo {amax:g} min)"
+            # 0.32.543 (pedido do dono, 29/11: "mínimo de minutos de migração"): idade do token NA MIGRAÇÃO (da criação até migrar)
+            amin = float(g("pump_bm_mig_age_min_min", 0) or 0)
+            if amin > 0:
+                bt = b.get("born_t")
+                if not bt:
+                    if now - b["t0"] < 60:
+                        return "esperar", "aguardando a idade do token (criação)"
+                    return "fora", "não deu para saber a idade do token"
+                am = (float(b["t0"]) - float(bt)) / 60
+                if am < amin:
+                    return "fora", f"migrou com {am:.1f} min de vida (mínimo {amin:g} min)"
             enter_max = float(g("pump_bm_enter_max_pct", 40))
             if prog > enter_max:
                 return "fora", f"passou de {enter_max:.0f}% do BOOST sem confirmar"
@@ -1228,6 +1259,14 @@ class BoostMig:
         mb = int(g("pump_bm_min_buys", 100))
         if mb > 0 and int(b.get("buys_m5") or 0) < mb:
             return "esperar", f"aguardando compras: {int(b.get('buys_m5') or 0)} de {mb} nos últimos 5 min"
+        vmin = float(g("pump_bm_mig_vol_sol", 0) or 0)
+        if vmin > 0 and b.get("kind") != "novo":
+            # 0.32.543 (pedido do dono, HAKIMI 29/11): volume mínimo em SOL no pool (blockchain) no último minuto
+            vs = self.pool_vol(b, now)
+            if vs is None:
+                return "esperar", "volume no pool: aguardando a 1ª leitura do pool"
+            if vs < vmin:
+                return "esperar", f"volume no pool {vs:.2f} de {vmin:g} SOL no último minuto"
         mx = float(g("pump_bm_max_top10", 35))
         if mx and b.get("top10_pct") is not None and b["top10_pct"] > mx:
             return "esperar", f"10 maiores com {b['top10_pct']:.0f}% (máximo {mx:.0f}%)"

@@ -3465,6 +3465,11 @@
    "versao": "0.32.542",
    "inicio": "2026-11-29T10:30:00+00:00",
    "titulo": "Correção: tela do BOOST desmontada (um fechamento a mais no topo) e teste que confere todas as telas"
+  },
+  {
+   "versao": "0.32.543",
+   "inicio": "2026-11-29T09:30:41+00:00",
+   "titulo": "BOOST (migrados): volume mínimo em SOL no pool e idade mínima na migração"
   }
  ]
 }
