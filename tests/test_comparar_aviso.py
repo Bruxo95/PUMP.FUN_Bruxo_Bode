@@ -35,6 +35,7 @@ def test_aviso_so_quando_a_outra_pessoa_muda_e_descartar_fica_na_conta(env):
     c, db = env["c"], env["db"]
     A, B = tok(UA), tok(UB, "b@x.com")
     c.get("/api/pump", headers=A)
+    c.get("/api/pump", headers=B); c.post(f"/api/admin/users/{UB}", json={"role": "admin"}, headers=A)   # 0.32.565: só se compara com admin
     c.post("/api/pump/settings", json={"pump_bm_stop_pct": 41}, headers=B)
     q = {"user": UB, "tela": "boost", "reais": 1, "escopo": "boost"}
     r = c.post("/api/pump/config/peer", json=q, headers=A).json()
@@ -52,7 +53,7 @@ def test_aviso_so_quando_a_outra_pessoa_muda_e_descartar_fica_na_conta(env):
     c2.post("/api/pump/settings", json={"pump_bm_stop_pct": 30}, headers=B)              # nova alteração: avisa de novo
     assert c2.post("/api/pump/config/peer", json=q, headers=A).json()["aviso"] is True
     assert c2.post("/api/pump/config/visto", json={"escopo": "x", "user": UB}, headers=A).json()["error"]
-    assert c2.post("/api/pump/config/visto", json=q, headers=B).status_code == 403      # só admin
+    assert c2.post("/api/pump/config/visto", json=q, headers=B).json()["error"]          # com você mesmo, não
 
 
 def test_valor_por_entrada_e_mudar_o_valor_sao_pessoais(env):
@@ -61,6 +62,7 @@ def test_valor_por_entrada_e_mudar_o_valor_sao_pessoais(env):
     c = env["c"]
     A, B = tok(UA), tok(UB, "b@x.com")
     c.get("/api/pump", headers=A)
+    c.get("/api/pump", headers=B); c.post(f"/api/admin/users/{UB}", json={"role": "admin"}, headers=A)   # 0.32.565: só se compara com admin
     q = {"user": UB, "tela": "boost", "reais": 1, "escopo": "boost"}
     r = c.post("/api/pump/config/peer", json=q, headers=A).json()
     v = r["valores"]
@@ -80,6 +82,7 @@ def test_sem_aviso_quando_a_sua_ja_e_identica(env):
     c = env["c"]
     A, B = tok(UA), tok(UB, "b@x.com")
     c.get("/api/pump", headers=A)
+    c.get("/api/pump", headers=B); c.post(f"/api/admin/users/{UB}", json={"role": "admin"}, headers=A)   # 0.32.565: só se compara com admin
     q = {"user": UB, "tela": "boost", "reais": 1, "escopo": "boost"}
     c.post("/api/pump/config/peer", json=q, headers=A)                    # 1ª vez: guarda em silêncio
     c.post("/api/pump/settings", json={"pump_bm_stop_pct": 33}, headers=B)

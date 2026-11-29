@@ -959,7 +959,10 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "não consegui compartilhar agora"}
 
     @app.get("/api/pump/config/share-targets")
-    async def config_share_targets(u: dict = Depends(admin_only)):
+    async def config_share_targets(cmp: int = 0, u: dict = Depends(user)):
+        """cmp=1 (0.32.565): com quem comparar — só admins. Usuário comum só recebe essa lista (a de compartilhar é do admin)."""
+        if cmp or u.get("role") != "admin":
+            return {"users": await hub.cmp_targets(u["id"])}
         return {"users": await hub.share_targets(u["id"])}
 
     @app.post("/api/pump/config/share")
@@ -976,17 +979,22 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "não consegui enviar agora (tabela criada no banco?)"}
 
     @app.post("/api/pump/config/peer")
-    async def config_peer(body: dict, u: dict = Depends(admin_only)):
+    async def config_peer(body: dict, u: dict = Depends(user)):
         """0.32.151: opções de outro usuário para comparar na janela Ajustes de Abas de trades (só leitura)."""
+        adm = u.get("role") == "admin"
         try:
-            return await hub.config_peer(u["id"], str(body.get("user") or ""), [str(k) for k in (body.get("keys") or [])][:1000],
-                                         str(body.get("tela") or ""), bool(body.get("reais")), str(body.get("escopo") or ""))
+            # 0.32.565: o usuário comum também compara (só com admins), mas não vê se a REAL do admin está ligada
+            r = await hub.config_peer(u["id"], str(body.get("user") or ""), [str(k) for k in (body.get("keys") or [])][:1000],
+                                      str(body.get("tela") or ""), bool(body.get("reais")) and adm, str(body.get("escopo") or ""))
+            if not adm:
+                r.pop("pessoais", None)
+            return r
         except Exception as e:
             log.warning("comparar configuração: %s", str(e)[:120])
             return {"error": "não consegui ler a configuração agora"}
 
     @app.post("/api/pump/config/visto")
-    async def config_seen(body: dict, u: dict = Depends(admin_only)):
+    async def config_seen(body: dict, u: dict = Depends(user)):
         """0.32.481: descartar o aviso de diferença (ou depois de copiar): guarda a configuração da outra pessoa como está agora;
         o aviso só volta quando ela mudar de novo. Não muda nenhuma opção da sua conta."""
         escopo = str(body.get("escopo") or "")
@@ -995,7 +1003,8 @@ def create_app(hub, auth, cfg) -> FastAPI:
         await hub.engine(u["id"])
         try:
             r = await hub.config_peer(u["id"], str(body.get("user") or ""), [str(k) for k in (body.get("keys") or [])][:1000],
-                                      str(body.get("tela") or ""), bool(body.get("reais")), escopo, mark=True)
+                                      str(body.get("tela") or ""), bool(body.get("reais")), escopo, mark=True,
+                                      dif_ok=bool(body.get("dif_ok")))
         except Exception as e:
             log.warning("descartar comparação: %s", str(e)[:120])
             return {"error": "não consegui guardar agora"}

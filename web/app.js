@@ -2101,7 +2101,7 @@
   const bmcVal = (k, v) => cxVal({ k, unit: cfgUnit(k) }, v);
   const bmcUndo = () => { try { return JSON.parse(localStorage.getItem("pf_bmc_undo") || "null"); } catch (e) { return null; } };
   async function bmcUsers() {
-    if (!BMC.users) { try { BMC.users = ((await BB.api("/api/pump/config/share-targets", { quiet: true })) || {}).users || []; } catch (e) { BMC.users = []; } }
+    if (!BMC.users) { try { BMC.users = ((await BB.api("/api/pump/config/share-targets?cmp=1", { quiet: true })) || {}).users || []; } catch (e) { BMC.users = []; } }
     return BMC.users;
   }
   function bmcPick(users) {
@@ -3310,7 +3310,7 @@
   try { BD.h = +localStorage.getItem("pf_bdh") || 24; BD.peer = localStorage.getItem("pf_bdu") || ""; } catch (e) { /* */ }
   async function loadBuyDiff() {
     if (!$("bdU")) return;
-    if (!ABC_USERS) { try { ABC_USERS = ((await BB.api("/api/pump/config/share-targets", { quiet: true })) || {}).users || []; } catch (e) { ABC_USERS = []; } }
+    if (!ABC_USERS) { try { ABC_USERS = ((await BB.api("/api/pump/config/share-targets?cmp=1", { quiet: true })) || {}).users || []; } catch (e) { ABC_USERS = []; } }
     const ids = ABC_USERS.map((u) => u.user_id);
     if (!ids.includes(BD.peer)) BD.peer = (ABC_USERS.find((u) => /bruxo/i.test((u.nome || "") + " " + (u.email || ""))) || ABC_USERS[0] || {}).user_id || "";
     $("bdU").innerHTML = ABC_USERS.map((u) => '<option value="' + esc(u.user_id) + '"' + (u.user_id === BD.peer ? " selected" : "") + ">" + esc(u.nome || u.email) + "</option>").join("");
@@ -5531,7 +5531,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   async function abaCmpInit(L) {
     ABC = { L, peer: null, r: null };
     if (!$("abCmp")) return;
-    if (!ABC_USERS) { try { ABC_USERS = ((await BB.api("/api/pump/config/share-targets", { quiet: true })) || {}).users || []; } catch (e) { ABC_USERS = []; } }
+    if (!ABC_USERS) { try { ABC_USERS = ((await BB.api("/api/pump/config/share-targets?cmp=1", { quiet: true })) || {}).users || []; } catch (e) { ABC_USERS = []; } }
     let pick = ""; try { pick = localStorage.getItem("pf_abcmp") || ""; } catch (e) { /* */ }
     const ids = ABC_USERS.map((u) => u.user_id), ap = (APPLIED || []).find((a) => a.de_user && ids.includes(a.de_user));
     if (!ids.includes(pick)) pick = (ap && ap.de_user) || (ABC_USERS.find((u) => /bruxo/i.test(u.nome + " " + u.email)) || ABC_USERS[0] || {}).user_id || "";
@@ -5612,7 +5612,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   // aviso no topo quando houver diferença. Só leitura até você clicar em Deixar igual (o Histórico de config guarda a versão).
   const CXA = { users: null, peer: null, r: null, t: 0 };
   async function cxaUsers() {
-    if (!CXA.users) { try { CXA.users = ((await BB.api("/api/pump/config/share-targets", { quiet: true })) || {}).users || []; } catch (e) { CXA.users = []; } }
+    // 0.32.565 (pedido do dono): compara só com ADMINS (o admin não recebe a configuração de usuário comum)
+    if (!CXA.users) { try { CXA.users = ((await BB.api("/api/pump/config/share-targets?cmp=1", { quiet: true })) || {}).users || []; } catch (e) { CXA.users = []; } }
     return CXA.users;
   }
   function cxaPick(users) {
@@ -5667,7 +5668,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   }, true);
   async function loadCmpAll(force) {
     const card = $("cmpAllCard"); if (!card) return;
-    const adm = !!(ME && ME.role === "admin" && !ME.view_by); card.hidden = !adm; if (!adm) return;
+    const adm = !!(ME && !ME.view_by); card.hidden = !adm; if (!adm) return;     // 0.32.565: todo usuário (compara com admins)
     const users = await cxaUsers(), pick = CXA.peer || cxaPick(users);
     const opts = users.map((u) => '<option value="' + esc(u.user_id) + '"' + (u.user_id === pick ? " selected" : "") + ">" + esc(u.nome || u.email) + "</option>").join("");
     if (!$("cxaU")) $("cxAll").innerHTML = '<div class="abcmp-h"><b>Comparar com</b><select class="in" id="cxaU" aria-label="Comparar com o usuário"></select><span class="sp"></span><button class="btn sm" data-cxa="reload">Comparar de novo</button></div><div id="cxaR" class="small"></div>';
@@ -5768,8 +5769,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (a === "mudou") { e.preventDefault(); cmpMudouModal(); return; }
     if (a === "difok") {                  // 0.32.560: descartar a faixa "está diferente" (volta se a diferença mudar)
       const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
-      try { if (r) localStorage.setItem("pf_cxdif_ok", cmpDifSig(r)); } catch (er) { /* */ }
-      toast("Descartado. A faixa volta se a diferença mudar. Para ver, use Carteiras → Comparar."); return;
+      if (r && !r.error && await cmpVisto("geral", { user: r.user_id, keys: r.sent || [], dif_ok: true })) {
+        r.dif_ok = true; r.aviso = false;
+        toast("Descartado. Só volta quando " + r.nome + " mudar a configuração. Para ver, use Carteiras → Comparar.");
+      }
+      return;
     }
     if (a === "ok") {                     // 0.32.481: descartar fica na conta (servidor); só volta quando a outra pessoa mudar
       const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
@@ -5893,7 +5897,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   });
   async function checkCmpBar(force) {
     const bar = $("cmpBar"); if (!bar) return;
-    if (!ME || ME.role !== "admin" || ME.view_by) { bar.hidden = true; return; }
+    if (!ME || ME.view_by) { bar.hidden = true; return; }      // 0.32.565: todo usuário vê a faixa (comparando com um admin)
     try {
       if (force || !CXA.r || Date.now() - CXA.t > 240000) { const users = await cxaUsers(); await cxaFetch(CXA.peer || cxaPick(users)); }
     } catch (e) { return; }
@@ -5910,8 +5914,9 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       if (!n) { bar.hidden = true; return; }
       // 0.32.560 (pedido do dono, 29/11: "colocar um botão descartar"): descartada, a faixa e as marcas laranja somem até a
       // diferença mudar (outra opção ficar diferente ou algum valor mudar); fica guardado neste navegador
-      let ok = ""; try { ok = localStorage.getItem("pf_cxdif_ok") || ""; } catch (e) { /* */ }
-      if (ok && ok === cmpDifSig(r)) { bar.hidden = true; CXA.mark = false; cmpMark(); return; }
+      // 0.32.565 (dono, 29/11: "descartei e continua aparecendo"): o descarte fica na CONTA (servidor) e só volta quando a
+      // configuração da outra pessoa mudar — mudar a sua não traz a faixa de volta
+      if (r.dif_ok) { bar.hidden = true; CXA.mark = false; cmpMark(); return; }
       CXA.mark = true;
       const g = cxaGroups(r.dif), nomes = Object.keys(g), onde = nomes.slice(0, 3).map((x) => "<b>" + esc(x) + "</b> (" + g[x].length + ")").join(" · ") + (nomes.length > 3 ? " · e mais " + (nomes.length - 3) : "");
       bar.innerHTML = '<div class="cmpbar cmpbar-dif" role="status"><span>⚠ Sua configuração está <b>diferente da de ' + esc(r.nome) + "</b> em " + n + " opç" + (n > 1 ? "ões" : "ão") +

@@ -22,5 +22,5 @@ def test_ordem_da_parte_principal_e_status_nas_regras():
 
 
 def test_descartar_a_faixa_de_configuracao_diferente():
-    assert 'data-cxa="difok"' in JS and 'if (a === "difok")' in JS and 'localStorage.setItem("pf_cxdif_ok", cmpDifSig(r))' in JS
-    assert 'ok === cmpDifSig(r)' in JS
+    # 0.32.565: o descarte passou do navegador para a conta (servidor) — ver tests/test_comparar_descartar.py
+    assert 'data-cxa="difok"' in JS and 'if (a === "difok")' in JS and "dif_ok: true" in JS

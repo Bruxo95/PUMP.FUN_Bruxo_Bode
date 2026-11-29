@@ -5537,7 +5537,12 @@ class PumpHub:
     REAL_VIEW = ("pump_real_enabled", "pump_real_mirror", "pump_ex_real_on", "pump_bar_real", "pump_auto_real", "pump_el_real",
                  "pump_calls_real", "pump_bx_real", "pump_jt_real", "pump_bm_real", "pump_eq_real", "pump_st_real", "pump_st_lucro_real")
 
-    async def config_peer(self, uid: str, peer: str, keys, tela: str = "", reais: bool = False, escopo: str = "", mark: bool = False) -> dict:
+    async def cmp_targets(self, uid: str) -> list[dict]:
+        """0.32.565: com quem dá para comparar a configuração — só os admins (menos você)."""
+        return [u for u in await self.share_targets(uid) if u.get("admin")]
+
+    async def config_peer(self, uid: str, peer: str, keys, tela: str = "", reais: bool = False, escopo: str = "", mark: bool = False,
+                          dif_ok: bool = False) -> dict:
         """0.32.151 (pedido do dono): Abas de trades → Ajustes compara as opções da aba com as de outro usuário (só admin,
         só leitura). Mesmas regras do compartilhar: nada da carteira real nem do Telegram.
         tela="boost" (0.32.440): as opções vêm do servidor (todas as do BOOST), não do navegador."""
@@ -5548,6 +5553,10 @@ class PumpHub:
         rows = await self.db.select("profiles", {"user_id": peer}, columns="user_id,bloqueado,role,nome,email")
         if not rows or rows[0].get("bloqueado"):
             return {"error": "usuário não encontrado"}
+        # 0.32.565 (pedido do dono, 29/11): só se compara com a configuração de um ADMIN — o admin não recebe a de usuário comum
+        # e o usuário comum recebe a dos admins
+        if rows[0].get("role") != "admin":
+            return {"error": "só dá para comparar com a configuração de um admin"}
         keys = self.share_filter(keys, True)
         other = self.engines.get(peer) or await self.engine(peer)
         nome = rows[0].get("nome") or (rows[0].get("email") or "").split("@")[0] or "outro usuário"
@@ -5559,7 +5568,7 @@ class PumpHub:
             # entrada continua pessoal (fora de `valores`: não copia e não acende o aviso), mas vai à parte só para MOSTRAR a diferença
             out["pessoais"] = {k: getattr(other.cfg, k, None) for k in self.PERSONAL}
         if escopo:
-            await self._cmp_seen(uid, escopo, out, mark)
+            await self._cmp_seen(uid, escopo, out, mark, dif_ok)
         return out
 
     CMP_ESCOPOS = ("geral", "boost", "chaves")
@@ -5571,7 +5580,7 @@ class PumpHub:
         raw = json.dumps({"v": out.get("valores") or {}, "r": out.get("reais") or {}}, sort_keys=True, default=str)
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
-    async def _cmp_seen(self, uid: str, escopo: str, out: dict, mark: bool) -> None:
+    async def _cmp_seen(self, uid: str, escopo: str, out: dict, mark: bool, dif_ok: bool = False) -> None:
         """0.32.481 (pedido do dono, 27/11: "não é para ficar mostrando diferenças toda vez que loga; uma vez descartado não
         mostra até uma nova alteração"): guarda, na conta (banco, não no navegador), como estava a configuração da outra pessoa
         quando você olhou/descartou. O aviso (`aviso`) só aparece quando a configuração DELA muda depois disso. Na primeira
@@ -5586,6 +5595,11 @@ class PumpHub:
         snap = vals if len(vals) <= self.CMP_SNAP_MAX else None
         if not rec or mark:
             seen[key] = {"sig": sig, "t": time.time(), "v": snap}
+            if dif_ok:
+                # 0.32.565 (pedido do dono, 29/11: "descartei e a faixa continua aparecendo"): "Descartar" a faixa "está diferente"
+                # fica na conta; ela só volta quando a configuração da outra pessoa mudar
+                seen[key]["dif_ok"] = True
+            out["dif_ok"] = bool(dif_ok)
             if len(seen) > 60:                                     # só as comparações mais recentes
                 for k in sorted(seen, key=lambda x: seen[x].get("t") or 0)[:len(seen) - 60]:
                     seen.pop(k, None)
@@ -5594,6 +5608,7 @@ class PumpHub:
             return
         out["visto_t"] = rec.get("t")
         out["aviso"] = rec.get("sig") != sig
+        out["dif_ok"] = bool(rec.get("dif_ok")) and not out["aviso"]
         # 0.32.509 (caso do dono, 28/11: "está idêntica e o aviso fica aparecendo"): se a sua configuração já é igual à dela nas
         # opções comparadas, não há o que copiar: marca como vista em silêncio (a REAL dela ligar/desligar não acende o aviso)
         if out["aviso"]:
@@ -5613,6 +5628,7 @@ class PumpHub:
             if not out["mudou"]:
                 seen[key] = {**rec, "sig": sig, "v": snap}
                 out["aviso"] = False
+                out["dif_ok"] = bool(rec.get("dif_ok"))
                 out.pop("mudou")
                 await self.save_settings(pf)
 

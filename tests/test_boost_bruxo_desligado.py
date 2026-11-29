@@ -10,6 +10,7 @@ def test_comparacao_do_boost_traz_as_chaves_real_da_outra_conta(env):
     c = env["c"]
     A, B = tok(UA), tok(UB, "b@x.com")
     c.get("/api/pump", headers=A)
+    c.get("/api/pump", headers=B); c.post(f"/api/admin/users/{UB}", json={"role": "admin"}, headers=A)   # 0.32.565: só se compara com admin
     c.post("/api/pump/settings", json={"pump_bm_on": False}, headers=B)
     r = c.post("/api/pump/config/peer", json={"user": UB, "tela": "boost", "reais": 1}, headers=A).json()
     assert r["valores"]["pump_bm_on"] is False

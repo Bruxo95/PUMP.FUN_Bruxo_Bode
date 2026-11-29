@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "49c2be7bb15f319d8b037360578b279c378e33fd",
-    "application_version": "0.32.564 · 2026-11-29 · BOOST: limite de preço da REAL e stop por tempo pelo preço pago",
+    "repository_reference": "23de34f4e70eb19c67b592fb2292f77b978875fb",
+    "application_version": "0.32.565 · 2026-11-29 · Comparar: Descartar fica na conta e todo usuário compara com os admins",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "a4b774e4ed7e312cc4dc39be73d2d6ccc2d3adfffc1f724fa89a6b853c8bc1a5",
+      "app/version.py": "10745469027399fce040a382d50d9675db927db096647353083068331ee8abb3",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "8022e96d4624a21b0b436abeb348f8b1c390d553a7005babb7a26d91e820d7a2"
+  "pdf_sha256": "40c0e6b3a62a385616c1184320a3070fcc05be0d2d8b509248a7cce89e78dcca"
 }

@@ -8,6 +8,7 @@ from tests.test_api import UA, UB, env, tok  # noqa: F401
 def test_usar_o_valor_da_outra_pessoa_numa_opcao(env):
     c = env["c"]; A, B = tok(UA), tok(UB, "b@x.com")
     c.get("/api/pump", headers=A)
+    c.get("/api/pump", headers=B); c.post(f"/api/admin/users/{UB}", json={"role": "admin"}, headers=A)   # 0.32.565: só se compara com admin
     c.post("/api/pump/settings", json={"pump_bm_mig_vol_usd": 20}, headers=B)
     r = c.post("/api/pump/config/peer", json={"user": UB, "tela": "boost", "reais": 1, "escopo": "boost"}, headers=A).json()
     assert r["valores"]["pump_bm_mig_vol_usd"] == 20
