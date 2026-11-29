@@ -1,2 +1,2 @@
 """Versão mostrada no rodapé do painel e em /health (para conferir se o redeploy pegou)."""
-VERSION = "0.32.548 · 2026-11-29 · Sala: market cap de entrada fixo e o de agora com o preço mais novo (1 bilhão de tokens na pump.fun)"
+VERSION = "0.32.549 · 2026-11-29 · Comparar: botão 'Usar o de' no campo marcado e 'Comparar e deixar igual' fecha a janela"

@@ -5656,7 +5656,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const t = e.target.closest && e.target.closest("[data-cxa]"); if (!t) return;
     const a = t.dataset.cxa;
     if (a === "reload") { loadCmpAll(true); return; }
-    if (a === "go") { e.preventDefault(); WALT = "ambas"; CFT = "cmp"; if (location.hash !== "#carteiras") location.hash = "#carteiras"; walTab("ambas"); cfgTab("cmp"); loadCmpAll(true); return; }
+    // 0.32.549 (dono, 29/11: "clico em Comparar e deixar igual e não acontece nada"): a janela "O que mudou" ficava aberta por cima
+    if (a === "go") { e.preventDefault(); $("cfgDiff").hidden = true; WALT = "ambas"; CFT = "cmp"; if (location.hash !== "#carteiras") location.hash = "#carteiras"; walTab("ambas"); cfgTab("cmp"); loadCmpAll(true); return; }
     if (a === "mudou") { e.preventDefault(); cmpMudouModal(); return; }
     if (a === "ok") {                     // 0.32.481: descartar fica na conta (servidor); só volta quando a outra pessoa mudar
       const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
@@ -5752,10 +5753,21 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
         let t = row.querySelector(":scope .cmpdiffb");
         const txt = "≠ " + r.nome + ": " + cfgVal(k, V[k]) + " · você: " + cfgVal(k, cfgNow(k));
         if (!t) { t = document.createElement("small"); t.className = "cmpdiffb"; row.appendChild(t); }
-        if (t.textContent !== txt) t.textContent = txt;
+        // 0.32.549 (dono, 29/11: "coloca botão aplicar a opção do Bruxo; não existe e não consigo fazer nada"): no próprio campo
+        // marcado, um botão que usa o valor da outra pessoa só nesta opção (abre a confirmação, que guarda no Histórico de config)
+        if (t.dataset.txt !== txt) {
+          t.dataset.txt = txt;
+          t.innerHTML = "<span>" + esc(txt) + '</span> <button type="button" class="btn sm primary" data-cxone="' + esc(k) + '">Usar o de ' + esc(r.nome) + " (" + esc(cfgVal(k, V[k])) + ")</button>";
+        }
       });
     });
   }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-cxone]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = CXA.r, x = r && (r.dif || []).find((y) => y.k === b.dataset.cxone); if (!x) return;
+    cxaApply([x], "Usar o de " + r.nome + ": " + (x.label || cfgLabel(x.k)));
+  });
   async function checkCmpBar(force) {
     const bar = $("cmpBar"); if (!bar) return;
     if (!ME || ME.role !== "admin" || ME.view_by) { bar.hidden = true; return; }

@@ -1575,7 +1575,7 @@ table.fxt tr.fxr{cursor:pointer}table.fxt tr.fxr:hover td{background:rgba(255,25
 tr.cmpdifrow td{background:rgba(245,158,11,.08)}
 .cmpdiff{outline:2px solid #f59e0b;outline-offset:3px;border-radius:8px;background:rgba(245,158,11,.07);flex-wrap:wrap}
 @media (max-width:560px){.cmpmg table th:nth-child(2),.cmpmg table td:nth-child(2){display:none}.cmpmg table td,.cmpmg table th{overflow-wrap:normal;word-break:normal;font-size:12px;padding:6px 4px}}
-.cmpdiffb{display:block;flex-basis:100%;width:100%;margin-top:4px;font-size:12px;font-weight:700;color:#fbbf24}
+.cmpdiffb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%;width:100%;margin-top:4px;font-size:12px;font-weight:700;color:#fbbf24}
 @keyframes cmpflash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 6px rgba(245,158,11,.45)}}
 .cmpflash{animation:cmpflash .8s ease-in-out 3}
 @media (prefers-reduced-motion:reduce){.cmpflash{animation:none}}

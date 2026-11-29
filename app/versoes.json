@@ -3495,6 +3495,11 @@
    "versao": "0.32.548",
    "inicio": "2026-11-29T14:30:00+00:00",
    "titulo": "Sala: market cap de entrada fixo e o de agora com o preço mais novo (1 bilhão de tokens na pump.fun)"
+  },
+  {
+   "versao": "0.32.549",
+   "inicio": "2026-11-29T15:10:00+00:00",
+   "titulo": "Comparar: botão \"Usar o de\" no campo marcado e \"Comparar e deixar igual\" fecha a janela"
   }
  ]
 }
