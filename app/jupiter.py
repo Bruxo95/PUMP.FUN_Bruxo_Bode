@@ -277,7 +277,21 @@ class JupiterWallet:
         return {"ok": st == "confirmada", "signature": sig, "status": st, "reason": err,
                 "out": int(q.get("outAmount") or 0), "venue": venue, "quotes": allq}
 
-    async def fast_swap(self, inp: str, out: str, amount: int, slip_bps: int, prio: str | None = "high", gate=None) -> dict:
+    @staticmethod
+    def cap_slip(q: dict, slip_bps: int, min_out: int | None) -> tuple[int | None, str | None]:
+        """0.32.564 (limite de preço pela decisão do BOOST): com `min_out` (mínimo de tokens), a cotação abaixo dele = não compra;
+        acima, a slippage fica no máximo a folga até o mínimo — a rede recusa a troca que entregar menos que min_out."""
+        if not min_out:
+            return slip_bps, None
+        got = int(q.get("outAmount") or 0)
+        if got <= 0 or got < int(min_out):
+            acima = (int(min_out) / got - 1) * 100 if got > 0 else 0
+            return None, f"preço acima do limite da decisão do BOOST (cotação {acima:.0f}% além do limite)"
+        folga = int((1 - int(min_out) / got) * 10000)
+        return max(1, min(int(slip_bps), folga)), None
+
+    async def fast_swap(self, inp: str, out: str, amount: int, slip_bps: int, prio: str | None = "high", gate=None,
+                        min_out: int | None = None) -> dict:
         """0.32.525 (AID do BOOST, 28/11 21:43: a compra REAL pela Jupiter levou 9,4 s). O _dex_swap cota em 4 lugares, um
         depois do outro (Raydium, Orca, Meteora e a rota da Jupiter; os 3 primeiros nunca têm o pool de um token da pump.fun
         e ainda tentam de novo), e cada consulta espera a vez na fila de 50 por minuto (1,2 s cada) junto com as cotações do
@@ -287,6 +301,9 @@ class JupiterWallet:
         q = await self.dex._quote(inp, out, amount, None, direct=False, urgent=True)
         if not q:
             return {"ok": False, "status": "falhou", "reason": "Jupiter sem cotação para esse token"}
+        slip_bps, why = self.cap_slip(q, slip_bps, min_out)
+        if why:
+            return {"ok": False, "status": "não executou", "reason": why, "out": int(q.get("outAmount") or 0)}
         t1 = time.monotonic()
         try:
             raw, blockhash = await self._swap_tx(dict(q, slippageBps=slip_bps), prio=prio, amount=amount, urgent=True)

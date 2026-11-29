@@ -115,6 +115,7 @@ USER_KEYS: dict[str, tuple] = {
     "pump_bm_enter_max_pct": (float, 40.0, 1.0, 60.0),
     "pump_bm_mig_on": (bool, True, 0, 1),                 # 0.32.433: entrar nos tokens que migraram (BOOST da migração)
     "pump_bm_mig_age_max_min": (float, 0.0, 0.0, 1440.0), # …só se o token tiver até X min desde a CRIAÇÃO (0 = sem limite)
+    "pump_bm_max_px_pct": (float, 0.0, 0.0, 100.0),       # 0.32.564: REAL não compra mais de X% acima do preço da decisão (0 = sem limite)
     "pump_bm_mig_age_min_min": (float, 0.0, 0.0, 1440.0), # 0.32.543: …e só se migrou com pelo menos X min de vida (0 = sem limite)
     "pump_bm_mig_vol_usd": (float, 0.0, 0.0, 10000000.0), # 0.32.551: volume mínimo em US$ no pool nos últimos 5 min (0 = sem limite; era em SOL/min)
     "pump_bm_new_on": (bool, True, 0, 1),                 # 0.32.432: tokens novos (curva) com volume entram na análise do BOOST
@@ -483,7 +484,7 @@ USER_KEYS: dict[str, tuple] = {
 # 0.32.394 (pedido do dono, 20/11): regras próprias do BOOST para a carteira REAL — as mesmas opções das regras da fictícia,
 # com o prefixo pump_bmr_. Só valem com "REAL usa regras próprias" (pump_bmr_on) ligado. Tela: BOOST → Regras → REAL.
 BM_REAL_RULES = ("sol", "max_open", "step_on", "step_mode", "step_mix3", "step_mix4", "step_mix5", "step_mix6", "step_mix7", "step_mix8",
-                 "step_pct3", "step_pct4", "step_pct5", "step_pct6", "step_pct7", "step_pct8", "enter_max_pct", "mig_age_max_min", "mig_age_min_min", "mig_vol_usd", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
+                 "step_pct3", "step_pct4", "step_pct5", "step_pct6", "step_pct7", "step_pct8", "enter_max_pct", "max_px_pct", "mig_age_max_min", "mig_age_min_min", "mig_vol_usd", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
                  "block_repeat", "block_scam", "vip_skip_repeat", "require_safety", "max_top10", "cut_on", "sybil_required", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct",
                  "cut_micro_pct", "no_stop", "stop_pct", "trail_start",
                  "trail_dist", "partial_on", "partial_at", "partial_frac", "ext_on", "ext_grow_pct", "ext_stop_pct", "ext_max_min",

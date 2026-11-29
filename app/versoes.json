@@ -3570,6 +3570,11 @@
    "versao": "0.32.563",
    "inicio": "2026-11-29T19:09:17+00:00",
    "titulo": "BOOST: só entra com a análise das carteiras pronta"
+  },
+  {
+   "versao": "0.32.564",
+   "inicio": "2026-11-29T19:48:39+00:00",
+   "titulo": "BOOST: limite de preço da REAL e stop por tempo pelo preço pago"
   }
  ]
 }

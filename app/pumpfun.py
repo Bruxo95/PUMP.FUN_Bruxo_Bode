@@ -2090,6 +2090,10 @@ class PumpFun:
         sim["tokens_left"] = sim["tokens_left"] / k
         sim["price_in"] = (sim.get("price_in") or 0) * k
         sim["open_t"], sim["opened_at"] = real["open_t"], real["opened_at"]
+        if real.get("px_pago"):
+            # 0.32.564: a fictícia passa a contar o tempo no positivo × negativo pelo mesmo preço que a REAL pagou, desde a entrada
+            sim["px_pago"] = real["px_pago"]
+            sim.pop("sinal", None)
         if self.exact_on() and sim.get("sol_in") and real.get("sol_in"):
             # 0.32.158: cópia exata também no valor — a fictícia passa a ter o mesmo SOL da real (resultado igual em SOL e em %)
             f = real["sol_in"] / sim["sol_in"]
@@ -2286,7 +2290,9 @@ class PumpFun:
         com o estado da leitura anterior. Vai para o trade quando fecha."""
         # 0.32.424: referência = preço de mercado na entrada (trader_px), sem a taxa embutida no price_in; senão o começo da
         # posição contava como negativo só por causa da taxa
-        ref = float(p.get("trader_px") or p.get("trader_price") or 0) or float(p.get("price_in") or 0)
+        # 0.32.564 (dono, AdYM 29/11): com o preço que você de fato pagou (px_pago, sem taxas) a conta é por ele — a REAL do
+        # BOOST pagou 28% acima do preço da decisão e o "positivo × negativo" contava pelo preço da decisão
+        ref = float(p.get("px_pago") or 0) or float(p.get("trader_px") or p.get("trader_price") or 0) or float(p.get("price_in") or 0)
         if not ref or not px or px <= 0:
             return
         g = p.setdefault("sinal", {"pos_s": 0.0, "neg_s": 0.0, "trocas": 0})
@@ -5627,12 +5633,24 @@ class PumpFun:
             if chase:
                 miss(chase)
                 return
+            # 0.32.564 (dono, AdYM 29/11: a REAL pagou +28% acima do preço que o BOOST viu ao decidir): limite de preço
+            cap_kw = {}
+            mx = float((it.get("pos_cfg") or {}).get("bm_max_px") or 0) if bm_buy else 0.0
+            if mx > 0 and self.is_pump(mint):
+                now_px = float((self.tokens.get(mint) or {}).get("price") or 0)
+                pct_lim = float((it.get("pos_cfg") or {}).get("bm_max_px_pct") or 0)
+                if now_px > mx:
+                    miss(f"preço já {(now_px / mx * (1 + pct_lim / 100) - 1) * 100:.0f}% acima do que o BOOST viu ao decidir "
+                         f"(limite +{pct_lim:g}%)")
+                    return
+                cap_kw = {"max_px": mx, "cap_pct": (mx / now_px - 1) * 100 if now_px > 0 else pct_lim}
             try:
                 tk_ = self.tokens.get(mint) or {}
                 hints = getattr(self.real, "pool_hint", None)
                 if isinstance(hints, dict) and ((bm_buy and not tk_.get("bm_curva")) or tk_.get("pool") == "pumpswap" or tk_.get("graduated")):
                     hints[mint] = "pump-amm"               # 0.32.430: já graduou → compra direto na PumpSwap
-                res = await self.real.buy(mint, amt, other=not self.is_pump(mint))
+                res = await (self.real.buy(mint, amt, other=not self.is_pump(mint), **cap_kw) if cap_kw
+                             else self.real.buy(mint, amt, other=not self.is_pump(mint)))
             except Exception as e:
                 miss(f"erro ao enviar a compra: {type(e).__name__}: {str(e)[:120]}", "REAL falhou")
                 raise
@@ -5663,6 +5681,8 @@ class PumpFun:
             # esse excesso entrava como "taxa de rede" (0,025 SOL), embora tenha virado token. A rede é só a da transação; as
             # taxas do pool contam sobre o que de fato foi trocado. O aluguel da conta do token volta no fechamento.
             swap = max(0.0, spent - fr["prio"]) / (1 + fr["venue"] + fr["portal"])
+            if toks and swap > 0:
+                p["px_pago"] = swap / toks                # 0.32.564: preço de mercado que a REAL pagou (sem taxas)
             self._addfee(p, platform=swap * fr["venue"], portal=swap * fr["portal"], network=fr["prio"])
             p["fees_sol"] = sum((p.get("fee_parts") or {}).values())
             p.update(it.get("pos_cfg") or {})              # compra do botão: stop/alvo próprios (0.26.0)
@@ -6366,6 +6386,8 @@ class PumpReal:
                     armed.pop(mint, None)
                     return str(js.get("reason") or "Jupiter não montou")
                 pr = {"prepared": True, "raw": js["raw"], "blockhash": js["blockhash"], "simulated": False, "lat": js.get("lat") or {}}
+                if js.get("out"):                        # 0.32.564: o mínimo de tokens que a armada aceita (cotação − slippage)
+                    pr["min_out"] = int(int(js["out"]) * (10000 - max(jslip, int(base * 100))) / 10000)
             else:
                 pr = await self._prepare({"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool})
             if not pr.get("prepared"):
@@ -6379,6 +6401,15 @@ class PumpReal:
     def disarm(self, mint: str) -> None:
         if self._armed_map().pop(mint, None) is not None:
             self._arm_note(mint, "descartada", "o token saiu da lista do BOOST")
+
+    @staticmethod
+    def px_cap(amt: float, max_px: float, pct: float | None = None, decimals: int = 6) -> dict | None:
+        """0.32.564: limite de preço → mínimo de tokens (unidade bruta; token da pump.fun tem 6 casas) e a margem em % entre o
+        preço de agora e o limite (vira o teto da slippage na PumpPortal)."""
+        if not max_px or max_px <= 0 or not amt or amt <= 0:
+            return None
+        return {"max_px": float(max_px), "min_out": int(amt / float(max_px) * 10 ** decimals),
+                "pct": max(0.5, float(pct)) if pct is not None else 100.0}
 
     def _armed_take(self, mint: str, amt: float, pool: str) -> dict | None:
         a = self._armed_map().pop(mint, None)
@@ -6540,15 +6571,19 @@ class PumpReal:
         r = str(reason or "")
         return "'Custom': 6063" in r or "0x17af" in r or "UnsupportedQuoteMint" in r
 
-    async def _jup(self, inp: str, out: str, amount: int, slip_bps: int, gate=None) -> dict:
+    async def _jup(self, inp: str, out: str, amount: int, slip_bps: int, gate=None, min_out: int | None = None) -> dict:
         """Troca pela Jupiter (melhor rota entre as DEXs) — para tokens fora da pump.fun."""
         if self.jup is None:
             return {"status": "não executou", "reason": "Jupiter indisponível"}
         # 0.32.525: compra REAL pela Jupiter com UMA cotação e sem esperar a fila de consultas (fast_swap)
         fast = getattr(self.jup, "fast_swap", None) if inp == SOL_MINT else None
+        if min_out and fast is None:
+            return {"status": "não executou", "reason": "limite de preço do BOOST: Jupiter sem a troca rápida", "ok": False}
         if fast is not None:
-            r = await (fast(inp, out, amount, slip_bps, prio="high", gate=gate) if gate is not None
-                       else fast(inp, out, amount, slip_bps, prio="high"))
+            kw = {"gate": gate} if gate is not None else {}
+            if min_out:
+                kw["min_out"] = int(min_out)             # 0.32.564: limite de preço pela decisão do BOOST
+            r = await fast(inp, out, amount, slip_bps, prio="high", **kw)
         else:
             if gate is not None and (why := await gate()):
                 return {"status": "não executou", "reason": why, "gate": True, "ok": False}
@@ -6716,8 +6751,11 @@ class PumpReal:
             return None
         return next((c for c in cand if c not in done and not (c[0] == "pumpportal" and pp_down)), None)
 
-    async def buy(self, mint: str, amt: float, other: bool = False) -> dict:
+    async def buy(self, mint: str, amt: float, other: bool = False, max_px: float | None = None,
+                  cap_pct: float | None = None) -> dict:
         """Compra REAL de `amt` SOL do token. Mede o que saiu e o que entrou na carteira (valores reais).
+        0.32.564: max_px = preço máximo por token (SOL, sem taxas) — "limite de preço pela decisão do BOOST". Na Jupiter vira o
+        mínimo de tokens da troca (a rede recusa se vier menos); na PumpPortal, a slippage fica no máximo a margem do limite.
         other=True: token fora da pump.fun → compra pela Jupiter.
         0.32.524: cada tentativa fica em `tentativas` (rota, ms, resultado, erro), como na venda; a compra armada do BOOST
         (arm_buy) sai primeiro, se estiver pronta; a rota seguinte depende do motivo da falha (_next_buy_route)."""
@@ -6742,6 +6780,11 @@ class PumpReal:
         pool0 = "pump-amm" if hint == "pump-amm" else "auto"
         arm_pool = "jupiter" if pool0 == "pump-amm" else pool0       # 0.32.527: na PumpSwap a compra armada é da Jupiter
         armed = None if other else self._armed_take(mint, amt, arm_pool)
+        cap = self.px_cap(amt, max_px, cap_pct) if (max_px and not other) else None
+        if armed is not None and cap and (armed.get("min_out") is None or int(armed["min_out"]) < cap["min_out"]):
+            # a compra armada aceitava um preço acima do limite (ou não dá para saber, na PumpPortal): monta de novo na hora
+            self._arm_note(mint, "descartada", "aceitava preço acima do limite da decisão do BOOST; montada de novo na hora", arm_pool)
+            armed = None
         if armed is not None and bal_task.done():
             try:
                 if bal_task.result()[0] < amt + 0.02:
@@ -6791,7 +6834,8 @@ class PumpReal:
                 if not gated and "gate" in inspect.signature(self._jup).parameters:
                     # 0.32.526: o saldo é conferido em paralelo com a cotação e a montagem, só antes de enviar
                     gated = True
-                    r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip), gate=gate)
+                    r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip), gate=gate,
+                                        **({"min_out": cap["min_out"]} if cap else {}))
                     if r.get("gate"):
                         return fail(r.get("reason"))
                 else:
@@ -6800,11 +6844,14 @@ class PumpReal:
                         why = await gate()
                         if why:
                             return fail(why)
-                    r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip))
+                    r = await self._jup(SOL_MINT, mint, int(amt * 1e9), jslip if other else max(jslip, pslip),
+                                        **({"min_out": cap["min_out"]} if cap else {}))
             else:
                 body = {"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool}
                 if slip is not None:
                     body["slippage"] = slip
+                if cap:                                  # 0.32.564: a margem até o limite de preço do BOOST vira o teto da slippage
+                    body["slippage"] = max(0.5, min(float(slip if slip is not None else base), cap["pct"]))
                 import inspect
                 if not gated and "gate" in inspect.signature(self._tx).parameters:
                     gated = True

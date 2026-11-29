@@ -1305,6 +1305,10 @@ class BoostMig:
         if isinstance(c, RealCfg):
             out["bm_own"] = True                       # 0.32.394: REAL com regras próprias — não segue a fictícia
         # 0.32.426 (pedido do dono): stop por tempo no negativo
+        # 0.32.564 (dono, AdYM 29/11): limite de preço da compra REAL pelo preço que o BOOST viu ao decidir (última cotação)
+        mx, sm = float(g("pump_bm_max_px_pct", 0) or 0), b.get("samples") or []
+        if mx > 0 and sm and sm[-1][1]:
+            out["bm_max_px"], out["bm_max_px_pct"], out["bm_dec_px"] = float(sm[-1][1]) * (1 + mx / 100), mx, float(sm[-1][1])
         t_sum, t_str = bool(g("pump_bm_tneg_on", True)), bool(g("pump_bm_tneg_streak_on", True))
         if t_sum or t_str:
             out["bm_tneg"] = {"sum_s": float(g("pump_bm_tneg_sum_s", 60)) if t_sum else None,
