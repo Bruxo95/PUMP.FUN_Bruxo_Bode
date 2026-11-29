@@ -2680,6 +2680,48 @@
     const it = ((BM && BM.itens) || []).find((x) => x.mint === mint), u = it && it.sua_real;
     return u && u.motivo ? u.motivo : "sem motivo guardado";
   }
+  // 0.32.538 (pedido do dono, 29/11: "explicação minuciosa: quanto tempo para montar, enviar, a Solana rodar, o lag do servidor;
+  // memória, pico, se mudar de servidor ou aumentar memória/processamento ajudaria; as etapas do começo ao fim"): as etapas da
+  // compra REAL com os tempos que ela já guarda (`lat`, `buy_tries`) e dicas tiradas desses números. Trades antes da 0.32.538 não
+  // têm a parte "enviar × rede" nem a foto do servidor.
+  function fxSteps(x, atraso) {
+    const L = x.r.lat || {}, T = x.r.buy_tries || [], S = L.srv || {}, ms = (v) => (v == null ? null : +v);
+    const fmt = (v) => (v == null ? "–" : v >= 1000 ? f(v / 1000, 2) + " s" : Math.round(v) + " ms");
+    const steps = [];
+    const add = (nome, v, o) => { if (v != null) steps.push([nome, v, o]); };
+    add("Decisão do BOOST → pedido na fila do servidor", ms(L.fila_ms), "o BOOST decidiu e a compra entrou na fila da carteira REAL");
+    if (L.armada) add("Compra armada (já montada antes)", ms(L.armada_idade_ms), "a transação estava pronta havia esse tempo; não precisou montar na hora");
+    add("Montar a transação na PumpPortal", ms(L.pumpportal_ms), "pedido HTTP à PumpPortal, que devolve a transação pronta");
+    add("Cotar na Jupiter", ms(L.jup_cotar_ms), "preço da troca pela Jupiter");
+    add("Montar a transação na Jupiter", ms(L.jup_montar_ms), "a Jupiter devolve a transação pronta");
+    add("Conferir o saldo da carteira", ms(L.saldo_ms), "corre junto com a montagem; só espera se ela terminar antes");
+    add("Simular antes de assinar (segurança)", ms(L.simular_ms), "só quando a transação precisa de simulação");
+    add("Enviar ao RPC da Solana", ms(L.enviar_ms), "o servidor entrega a transação assinada à rede");
+    add("A rede incluir no bloco e confirmar", ms(L.rede_ms), "tempo da Solana (blocos de ~0,4 s) + a conferência do servidor a cada 0,25 s");
+    if (L.rede_ms == null) add("Enviar + rede confirmar", ms(L.confirmar_ms), "envio e confirmação juntos (compra anterior à 0.32.538)");
+    if (T.length > 1) add("Tentativas por outras rotas", ms(L.tentativas_ms), T.length + " tentativas: " + T.map((t) => t.via + " " + fmt(t.ms) + (t.erro ? " (" + t.erro + ")" : "")).join(" → "));
+    const tot = ms(L.total_ms), max = Math.max(1, ...steps.map((z) => z[1]));
+    const rows = steps.map((z) => '<div class="fxst"><span>' + esc(z[0]) + "<small>" + esc(z[2]) + '</small></span><span class="fxsb"><i style="width:' + Math.max(2, z[1] / max * 100) + '%"></i></span><b>' + fmt(z[1]) + "</b></div>").join("");
+    const srv = S.mem_proc_mb != null || S.carga_1m != null ? '<div class="fxsrv"><b>Servidor na hora</b>' +
+      (S.mem_proc_mb != null ? "<span>programa: <b>" + f(S.mem_proc_mb, 0) + " MB</b>" + (S.mem_pico_mb != null ? " · pico desde que subiu: " + f(S.mem_pico_mb, 0) + " MB" : "") + "</span>" : "") +
+      (S.mem_usada_pct != null ? "<span>memória da máquina: <b>" + f(S.mem_usada_pct, 0) + "% em uso</b> de " + f((S.mem_total_mb || 0) / 1024, 1) + " GB</span>" : "") +
+      (S.carga_1m != null ? "<span>carga da CPU: <b>" + f(S.carga_1m, 2) + "</b> para " + S.cpus + " núcleo(s)" + (S.carga_1m / (S.cpus || 1) >= 0.8 ? ' <span class="warn">(ocupada)</span>' : " (com folga)") + "</span>" : "") + "</div>"
+      : '<div class="fxsrv muted">Memória e CPU do servidor: só nas compras a partir da versão 0.32.538.</div>';
+    const dicas = [];
+    const slow = steps.filter((z) => z[1] >= 600).sort((p, q) => q[1] - p[1]);
+    if (ms(L.fila_ms) >= 300) dicas.push("A compra esperou " + fmt(L.fila_ms) + " na fila do servidor antes de começar.");
+    if (ms(L.pumpportal_ms) >= 600 || ms(L.jup_montar_ms) >= 600) dicas.push("Montar a transação levou " + fmt(Math.max(ms(L.pumpportal_ms) || 0, ms(L.jup_montar_ms) || 0)) + ". A compra armada pula essa etapa quando está pronta.");
+    if (ms(L.rede_ms) >= 1500 || (L.rede_ms == null && ms(L.confirmar_ms) >= 2000)) dicas.push("A rede levou " + fmt(L.rede_ms ?? L.confirmar_ms) + " para incluir e confirmar. Aqui quem decide é a Solana: uma taxa de prioridade maior ou o envio por um serviço rápido (Jito/Helius Sender) ajudam; servidor maior não.");
+    if (T.length > 1) dicas.push("A primeira rota falhou e a compra tentou outra: isso somou " + fmt(L.tentativas_ms) + ".");
+    const busy = S.carga_1m != null && S.carga_1m / (S.cpus || 1) >= 0.8, full = S.mem_usada_pct != null && S.mem_usada_pct >= 85;
+    if (busy) dicas.push("A CPU estava ocupada na hora: mais processamento (ou menos tarefas no mesmo servidor) pode tirar alguns milissegundos das etapas do servidor.");
+    if (full) dicas.push("A memória da máquina estava quase cheia: aumentar a memória evita lentidão.");
+    if (!busy && !full && (S.carga_1m != null || S.mem_usada_pct != null)) dicas.push("CPU e memória estavam com folga: trocar de servidor ou aumentar memória/processamento não mudaria este tempo.");
+    if (!dicas.length) dicas.push(slow.length ? "A etapa mais lenta foi " + slow[0][0].toLowerCase() + " (" + fmt(slow[0][1]) + ")." : "Todas as etapas foram rápidas.");
+    return '<div class="fxsteps"><div class="fxsth"><b>Etapas da compra REAL</b><span>do BOOST decidir até a compra confirmar: <b>' + fmt(tot) + "</b> · a REAL entrou <b>" + (atraso >= 0 ? "+" : "") + f(atraso, 0) + " s</b> depois da FICTÍCIA</span></div>" +
+      (steps.length ? rows : '<p class="muted small">Esta compra não guardou os tempos de cada etapa.</p>') + srv +
+      '<div class="fxdica"><b>O que daria para melhorar</b><ul>' + dicas.map((d) => "<li>" + esc(d) + "</li>").join("") + "</ul></div></div>";
+  }
   function openBmFx() {
     const P = bmFxPairs(), L = P.pares, cl = (v) => (v >= 0 ? "up" : "down"), sgp = (v, d = 1) => (v > 0 ? "+" : "") + f(v, d);
     const atr = L.map((x) => fxT(x.r.opened_at) - fxT(x.s.opened_at)), dp = L.filter((x) => x.s.price_in && x.r.price_in).map((x) => (x.r.price_in / x.s.price_in - 1) * 100);
@@ -2701,7 +2743,7 @@
         const bar = (cls, nm, o, c, why, sells) => '<div class="fxln"><span class="tag ' + cls + '">' + nm + '</span><div class="fxbar"><i class="fxsp ' + cls + '" style="left:' + P0(o) + "%;width:" + Math.max(1, P0(c) - P0(o)) + '%"></i>' +
           '<span class="fxdot st" style="left:' + P0(o) + '%">compra ' + fxHM(o) + "</span>" + (sells || []).slice(0, -1).map((y) => '<span class="fxdot sm" style="left:' + P0(fxT(y.at)) + '%" title="' + esc(y.why || "") + '">' + f((y.frac || 0) * 100, 0) + "%</span>").join("") +
           '<span class="fxdot end" style="left:' + P0(c) + '%">' + esc(why) + " " + fxHM(c) + "</span></div></div>";
-        h += '<tr class="fxtl"><td colspan="5"><div class="fxbox">' + bar("sim", "FICTÍCIA", a, sa, mot(x.s), x.s.sells) + bar("real", "REAL", b, sb, mot(x.r), x.r.sells) +
+        h += '<tr class="fxtl"><td colspan="5"><div class="fxbox">' + bar("sim", "FICTÍCIA", a, sa, mot(x.s), x.s.sells) + bar("real", "REAL", b, sb, mot(x.r), x.r.sells) + fxSteps(x, b - a) +
           '<small class="muted">REAL entrou ' + sgp(b - a, 0) + " s depois" + (pp != null ? " e pagou " + sgp(pp) + "% no preço" : "") + " · " + (mot(x.s) === mot(x.r) ? "saíram pelo mesmo motivo" : "saíram por motivos diferentes") + "</small></div></td></tr>";
       }
       return h;

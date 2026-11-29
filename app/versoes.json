@@ -3440,6 +3440,11 @@
    "versao": "0.32.537",
    "inicio": "2026-11-29T03:30:00+00:00",
    "titulo": "BOOST: janela FICTÍCIA × REAL com tempos de entrada e saída de cada moeda"
+  },
+  {
+   "versao": "0.32.538",
+   "inicio": "2026-11-29T04:20:00+00:00",
+   "titulo": "FICTÍCIA × REAL: etapas da compra REAL com tempos, servidor na hora e o que daria para melhorar"
   }
  ]
 }

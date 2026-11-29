@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import apiusage, bmstep, stkeys, stopganho, txguard
+from . import apiusage, bmstep, srvstat, stkeys, stopganho, txguard
 from .settings import USER_KEYS
 
 log = logging.getLogger("pumpfun")
@@ -5655,7 +5655,8 @@ class PumpFun:
                  "venue_in": fr["venue_name"], "signature": res.get("signature"), "fees_sol": 0.0,
                  "lag_s": round(max(0.0, t_in - float(it.get("block_t") or it.get("t") or t_in)), 1),
                  "lat": dict(res.get("lat") or {}, total_ms=round(max(0.0, time.time() - float(it.get("t") or time.time())) * 1000),
-                             fila_ms=round(max(0.0, float(it.get("t_run") or 0) - float(it.get("t") or 0)) * 1000) if it.get("t") else None)}
+                             fila_ms=round(max(0.0, float(it.get("t_run") or 0) - float(it.get("t") or 0)) * 1000) if it.get("t") else None,
+                             srv=srvstat.snapshot())}            # 0.32.538: memória e carga do servidor logo depois da compra
             if res.get("tentativas"):
                 p["buy_tries"] = list(res["tentativas"])[:10]   # 0.32.524: cada tentativa da compra REAL (como sell_tries)
             # 0.32.449 (dono, Zeus 25/11): a PumpPortal na PumpSwap gasta mais SOL que o pedido (0,126 com 0,1 configurado) e
@@ -6184,12 +6185,14 @@ class PumpReal:
         raise last if last else RuntimeError("sendTransaction sem resposta")
 
     async def _send_confirm(self, raw_b64: str, simulated: bool = False) -> tuple[str | None, str, str | None]:
+        t_env = time.monotonic()
         try:
             # 0.31.51: transação que o servidor já simulou não passa por outra simulação no RPC (economiza uma ida)
             sig = await self._send_raw(raw_b64, {"encoding": "base64", "skipPreflight": bool(simulated),
                                                  "preflightCommitment": "processed", "maxRetries": 3})
         except Exception as e:
             return None, "recusada", str(e)[:160]
+        self._last_send_ms = round((time.monotonic() - t_env) * 1000)   # 0.32.538: só o envio ao RPC (o resto é a rede incluir)
         # 0.32.101 (BALLOON/MLC, 30/10 23:08: 172 s para confirmar): conferir a cada 0,25 s e reenviar a cada 1 s no RPC da
         # carteira estourava o limite dele (429) — as conferências falhavam e a compra só aparecia depois do blockhash vencer.
         # Agora confere a cada 0,5 s; se o RPC da carteira recusar, confere no RPC público; reenvia a cada 2 s nos dois.
@@ -6286,6 +6289,9 @@ class PumpReal:
         if st == "pendente":                     # SEC-04: espera confirmar ou vencer antes de qualquer nova tentativa
             st, err = await txguard.reconcile(self._rpc_retry, sig, pr["blockhash"])
         lat = dict(pr.get("lat") or {}, confirmar_ms=round((time.monotonic() - t1) * 1000))
+        env = self.__dict__.pop("_last_send_ms", None)
+        if env is not None:                      # 0.32.538: enviar ao RPC × a rede incluir no bloco e confirmar
+            lat["enviar_ms"], lat["rede_ms"] = env, max(0, lat["confirmar_ms"] - env)
         return {"status": st, "signature": sig, "reason": err, "ok": st == "confirmada", "lat": lat}
 
     # 0.32.524 (pedido do dono, 28/11: "ir armando a compra"): compra REAL do BOOST montada, conferida e assinada ANTES da
