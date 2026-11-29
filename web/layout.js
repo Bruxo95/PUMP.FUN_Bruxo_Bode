@@ -28,12 +28,12 @@
   const NOMES = { boost: "BOOST", historico: "Histórico", carteiras: "Carteiras", admin: "Administração" };
   const $ = (id) => document.getElementById(id);
   const atual = () => { const s = document.querySelector(".view:not([hidden])"); return s ? s.dataset.view : ""; };
-  const botoes = (v) => (PARTES[v] ? [...document.querySelectorAll(PARTES[v])] : []);
+  const botoes = (v) => (PARTES[v] ? [...document.querySelectorAll(PARTES[v])].filter((b) => getComputedStyle(b).display !== "none") : []);
   const texto = (b) => b.textContent.replace(/\s+/g, " ").replace(/NOVO/g, "").trim();
   function itens(v) {
     return botoes(v).map((b, i) => {
       const x = document.createElement("button");
-      x.type = "button"; x.dataset.apart = v + ":" + i; x.textContent = texto(b);
+      x.type = "button"; x.dataset.apart = v + ":" + i; x.textContent = texto(b) === "?" ? "Como funciona" : texto(b);
       if (b.classList.contains("on")) x.className = "on";
       return x.outerHTML;
     }).join("");

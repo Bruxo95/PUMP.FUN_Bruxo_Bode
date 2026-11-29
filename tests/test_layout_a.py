@@ -45,3 +45,17 @@ def test_color_rules():
     assert ".k::after{background:#fff}" in out                     # a bolinha do liga/desliga continua branca
     assert ".b{background:#b91c1c;color:#ffffff}" in out          # texto branco sobre vermelho continua branco
     assert "#fbbf24" not in out                                    # amarelo claro vira escuro no fundo branco
+
+
+def test_light_boost_is_simple_and_keeps_real_money_controls():
+    assert '!["tokens", "regras", "como"].includes(BMT)' in JS            # Ao vivo, Configuração e "?"
+    assert 'const LA_ESS = ["sol", "max_open", "no_stop", "stop_pct", "exit_pct"];' in JS
+    assert 'btn("Vender", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }' in JS     # mesmo caminho, com a confirmação
+    assert 'st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;' in JS          # REAL ligada aparece na fictícia
+
+
+def test_light_history_and_wallets_show_only_the_essentials():
+    assert 'if (LA && !["tr", "err"].includes(HIST.tab)) HIST.tab = "tr";' in JS
+    assert 'if (LA && !["sim", "real", "ambas"].includes(WALT)) WALT = "sim";' in JS
+    for fica in ("#realB", "#rwKeyCard", "#realOnlyCard"):                  # nunca somem as chaves e proteções da REAL
+        assert fica + "{display:none" not in LAVANDA.replace(" ", "")
