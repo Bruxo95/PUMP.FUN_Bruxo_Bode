@@ -4681,6 +4681,13 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   }
   function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("open"); }
   let NAV_KEEP = false;
+  // 0.32.555 (dono, 29/11: "clicar de novo no BOOST esconde o submenu dele"): já na tela, clicar no nome abre/fecha o submenu;
+  // entrar na tela vindo de outra abre de novo
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("#navBoost,#navLimp"); if (!a) return;
+    if (a.classList.contains("on")) { e.preventDefault(); e.stopImmediatePropagation(); a.classList.toggle("subfechado"); a.setAttribute("aria-expanded", String(!a.classList.contains("subfechado"))); return; }
+    a.classList.remove("subfechado"); a.setAttribute("aria-expanded", "true");
+  }, true);
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("#navBoost,#navLimp");
     if (a && $("side").classList.contains("open")) { NAV_KEEP = true; setTimeout(() => { NAV_KEEP = false; }, 1500); }

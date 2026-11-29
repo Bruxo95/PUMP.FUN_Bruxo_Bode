@@ -1614,7 +1614,7 @@ table.apiu tr.apiold td{opacity:.55;font-style:italic}
 /* ---------- 0.32.545 (pedido do dono, 29/11): BOOST com submenu e tokens em análise em cartões ---------- */
 /* submenu no menu lateral: aparece embaixo do BOOST quando a tela do BOOST está aberta */
 .navsub{display:none;flex-direction:column;margin:2px 0 6px 18px;padding-left:10px;border-left:1px solid var(--line2)}
-#navBoost.on+.navsub{display:flex}#navLimp.on+.navsub{display:flex}
+#navBoost.on+.navsub{display:flex}#navLimp.on+.navsub{display:flex}#navBoost.subfechado+.navsub,#navLimp.subfechado+.navsub{display:none}
 #navBoost[hidden]+.navsub,#navLimp[hidden]+.navsub,.shell.mini .navsub{display:none!important}
 .navsub a{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:7px;color:var(--muted);text-decoration:none;font-size:12.5px}
 .navsub a:hover{color:var(--text);background:#141416}

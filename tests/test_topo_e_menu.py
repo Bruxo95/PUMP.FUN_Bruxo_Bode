@@ -25,3 +25,10 @@ def test_usar_ou_descartar_dentro_da_limpeza_e_gaveta():
 def test_sala_recarrega_com_versao_nova():
     s = pathlib.Path("web/sala.js").read_text(encoding="utf-8")
     assert "js.version !== S.ver0" in s and "location.reload()" in s
+
+
+def test_clicar_de_novo_no_boost_ou_limpeza_esconde_o_submenu():
+    """0.32.555 (dono, 29/11: "clicar de novo no BOOST esconde o submenu; a Limpeza também")."""
+    assert 'a.classList.toggle("subfechado")' in JS
+    css = pathlib.Path("web/app.css").read_text(encoding="utf-8")
+    assert "#navBoost.subfechado+.navsub,#navLimp.subfechado+.navsub{display:none}" in css

@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.554 · 2026-11-29 · Aviso fixo no topo enquanto estiver diferente; Deixar igual atualiza na hora; Usar ou descartar dentro da Limpeza; Sala recarrega com versão nova**.
-Referência Git na emissão: `d8901f7a4e1aca08349ace4ad171412324ab4e45`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.555 · 2026-11-29 · Menu: clicar de novo em BOOST ou Limpeza esconde e mostra o submenu**.
+Referência Git na emissão: `717d747662d941d70e14123f4eefc5006afd6002`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado
