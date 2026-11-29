@@ -3475,6 +3475,11 @@
    "versao": "0.32.544",
    "inicio": "2026-11-29T11:30:00+00:00",
    "titulo": "FICTÍCIA × REAL larga com cor por moeda e detalhe em janela; Abrir a tela leva ao campo; aviso sem opções novas"
+  },
+  {
+   "versao": "0.32.545",
+   "inicio": "2026-11-29T12:04:30+00:00",
+   "titulo": "BOOST reorganizado: submenu e tokens em análise em cartões"
   }
  ]
 }

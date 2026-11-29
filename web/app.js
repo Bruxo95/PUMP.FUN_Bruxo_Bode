@@ -1295,6 +1295,7 @@
     if (t) { BMT = t; try { localStorage.setItem("pf_bmt", t); } catch (e) { /* */ } }
     if (!document.querySelector('#bmTabs [data-bmt="' + BMT + '"]')) BMT = "tokens";
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => b.classList.toggle("on", b.dataset.bmt === BMT));
+    document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => b.classList.toggle("on", b.dataset.bmgo === BMT));   // 0.32.545: submenu do menu lateral
     document.querySelectorAll('section[data-view="boost"] [data-bmt]:not(button)').forEach((c) => c.classList.toggle("ctoff", c.dataset.bmt !== BMT || (!!c.dataset.bmd && c.dataset.bmd !== BMD)));
     document.querySelectorAll("#bmDevTabs [data-bmdt]").forEach((b) => b.classList.toggle("on", b.dataset.bmdt === BMD));
     if (BMT === "hist" && VIEW === "boost") loadBmHist();
@@ -1526,7 +1527,7 @@
       RM ? ["Resultado (REAL)", sg(R.pnl_sol_real || 0) + ' <small class="usdv">' + solUsd(R.pnl_sol_real || 0) + "</small>", (R.fechadas_real || 0) + " fechadas · " + (R.ganhou_real || 0) + " ganharam", "pnl"]
         : ["Resultado (FICTÍCIA)", sg(R.pnl_sol || 0) + ' <small class="usdv">' + solUsd(R.pnl_sol || 0) + "</small>", (R.fechadas || 0) + " fechadas · " + (R.ganhou || 0) + " ganharam", "pnl"],
       ["DEVs", (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀", "VIP · scam", "hit"]]);
-    const TL = { tokens: "Tokens (" + (R.migracoes_24h || 0) + " migraram · " + (R.novos_24h || 0) + " novos)", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
+    const TL = { tokens: "BOOST · " + (r.itens || []).filter((x) => (x.progress || 0) < 100 && (((x.sua || {}).estado !== "fora") || (x.sua_real && x.sua_real.estado && x.sua_real.estado !== "fora"))).length + " em análise", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
       dev: "DEV status (" + (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀)" };
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => { if (TL[b.dataset.bmt]) b.textContent = TL[b.dataset.bmt]; });
     const F = $("bmF").value || "todos";
@@ -1538,7 +1539,10 @@
     const bmArm = (a) => { if (!a || !a.estado) return '<span class="dim">–</span>'; const E = ARM_EST[a.estado] || [a.estado, "neutral"];
       return '<span class="tag ' + E[1] + '">' + esc(E[0]) + "</span>" + (a.estado === "armada" && a.idade_s != null ? '<br><span class="small muted">montada há ' + f(a.idade_s, 0) + " s · vale mais " + f(a.vence_s || 0, 0) + " s</span>" : "") +
         (a.motivo ? '<br><span class="wrapcell small muted">' + esc(a.motivo) + "</span>" : ""); };
-    table("bmT", ["Token", "Início", "BOOST", "Situação", "Você", "Compra armada (REAL)", "Trava de venda", "Carteiras", "Compras × vendas 5 min", "Topo / dump", "Resultado"], its.slice(0, 150).map((x) => {
+    // 0.32.545 (pedido do dono, 29/11: "BOOST principal com os tokens em análise em cards; quando ficar fora vai direto para os
+    // descartados, mesmo com o BOOST ativo"): as mesmas células servem para o cartão e para a tabela — nenhuma informação fica de fora
+    const BM_COLS = ["Token", "Início", "BOOST", "Situação", "Você", "Compra armada (REAL)", "Trava de venda", "Carteiras", "Compras × vendas 5 min", "Topo / dump", "Resultado"];
+    const bmCells = (x) => {
       const u = x.sua || {}, E = BM_EST[u.estado] || [u.estado ? u.estado : "–", "neutral"], res = x.result;
       return ["<b>" + pfM(x.mint, x.symbol || x.name) + "</b>" + (x.name && x.symbol && x.name !== x.symbol ? ' <small class="muted">' + esc(x.name) + "</small>" : "") + bmKind(x) + bmDev(x), bmIni(x), bmBar(x, ex), bmSit(x),
         (u.estado ? '<span class="tag ' + E[1] + '">' + esc(E[0]) + "</span> " : "") + '<span class="wrapcell small">' + esc(u.motivo || ((cfg() || {}).pump_bm_on ? "" : "BOOST desligado para você")) + "</span>" +
@@ -1550,7 +1554,22 @@
           (x.vol_pool_1m != null && x.estado !== "terminou" ? '<br><span class="small muted" data-novo-ate="2026-12-13">volume ' + f(x.vol_pool_1m, 2) + " SOL/min no pool</span>" : ""), bmTrk(x.track),
         (res ? sg(res.pnl_sol) + " <small>" + pc(res.pnl_pct) + (res.real ? " · REAL" : "") + "</small>" : "–") +
           ((RM ? x.sinal_real : x.sinal_sim) ? "<br>" + bmSinal(RM ? x.sinal_real : x.sinal_sim) : "")];
-    }), (r.itens || []).length ? "Nenhum token neste filtro." : "Nenhum token nas últimas 24 h ainda. Aparecem aqui os que migram para a PumpSwap e os novos (curva) que passam do volume mínimo.");
+    };
+    const bmAtivo = (x) => { if ((x.progress || 0) >= 100) return false;
+      const e = (x.sua || {}).estado, er = (x.sua_real || {}).estado;
+      return e !== "fora" || (!!er && er !== "fora"); };
+    const ativosL = (r.itens || []).filter(bmAtivo), desc = its.filter((x) => !bmAtivo(x));
+    if ($("bmActS")) $("bmActS").textContent = ativosL.length ? ativosL.length + " token(s) com o BOOST ativo e ainda no páreo para você · quando um fica fora, vai para os descartados abaixo" : "nenhum token sendo analisado agora";
+    if ($("bmAct")) {
+      const card = (x) => { const c = bmCells(x), u = x.sua || {}, E = BM_EST[u.estado] || [u.estado || "analisando", "neutral"];
+        const row = (i) => '<div class="bmtk-r"><dt>' + BM_COLS[i] + "</dt><dd>" + c[i] + "</dd></div>";
+        return '<article class="bmtk ' + esc(E[1]) + '"><header class="bmtk-h"><div class="bmtk-n">' + c[0] + '</div><span class="tag ' + E[1] + '">' + esc(E[0]) + "</span></header>" +
+          '<div class="bmtk-b">' + c[2] + '<div class="bmtk-t small muted">' + c[1] + "</div></div>" +
+          '<dl class="bmtk-g">' + [3, 4, 5, 6, 7, 8, 9, 10].map(row).join("") + "</dl></article>"; };
+      const h = ativosL.map(card).join("") || '<p class="muted bmtk-vz">Nenhum token em análise agora. Os que migrarem aparecem aqui na hora; os que ficarem fora vão para "Descartados".</p>';
+      if ($("bmAct").dataset.h !== h) { $("bmAct").dataset.h = h; $("bmAct").innerHTML = h; }
+    }
+    table("bmT", BM_COLS, desc.slice(0, 150).map(bmCells), (r.itens || []).length ? "Nenhum token descartado neste filtro." : "Nenhum token nas últimas 24 h ainda. Aparecem aqui os que migram para a PumpSwap e os novos (curva) que passam do volume mínimo.");
     // 0.32.401 (pedido do dono): os trades do BOOST da REAL e da FICTÍCIA não se misturam — segue o botão FICTÍCIA / REAL do topo
     const bmTrs = (r.trades || []).filter((t) => !!t.real === RM); BM_TRS = bmTrs;
     if ($("bmTrSub")) $("bmTrSub").textContent = (RM ? "Só a carteira REAL" : "Só a carteira FICTÍCIA") + " · resultado líquido (já com taxas) · troque no botão Fictícia / Real do topo";
@@ -7820,3 +7839,14 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   }
   boot();
 })();
+
+// 0.32.545 (pedido do dono, 29/11): submenu do BOOST no menu lateral e atalhos para botões de outra aba do BOOST
+document.addEventListener("click", (e) => {
+  const g = e.target.closest && e.target.closest("[data-bmgo]");
+  if (g) { e.preventDefault(); try { localStorage.setItem("pf_bmt", g.dataset.bmgo); } catch (er) { /* */ }
+    document.querySelector('#bmTabs [data-bmt="' + g.dataset.bmgo + '"]')?.click();
+    if (location.hash !== "#boost") location.hash = "#boost";
+    document.getElementById("side")?.classList.remove("open"); document.getElementById("scrim")?.classList.remove("open"); return; }
+  const p = e.target.closest && e.target.closest("[data-bmproxy]");
+  if (p) { e.preventDefault(); document.getElementById(p.dataset.bmproxy)?.click(); }
+});

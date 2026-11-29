@@ -1608,3 +1608,39 @@ table.fxt td,table.fxt th{font-size:13.5px}table.fxt td small{font-size:12px}
 /* 0.32.543: campo procurado pelo "Abrir a tela" quando está igual (não laranja): contorno azul por alguns segundos */
 .cmpshow{outline:2px solid #60a5fa;outline-offset:3px;border-radius:8px;background:rgba(96,165,250,.08)}
 
+
+/* ---------- 0.32.545 (pedido do dono, 29/11): BOOST com submenu e tokens em análise em cartões ---------- */
+/* submenu no menu lateral: aparece embaixo do BOOST quando a tela do BOOST está aberta */
+.navsub{display:none;flex-direction:column;margin:2px 0 6px 18px;padding-left:10px;border-left:1px solid var(--line2)}
+#navBoost.on+.navsub{display:flex}
+#navBoost[hidden]+.navsub,.shell.mini .navsub{display:none!important}
+.navsub a{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:7px;color:var(--muted);text-decoration:none;font-size:12.5px}
+.navsub a:hover{color:var(--text);background:#141416}
+.navsub a.on{color:var(--text);background:#1a1a1d;box-shadow:inset 2px 0 0 var(--up)}
+/* submenu no topo da tela: fica preso embaixo da barra de cima e rola de lado no celular (sem rolagem da página) */
+section[data-view="boost"] .bmtabs{position:sticky;top:calc(var(--top) + 6px);z-index:6;display:flex;flex-wrap:nowrap;overflow-x:auto;
+  max-width:100%;scrollbar-width:none;background:var(--bg2);box-shadow:0 6px 14px rgba(0,0,0,.35)}
+section[data-view="boost"] .bmtabs::-webkit-scrollbar{display:none}
+section[data-view="boost"] .bmtabs button{flex:none}
+/* cartões dos tokens em análise */
+.bmtks{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.bmtk{border:1px solid var(--line2);border-radius:var(--radius);background:var(--card2);padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.bmtk.win{border-color:rgba(34,197,94,.45);box-shadow:inset 3px 0 0 var(--up)}
+.bmtk.neutral{box-shadow:inset 3px 0 0 var(--line2)}
+.bmtk.loss{box-shadow:inset 3px 0 0 var(--down)}
+.bmtk-h{display:flex;align-items:flex-start;gap:10px}
+.bmtk-n{flex:1;min-width:0;overflow-wrap:anywhere}
+.bmtk-n .bmdev{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+.bmtk-b{display:flex;flex-direction:column;gap:4px}
+.bmtk-b .bmbar{width:calc(100% - 48px)}
+.bmtk-g{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;border-top:1px solid var(--line);padding-top:10px}
+.bmtk-r{min-width:0}
+.bmtk-r dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);margin-bottom:2px}
+.bmtk-r dd{margin:0;font-size:12.5px;overflow-wrap:anywhere}
+.bmtk-r:nth-child(1),.bmtk-r:nth-child(2){grid-column:1/-1}
+.bmtk-vz{grid-column:1/-1;margin:0}
+@media (max-width:640px){
+  .bmtks{grid-template-columns:1fr}
+  .bmtk-g{grid-template-columns:1fr 1fr}
+  section[data-view="boost"] .bmtabs{top:calc(var(--top) + 2px)}
+}
