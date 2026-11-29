@@ -3460,6 +3460,11 @@
    "versao": "0.32.541",
    "inicio": "2026-11-29T08:40:00+00:00",
    "titulo": "FICTÍCIA × REAL: dica com o ganho possível em cada etapa, tempos em s e ms e a chance de cada opção"
+  },
+  {
+   "versao": "0.32.542",
+   "inicio": "2026-11-29T10:30:00+00:00",
+   "titulo": "Correção: tela do BOOST desmontada (um fechamento a mais no topo) e teste que confere todas as telas"
   }
  ]
 }

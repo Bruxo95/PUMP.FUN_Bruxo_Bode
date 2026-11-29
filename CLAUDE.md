@@ -72,6 +72,7 @@ cada API): `docs/GUIA-DO-PROJETO.md`.
   conferir que não há rolagem lateral (`scrollWidth - innerWidth = 0`). Dizer na resposta que os dois foram conferidos.
 
 ## Segurança (nunca quebrar)
+- **Print de tela mexida = a página inteira (a `section` toda), não só o pedaço novo.** Na 0.32.534 o print do pedaço passou e um `</div>` a mais desmontou a tela do BOOST (0.32.542); `tests/test_html_balanceado.py` agora pega isso.
 - Nunca mostrar, logar ou devolver chaves pela API; a tela só mostra "configurada: sim/não".
 - **Nunca pedir chaves ou senhas no chat** — o usuário cola no painel (ou no Portainer, no caso do servidor).
 - Execução REAL começa **desligada** para todo usuário. Desde a 0.31.28 (pedido do dono em 2026-10-27), depois que o
