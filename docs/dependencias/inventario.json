@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "5ffdaec4ed586cd1634a28b588e5ea59e4a7c9ca",
-    "application_version": "0.32.551 · 2026-11-29 · BOOST: volume dos migrados em US$ (5 min) e Alchemy para no token descartado",
+    "repository_reference": "b44fdc99834e0698f49539b99adae9235fdd307e",
+    "application_version": "0.32.552 · 2026-11-29 · Comparar e deixar igual já abre a confirmação; Sala da pump.fun sem o quadro HOLD GUARDADO",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "f56e5d874845a0a21d2dbc604c89be838206ab11cdbf255caa1196dea6fa70a6",
+      "app/version.py": "85492f18fdcee9537398540fe737dfe83964c80ebc04707969eb1f7c4273be94",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.1",
+        "version": "5.0.0",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "2c77d28a14eb2dda8a633eeef0f525c2d7c77c3482604c762d04ba8ca0d73277"
+  "pdf_sha256": "c188d0f155e98c04f92107580b2f9f4d040fae9cb50576a836a0db5d2d389040"
 }

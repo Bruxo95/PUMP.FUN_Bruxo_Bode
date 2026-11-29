@@ -1354,7 +1354,7 @@
     }
     const hbx = $("holdBox"), HL = S.holds || [];
     if (hbx) {
-      hbx.hidden = !HL.length;
+      hbx.hidden = !HOOD || !HL.length;                   // 0.32.551 (dono): na Sala da pump.fun o quadro não aparece
       $("holdN").textContent = HL.length ? "(" + HL.length + ")" : "";
       $("hold").innerHTML = '<div class="ph"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Hora", "Time") + "</span><span>" + tr("Custou", "Cost") + "</span><span>" + tr("Agora", "Now") + "</span><span>%</span></div>" +
         HL.slice().sort((a, b) => (b.pnl_now_pct || 0) - (a.pnl_now_pct || 0)).map((p) => { const ins = +p.sol_in || 0, nowv = ins + (+p.pnl_now_sol || 0), t = tms(p.opened_at);

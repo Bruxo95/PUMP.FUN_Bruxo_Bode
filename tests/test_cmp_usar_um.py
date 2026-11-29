@@ -19,4 +19,12 @@ def test_usar_o_valor_da_outra_pessoa_numa_opcao(env):
 def test_botao_no_campo_e_janela_fecha():
     js = pathlib.Path("web/app.js").read_text(encoding="utf-8")
     assert 'data-cxone="' in js and 'closest("[data-cxone]")' in js
-    assert 'if (a === "go") { e.preventDefault(); $("cfgDiff").hidden = true;' in js
+    i = js.index('if (a === "go") {'); go = js[i:js.index("return;", i)]
+    assert '$("cfgDiff").hidden = true' in go and "cxaApply(CXA.r.dif" in go     # 0.32.551: já abre a confirmação de deixar igual
+    assert 'c.querySelectorAll("small").forEach((x) => x.remove())' in js           # rótulo sem a explicação colada
+
+
+def test_sala_da_pump_sem_hold_guardado():
+    h = pathlib.Path("web/sala.html").read_text(encoding="utf-8")
+    assert ".box[hidden]{display:none}" in h
+    assert "hbx.hidden = !HOOD || !HL.length;" in pathlib.Path("web/sala.js").read_text(encoding="utf-8")

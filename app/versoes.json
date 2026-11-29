@@ -3510,6 +3510,11 @@
    "versao": "0.32.551",
    "inicio": "2026-11-29T14:30:15+00:00",
    "titulo": "BOOST: volume dos migrados em US$ (5 min) e Alchemy para no token descartado"
+  },
+  {
+   "versao": "0.32.552",
+   "inicio": "2026-11-29T16:40:00+00:00",
+   "titulo": "Comparar e deixar igual já abre a confirmação; Sala da pump.fun sem o quadro HOLD GUARDADO"
   }
  ]
 }

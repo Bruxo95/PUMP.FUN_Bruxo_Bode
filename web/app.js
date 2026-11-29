@@ -479,7 +479,9 @@
     const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
     if (!el) return clean(k.replace(/^pump_/, "").replace(/_/g, " "));
     const f = el.closest(".field"), lb = (el.id && document.querySelector('label[for="' + el.id + '"]')) || (f && f.querySelector("label"));
-    let t = clean(lb && lb.textContent) || clean(el.getAttribute("aria-label"));
+    // 0.32.551: o rótulo sem a explicação em <small> (antes saía "Volume mínimo no último minutotokens que migraram · …")
+    const lbt = lb && (() => { const c = lb.cloneNode(true); c.querySelectorAll("small").forEach((x) => x.remove()); return c.textContent; })();
+    let t = clean(lbt) || clean(el.getAttribute("aria-label"));
     if (!t) { const h = el.closest("header"), sp = el.previousElementSibling; t = clean(sp && sp.tagName === "SPAN" ? sp.textContent : h && (h.querySelector("h3,h2") || {}).textContent); }
     if (el.dataset.cfg && f && f.querySelector("[data-toggle]")) t += " (limite)";
     return t || k;
@@ -5661,7 +5663,16 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const a = t.dataset.cxa;
     if (a === "reload") { loadCmpAll(true); return; }
     // 0.32.549 (dono, 29/11: "clico em Comparar e deixar igual e não acontece nada"): a janela "O que mudou" ficava aberta por cima
-    if (a === "go") { e.preventDefault(); $("cfgDiff").hidden = true; WALT = "ambas"; CFT = "cmp"; if (location.hash !== "#carteiras") location.hash = "#carteiras"; walTab("ambas"); cfgTab("cmp"); loadCmpAll(true); return; }
+    if (a === "go") {
+      // 0.32.551 (dono, 29/11: "Comparar e deixar igual ainda não funciona; o Deixar tudo igual de baixo deixa aplicar"): vai a
+      // Carteiras → Comparar e já abre a confirmação de deixar igual (a mesma do "Deixar tudo igual"), em vez de só trocar a tela
+      e.preventDefault(); $("cfgDiff").hidden = true; WALT = "ambas"; CFT = "cmp";
+      if (location.hash !== "#carteiras") location.hash = "#carteiras";
+      walTab("ambas"); cfgTab("cmp");
+      if (CXA.r && !CXA.r.error && (CXA.r.dif || []).length) cxaApply(CXA.r.dif, "Deixar tudo igual à de " + CXA.r.nome);
+      else loadCmpAll(true);
+      return;
+    }
     if (a === "mudou") { e.preventDefault(); cmpMudouModal(); return; }
     if (a === "ok") {                     // 0.32.481: descartar fica na conta (servidor); só volta quando a outra pessoa mudar
       const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
