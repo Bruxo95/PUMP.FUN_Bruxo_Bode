@@ -3550,6 +3550,11 @@
    "versao": "0.32.559",
    "inicio": "2026-11-29T21:00:00+00:00",
    "titulo": "Simulação de compra: botão Mudar a taxa leva ao campo da taxa de prioridade"
+  },
+  {
+   "versao": "0.32.560",
+   "inicio": "2026-11-29T17:30:45+00:00",
+   "titulo": "BOOST sem a barra de partes, status nas Regras, nova ordem e Descartar na faixa de configuração diferente"
   }
  ]
 }

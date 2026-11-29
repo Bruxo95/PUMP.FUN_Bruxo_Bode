@@ -1536,6 +1536,8 @@
     const TL = { tokens: "BOOST · " + (r.itens || []).filter((x) => (x.progress || 0) < 100 && (((x.sua || {}).estado !== "fora") || (x.sua_real && x.sua_real.estado && x.sua_real.estado !== "fora"))).length + " em análise", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
       dev: "DEV status (" + (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀)" };
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => { if (TL[b.dataset.bmt]) b.textContent = TL[b.dataset.bmt]; });
+    // 0.32.560 (pedido do dono: a barra de partes do BOOST saiu da tela): o número de cada parte vai para o submenu do menu lateral
+    document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => { const m = (TL[b.dataset.bmgo] || "").match(/(\d+)/); const nb = b.querySelector(".nb") || b.appendChild(Object.assign(document.createElement("b"), { className: "nb" })); nb.textContent = m ? m[1] : ""; });
     const F = $("bmF").value || "todos";
     const its = (r.itens || []).filter((x) => { const e = (x.sua || {}).estado;
       return F === "todos" || (F === "novo" && x.kind === "novo") || (F === "mig" && x.kind !== "novo") || (F === "ativo" && (x.progress || 0) < 100) || (F === "entrou" && (RM ? x.entrou_real : (x.entrou_sim || e === "entrou"))) || (F === "esperar" && e === "esperar") ||
@@ -5764,6 +5766,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       return;
     }
     if (a === "mudou") { e.preventDefault(); cmpMudouModal(); return; }
+    if (a === "difok") {                  // 0.32.560: descartar a faixa "está diferente" (volta se a diferença mudar)
+      const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
+      try { if (r) localStorage.setItem("pf_cxdif_ok", cmpDifSig(r)); } catch (er) { /* */ }
+      toast("Descartado. A faixa volta se a diferença mudar. Para ver, use Carteiras → Comparar."); return;
+    }
     if (a === "ok") {                     // 0.32.481: descartar fica na conta (servidor); só volta quando a outra pessoa mudar
       const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
       if (r && !r.error && await cmpVisto("geral", { user: r.user_id, keys: r.sent || [] })) { r.aviso = false; toast("Descartado. Só volta a avisar quando " + r.nome + " mudar a configuração de novo."); }
@@ -5845,6 +5852,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     (row || el).classList.add("cmpflash"); setTimeout(() => (row || el).classList.remove("cmpflash"), 2600);
   }
   // opções diferentes da outra pessoa marcadas em laranja na tela, com "<nome>: valor · você: valor"
+  function cmpDifSig(r) {
+    const V = (r && r.valores) || {};
+    return (r && r.user_id || "") + "|" + ((r && r.dif) || []).map((x) => x.k + "=" + JSON.stringify(V[x.k]) + "/" + JSON.stringify(cfgNow(x.k))).sort().join(",");
+  }
   function cmpMark() {
     const r = CXA.r, on = !!(CXA.mark && r && !r.error && r.dif && r.dif.length);
     const want = new Map(on ? r.dif.map((x) => [x.k, x]) : []);
@@ -5897,11 +5908,16 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (!r.aviso) {
       const n = (r.dif || []).length;
       if (!n) { bar.hidden = true; return; }
+      // 0.32.560 (pedido do dono, 29/11: "colocar um botão descartar"): descartada, a faixa e as marcas laranja somem até a
+      // diferença mudar (outra opção ficar diferente ou algum valor mudar); fica guardado neste navegador
+      let ok = ""; try { ok = localStorage.getItem("pf_cxdif_ok") || ""; } catch (e) { /* */ }
+      if (ok && ok === cmpDifSig(r)) { bar.hidden = true; CXA.mark = false; cmpMark(); return; }
       CXA.mark = true;
       const g = cxaGroups(r.dif), nomes = Object.keys(g), onde = nomes.slice(0, 3).map((x) => "<b>" + esc(x) + "</b> (" + g[x].length + ")").join(" · ") + (nomes.length > 3 ? " · e mais " + (nomes.length - 3) : "");
       bar.innerHTML = '<div class="cmpbar cmpbar-dif" role="status"><span>⚠ Sua configuração está <b>diferente da de ' + esc(r.nome) + "</b> em " + n + " opç" + (n > 1 ? "ões" : "ão") +
         '<small class="muted">' + onde + " · marcadas em laranja nas telas</small></span>" +
-        '<button class="btn sm primary" data-cxa="mudou">Ver o que está diferente</button><a class="btn sm" href="#carteiras" data-cxa="go">Comparar e deixar igual</a></div>';
+        '<button class="btn sm primary" data-cxa="mudou">Ver o que está diferente</button><a class="btn sm" href="#carteiras" data-cxa="go">Comparar e deixar igual</a>' +
+        '<button class="btn sm ghost" data-cxa="difok" title="Esconde esta faixa e as marcas laranja até a diferença mudar. Não muda nada na sua configuração.">Descartar</button></div>';
       bar.hidden = false; cmpMark();
       if ($("cxaR") && VIEW === "carteiras") cxaDraw();
       return;
