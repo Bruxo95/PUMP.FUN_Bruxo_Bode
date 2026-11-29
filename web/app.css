@@ -1567,4 +1567,16 @@ table.fxt tr.fxr{cursor:pointer}table.fxt tr.fxr:hover td{background:rgba(255,25
 .fxdica{margin-top:10px;padding:8px 12px;border:1px solid rgba(96,165,250,.45);border-radius:10px;background:rgba(96,165,250,.07);font-size:13px}
 .fxdica ul{margin:4px 0 0;padding-left:18px}.fxdica li{margin:2px 0}
 @media (max-width:560px){.fxst{grid-template-columns:1fr 60px}.fxst .fxsb{grid-column:1/-1;order:3}table.fxt{width:100%;min-width:0!important;table-layout:fixed}table.fxt td,table.fxt th{font-size:11.5px;padding:6px 4px;overflow-wrap:anywhere}table.fxt td.mono{font-size:11px}.fxsth span{font-size:12px}.fxsrv{font-size:12px}.fxdica{font-size:12.5px}}
+/* 0.32.539: aviso de mudança com tela › quadro, janela "Ver o que mudou" e opções diferentes em laranja nas telas */
+.cmpws{display:flex;flex-direction:column;gap:3px;margin:6px 0 4px}.cmpw{font-size:13px;line-height:1.45}
+.cmpbar.notif .btn{margin-left:6px}
+.cmpmg{border:1px solid var(--line,#2a2f3a);border-radius:12px;padding:8px 10px;margin:0 0 10px}
+.cmpmh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.cmpmh .sp{flex:1}
+tr.cmpdifrow td{background:rgba(245,158,11,.08)}
+.cmpdiff{outline:2px solid #f59e0b;outline-offset:3px;border-radius:8px;background:rgba(245,158,11,.07);flex-wrap:wrap}
+@media (max-width:560px){.cmpmg table th:nth-child(2),.cmpmg table td:nth-child(2){display:none}.cmpmg table td,.cmpmg table th{overflow-wrap:normal;word-break:normal;font-size:12px;padding:6px 4px}}
+.cmpdiffb{display:block;flex-basis:100%;width:100%;margin-top:4px;font-size:12px;font-weight:700;color:#fbbf24}
+@keyframes cmpflash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 6px rgba(245,158,11,.45)}}
+.cmpflash{animation:cmpflash .8s ease-in-out 3}
+@media (prefers-reduced-motion:reduce){.cmpflash{animation:none}}
 

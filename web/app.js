@@ -5170,6 +5170,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     document.querySelectorAll("[data-toggle]").forEach((b) => { const on = !!(isAutoCfg(b.dataset.toggle) ? autoValue(b.dataset.toggle, c) : c[b.dataset.toggle]); const sc = tglScope(b.dataset.toggle, c); b.textContent = (on ? "Ligado" : "Desligado") + " · " + sc[0]; b.title = sc[1]; b.classList.add("tgl", "sw"); b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.classList.toggle("on", on); b.classList.toggle("off", !on); if (isAutoCfg(b.dataset.toggle)) b.setAttribute("aria-pressed", String(on)); });
     if (APPLIED.length && (VIEW === "carteiras" || VIEW === "explorar")) { try { renderApplied(); } catch (e) { /* nunca derruba o painel */ } }
     if (VIEW === "carteiras" || VIEW === "explorar") { try { renderCfgVer(); } catch (e) { /* nunca derruba o painel */ } }
+    try { cmpMark(); } catch (e) { /* 0.32.539: marca laranja das opções diferentes; nunca derruba o painel */ }
     if (VIEW === "carteiras") { try { realOnlySum(); } catch (e) { /* nunca derruba o painel */ } }
     $("delayN").textContent = (c.pump_copy_delay_s > 0 ? "só copia se o trader ainda estiver no token depois de " + c.pump_copy_delay_s + " s (entra no preço de então)" : "copia na hora") + ((D.pending || []).length ? " · " + D.pending.length + " aguardando" : "");
     $("trailN").textContent = "ex.: chegou a +" + c.pump_trail_start_pct + "% líquido → stop móvel ligado; subiu até +50% → sai se voltar a +" + Math.max(50 - c.pump_trail_dist_pct, c.pump_trail_min_lock_pct || 0) + "% (nunca abaixo de +" + (c.pump_trail_min_lock_pct || 0) + "%)";
@@ -5567,8 +5568,9 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const a = t.dataset.cxa;
     if (a === "reload") { loadCmpAll(true); return; }
     if (a === "go") { e.preventDefault(); WALT = "ambas"; CFT = "cmp"; if (location.hash !== "#carteiras") location.hash = "#carteiras"; walTab("ambas"); cfgTab("cmp"); loadCmpAll(true); return; }
+    if (a === "mudou") { e.preventDefault(); cmpMudouModal(); return; }
     if (a === "ok") {                     // 0.32.481: descartar fica na conta (servidor); só volta quando a outra pessoa mudar
-      const r = CXA.r; $("cmpBar").hidden = true;
+      const r = CXA.r; $("cmpBar").hidden = true; CXA.mark = false; cmpMark();
       if (r && !r.error && await cmpVisto("geral", { user: r.user_id, keys: r.sent || [] })) { r.aviso = false; toast("Descartado. Só volta a avisar quando " + r.nome + " mudar a configuração de novo."); }
       return;
     }
@@ -5586,6 +5588,62 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (a === "all") cxaApply(CXA.r.dif, "Deixar tudo igual à de " + CXA.r.nome);
     if (a === "grp") { const g = cxaGroups(CXA.r.dif), n = Object.keys(g)[+t.dataset.i]; if (n) cxaApply(g[n], "Deixar igual à de " + CXA.r.nome + ": " + n); }
   });
+  const cmpItem = (r, k) => (r.L || []).find((y) => y.k === k) || ((typeof cfgItems === "function" ? cfgItems() : []).find((y) => y.k === k)) || { k, label: cfgLabel(k), vt: "Outras opções", ct: "", v: "" };
+  const cmpWho = (it) => esc(it.vt || "Outras opções") + (it.ct && it.ct !== it.vt ? " › " + esc(it.ct) : "");
+  // linhas do aviso: cada tela › quadro com o que mudou (de → para)
+  function cmpWhere(r) {
+    const M = (r.mudou || []).filter((m) => !String(m.k).startsWith("_real:")), R = (r.mudou || []).filter((m) => String(m.k).startsWith("_real:"));
+    const g = {}; M.forEach((m) => { const it = cmpItem(r, m.k), n = cmpWho(it); (g[n] = g[n] || []).push([it, m]); });
+    const val = (k, v) => esc(cfgVal(k, v));
+    const lines = Object.entries(g).slice(0, 4).map(([n, L]) => '<span class="cmpw"><b>' + n + "</b>: " + L.slice(0, 3).map(([it, m]) => esc(it.label) + " " + val(m.k, m.de) + " → <b>" + val(m.k, m.para) + "</b>").join(" · ") + (L.length > 3 ? " · e mais " + (L.length - 3) : "") + "</span>");
+    if (R.length) lines.push('<span class="cmpw"><b>Chaves REAL</b>: ' + R.slice(0, 3).map((m) => esc(cfgLabel(m.k.slice(6))) + " " + (m.para ? "ligada" : "desligada")).join(" · ") + "</span>");
+    const resto = Object.keys(g).length - 4;
+    return lines.length ? '<span class="cmpws">' + lines.join("") + (resto > 0 ? '<span class="cmpw muted">e mais ' + resto + " tela(s)</span>" : "") + "</span>" : "";
+  }
+  // janela "Ver o que mudou": por tela › quadro, o que a outra pessoa mudou, o valor dela agora e o seu, com o botão de ir à tela
+  function cmpMudouModal() {
+    const r = CXA.r; if (!r || r.error) return;
+    const V = r.valores || {}, keys = [...new Set([...(r.mudou || []).map((m) => m.k).filter((k) => !String(k).startsWith("_real:")), ...(r.dif || []).map((x) => x.k)])];
+    const mud = Object.fromEntries((r.mudou || []).map((m) => [m.k, m]));
+    const g = {}; keys.forEach((k) => { const it = cmpItem(r, k), n = cmpWho(it); (g[n] = g[n] || { it, L: [] }).L.push(k); });
+    const val = (k, v) => esc(cfgVal(k, v));
+    const html = Object.entries(g).map(([n, G]) => '<div class="cmpmg"><div class="cmpmh"><b>' + n + '</b><span class="sp"></span>' +
+      (G.it.v ? '<button type="button" class="btn sm" data-cxgo="' + esc(G.it.v) + '" data-k="' + esc(G.L[0]) + '">Abrir a tela →</button>' : "") + "</div>" +
+      '<div class="tbl-wrap"><table class="daytbl nocard"><thead><tr><th>Opção</th><th>Antes (' + esc(r.nome) + ")</th><th>Agora (" + esc(r.nome) + ")</th><th>Sua</th><th></th></tr></thead><tbody>" +
+      G.L.map((k) => { const m = mud[k], dif = !abcSame(cfgNow(k), V[k]);
+        return "<tr" + (dif ? ' class="cmpdifrow"' : "") + "><td>" + esc(cmpItem(r, k).label) + "</td><td>" + (m ? val(k, m.de) : '<span class="muted">–</span>') + "</td><td><b>" + val(k, V[k]) + "</b></td><td>" + val(k, cfgNow(k)) + "</td><td>" +
+          (dif ? '<span class="tag pause">diferente</span>' : '<span class="tag win">igual</span>') + "</td></tr>"; }).join("") + "</tbody></table></div></div>").join("");
+    $("cfgDiffT").textContent = "O que " + r.nome + " mudou";
+    $("cfgDiffS").textContent = (r.visto_t ? "desde que você olhou (" + dt(r.visto_t * 1000) + ") · " : "") + (r.dif || []).length + " opção(ões) diferente(s) da sua agora · em laranja nas telas";
+    $("cfgDiffB").innerHTML = (html || '<p class="muted">Nada para mostrar.</p>') +
+      '<p class="cxm-act"><a class="btn primary" href="#carteiras" data-cxa="go">Comparar e deixar igual</a> <button class="btn" data-bmc="cancel">Fechar</button></p>';
+    $("cfgDiff").hidden = false; $("cfgDiffX").focus();
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-cxgo]"); if (!b) return;
+    e.preventDefault(); $("cfgDiff").hidden = true; CXA.mark = true;
+    const v = b.dataset.cxgo, k = b.dataset.k;
+    if (location.hash !== "#" + v) location.hash = "#" + v;
+    setTimeout(() => { cmpMark(); const el = document.querySelector('section.view[data-view="' + v + '"] .cmpdiff'); if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("cmpflash"); setTimeout(() => el.classList.remove("cmpflash"), 2500); } }, 700);
+  });
+  // opções diferentes da outra pessoa marcadas em laranja na tela, com "<nome>: valor · você: valor"
+  function cmpMark() {
+    const r = CXA.r, on = !!(CXA.mark && r && !r.error && r.dif && r.dif.length);
+    const want = new Map(on ? r.dif.map((x) => [x.k, x]) : []);
+    document.querySelectorAll(".cmpdiff").forEach((row) => { if (!want.has(row.dataset.cmpk)) { row.classList.remove("cmpdiff"); delete row.dataset.cmpk; const t = row.querySelector(":scope .cmpdiffb"); if (t) t.remove(); } });
+    if (!on) return;
+    const V = r.valores || {};
+    want.forEach((x, k) => {
+      document.querySelectorAll('[data-cfg="' + k + '"]:not([data-clone]),[data-toggle="' + k + '"]:not([data-clone]),[data-hcfg="' + k + '"]').forEach((el) => {
+        const row = el.closest(".bmrow,.field,.jtsw,.qrow") || el.parentElement; if (!row) return;
+        row.classList.add("cmpdiff"); row.dataset.cmpk = k;
+        let t = row.querySelector(":scope .cmpdiffb");
+        const txt = "≠ " + r.nome + ": " + cfgVal(k, V[k]) + " · você: " + cfgVal(k, cfgNow(k));
+        if (!t) { t = document.createElement("small"); t.className = "cmpdiffb"; row.appendChild(t); }
+        if (t.textContent !== txt) t.textContent = txt;
+      });
+    });
+  }
   async function checkCmpBar(force) {
     const bar = $("cmpBar"); if (!bar) return;
     if (!ME || ME.role !== "admin" || ME.view_by) { bar.hidden = true; return; }
@@ -5598,10 +5656,14 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const r = CXA.r;
     if (!r || r.error || !r.aviso) { bar.hidden = true; return; }
     const lab = (k) => { const x = (r.L || []).find((y) => y.k === k); return x ? x.label : cfgLabel(k); };
+    // 0.32.539 (pedido do dono, 29/11: "dizer a tela e o menu de cada mudança, botão de ver o que mudou e, na tela, o que está
+    // diferente em laranja"): as mudanças vêm agrupadas por tela › quadro; "Ver o que mudou" abre a janela com tudo; as opções
+    // diferentes ficam marcadas em laranja nas telas até você descartar
+    CXA.mark = true;
     bar.innerHTML = '<div class="cmpbar notif" role="status"><span>🔔 <b>' + esc(r.nome) + "</b> alterou a configuração dela" +
-      (r.visto_t ? ' <small class="muted">desde que você olhou (' + dt(r.visto_t * 1000) + ")</small>" : "") + cmpMudou(r.mudou, lab) +
-      '<small class="muted">Agora: ' + (r.dif.length ? r.dif.length + " opç" + (r.dif.length > 1 ? "ões diferentes" : "ão diferente") + " da sua" : "igual à sua") + "</small></span>" +
-      '<a class="btn sm primary" href="#carteiras" data-cxa="go">Ver e comparar</a><button class="btn sm ghost" data-cxa="ok" title="Some até a outra pessoa mudar de novo. Não muda nada na sua configuração.">Descartar</button></div>';
+      (r.visto_t ? ' <small class="muted">desde que você olhou (' + dt(r.visto_t * 1000) + ")</small>" : "") + cmpWhere(r) +
+      '<small class="muted">Agora: ' + (r.dif.length ? r.dif.length + " opç" + (r.dif.length > 1 ? "ões diferentes" : "ão diferente") + " da sua (marcadas em laranja nas telas)" : "igual à sua") + "</small></span>" +
+      '<button class="btn sm primary" data-cxa="mudou">Ver o que mudou</button><a class="btn sm" href="#carteiras" data-cxa="go">Comparar tudo</a><button class="btn sm ghost" data-cxa="ok" title="Some até a outra pessoa mudar de novo. Não muda nada na sua configuração.">Descartar</button></div>';
     bar.hidden = false;
     if ($("cxaR") && VIEW === "carteiras") cxaDraw();
   }
