@@ -3540,6 +3540,11 @@
    "versao": "0.32.557",
    "inicio": "2026-11-29T20:10:00+00:00",
    "titulo": "Próximos trades do BOOST: porcentagem de quanto ganhou ou perdeu em cada cartão"
+  },
+  {
+   "versao": "0.32.558",
+   "inicio": "2026-11-29T15:51:25+00:00",
+   "titulo": "Menu em grupos que abrem e fecham e o caminho no topo da tela"
   }
  ]
 }

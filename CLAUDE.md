@@ -194,6 +194,8 @@ arquivo não pesar em toda sessão. Para saber como algo funciona: `grep` pelo n
 - **Robinhood:** com a REAL ligada, compra e venda da REAL começam sempre antes da fictícia; opção nova da cópia = linha em
   `CFG_ROWS` (entrada: chave em `CFG_DEFAULT` + `entry_block`); nunca usar `key[2]` da PoolKey como taxa (`pool_fee`).
 - **Dormant:** números no padrão da Uniswap (ponto no decimal, `$`); rede nova = linha em `CHAINS` com roteador conferido na rede.
+- **Menu lateral (0.32.558):** link novo do menu entra dentro do grupo certo (`.navg` → `.navgb`: Painel, Trading, Carteiras e configurações,
+  Monitoramento, Mais telas e sistema); tela de teste continua só no Usar ou descartar e tela que saiu do menu, na Limpeza.
 - **Telas:** aba nova que compra = linha em `ABAS_TR` e `ABAS_OPT`; período novo = `renderOverview`, regex de `openOv` e `PERIODS_H`;
   tabela que nunca deve virar cartão no celular leva a classe `nocard`.
 - **Quando o dono trouxer a resposta do ChatGPT** sobre carteiras: analisar e gravar `app/analises_carteiras/<id do relatório>.md`.

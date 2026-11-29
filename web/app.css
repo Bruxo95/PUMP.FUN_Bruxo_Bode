@@ -1652,3 +1652,22 @@ section[data-view="boost"] .bmtabs button{flex:none}
 .cmpbar-dif{border-color:var(--warn)!important}
 .bmnx-go{cursor:pointer;transition:border-color .15s,background .15s}.bmnx-go:hover,.bmnx-go:focus-visible{border-color:var(--info);background:#16181d;outline:none}
 .bmnx-pct{font-size:.85em;opacity:.9;white-space:nowrap}
+
+/* ---------- 0.32.558 (pedido do dono, 29/11): menu em grupos e caminho no topo ---------- */
+.navg{display:flex;flex-direction:column;gap:2px}
+.navg+.navg{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.navgh{display:flex;align-items:center;gap:8px;width:100%;height:26px;padding:0 10px;border:0;background:transparent;color:var(--dim);
+  font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;border-radius:6px;text-align:left}
+.navgh:hover{color:var(--muted);background:#121214}
+.navgh i{margin-left:auto;font-style:normal;font-size:11px;transition:transform .15s}
+.navg.fechado .navgh i{transform:rotate(-90deg)}
+.navgb{display:flex;flex-direction:column;gap:2px}
+.navg.fechado .navgb{display:none}
+.shell.mini .navgh{display:none}
+.shell.mini .navg.fechado .navgb{display:flex}
+.shell.mini .navg+.navg{margin-top:4px;padding-top:4px}
+.crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);line-height:1.3;min-height:15px}
+.crumb b{font-weight:500;color:var(--muted)}
+.crumb i{font-style:normal;color:var(--line2)}
+@media (max-width:640px){.crumb{display:none}}
+.side .nav .navg{flex-shrink:0}

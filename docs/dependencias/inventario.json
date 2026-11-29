@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "90a16ba9267ac5f8d8de52ba0653b56832f0c7e0",
-    "application_version": "0.32.557 · 2026-11-29 · Próximos trades do BOOST: porcentagem de quanto ganhou ou perdeu em cada cartão",
+    "repository_reference": "ebf6d821818e41f396cab113c11c0c42bcd8983b",
+    "application_version": "0.32.558 · 2026-11-29 · Menu em grupos que abrem e fecham e o caminho no topo da tela",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "e7bf2c8fd6ef1dc81e471fed789c37ddfc5ac5a9ecdc1e1dae0c1d43b45736b9",
+      "app/version.py": "130a05f7ec13160e9ee12a9e1f2f22ae0215c46938e44549e9b26ec078e445db",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "a38801ca66f1a5d2f5831eecac68f4e099a0274d8eb1ce55846af953d2875c7d",
+      "web/app.html": "637e1a60707ced0c7d363c037df8be6751a3056787fe2e455d6792d20a9218de",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.0",
+        "version": "5.0.1",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "cbfa593539cd7e80bf5d072c33bce31bcc2d16d6dc561d0e6f3b5a977bfcfcec"
+  "pdf_sha256": "8706547131b486b37c2d5ecd020570b72b14bb7b775c1c3b99f09e08a559c76b"
 }

@@ -1301,6 +1301,7 @@
     if (!document.querySelector('#bmTabs [data-bmt="' + BMT + '"]')) BMT = "tokens";
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => b.classList.toggle("on", b.dataset.bmt === BMT));
     document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => b.classList.toggle("on", b.dataset.bmgo === BMT));   // 0.32.545: submenu do menu lateral
+    if (typeof navCrumb === "function" && VIEW === "boost") navCrumb();
     document.querySelectorAll('section[data-view="boost"] [data-bmt]:not(button)').forEach((c) => c.classList.toggle("ctoff", c.dataset.bmt !== BMT || (!!c.dataset.bmd && c.dataset.bmd !== BMD)));
     document.querySelectorAll("#bmDevTabs [data-bmdt]").forEach((b) => b.classList.toggle("on", b.dataset.bmdt === BMD));
     if (BMT === "hist" && VIEW === "boost") loadBmHist();
@@ -4657,6 +4658,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // 0.32.444 (pedido do dono): Top traders, Posições, Feed, Semana × fim de semana e Como funciona foram para o menu Limpeza
     if (LIMPA_V.includes(VIEW) && $("navLimp")) $("navLimp").classList.add("on");
     $("pgTitle").textContent = TITLES[VIEW][0]; $("pgSub").textContent = TITLES[VIEW][1];
+    navGroups(); navCrumb();
     // 0.32.553 (dono, 29/11: "depois de aberto o menu BOOST, clicar no nome BOOST fecha tudo"): no celular, tocar em BOOST ou
     // Limpeza deixa a gaveta aberta para escolher a parte no submenu (antes fechava e o submenu nunca aparecia)
     if (NAV_KEEP) NAV_KEEP = false; else closeDrawer();
@@ -4693,6 +4695,35 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     window.scrollTo(0, 0);
   }
   function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("open"); }
+  // 0.32.558 (pedido do dono, 29/11: reestruturação da navegação): menu em grupos que abrem e fecham (o grupo da tela aberta
+  // abre sozinho; o resto fica como você deixou) e o caminho no topo ("Trading › BOOST › Regras")
+  function navGroups() {
+    document.querySelectorAll("#nav .navg").forEach((g) => {
+      let fechado = false; try { fechado = localStorage.getItem("pf_navg_" + g.dataset.g) === "0"; } catch (e) { /* */ }
+      if (g.querySelector("a.on")) fechado = false;
+      g.classList.toggle("fechado", fechado);
+      const h = g.querySelector(".navgh"); if (h) h.setAttribute("aria-expanded", String(!fechado));
+    });
+  }
+  function navCrumb() {
+    const el = $("crumb"); if (!el) return;
+    const T = (v) => (TITLES[v] || [v])[0], parts = [];
+    const lk = document.querySelector('#nav a[data-v="' + VIEW + '"]:not([hidden])');
+    const grp = (a) => { const g = a && a.closest(".navg"); return g ? g.querySelector(".navgh span").textContent : ""; };
+    if (lk) { parts.push(grp(lk)); if (lk.closest(".navsub")) parts.push(T("limpeza")); }
+    else if (USAR_V.includes(VIEW)) parts.push(grp($("navLimp")), T("limpeza"), T("usar"));
+    else if (LIMPA_V.includes(VIEW)) parts.push(grp($("navLimp")), T("limpeza"));
+    parts.push(T(VIEW));
+    if (VIEW === "boost") { const b = document.querySelector("#navBoostSub a.on"); if (b && b.dataset.bmgo !== "tokens") parts.push(b.textContent); }
+    const h = parts.filter(Boolean).map((p, i, a) => i === a.length - 1 ? "<b>" + esc(p) + "</b>" : esc(p)).join(' <i aria-hidden="true">›</i> ');
+    if (el.innerHTML !== h) el.innerHTML = h;
+  }
+  document.addEventListener("click", (e) => {
+    const h = e.target.closest && e.target.closest(".navgh"); if (!h) return;
+    const g = h.closest(".navg"), fechado = !g.classList.contains("fechado");
+    g.classList.toggle("fechado", fechado); h.setAttribute("aria-expanded", String(!fechado));
+    try { localStorage.setItem("pf_navg_" + g.dataset.g, fechado ? "0" : "1"); } catch (er) { /* */ }
+  });
   let NAV_KEEP = false;
   // 0.32.555 (dono, 29/11: "clicar de novo no BOOST esconde o submenu dele"): já na tela, clicar no nome abre/fecha o submenu;
   // entrar na tela vindo de outra abre de novo
