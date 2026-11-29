@@ -203,3 +203,8 @@ html[data-layout="a"] .absum>[data-mtag]{display:none}
 html[data-layout="a"] .view[data-view="boost"]>:is(.a-liga,#bmWal,.a-ult){width:100%;margin:0 0 14px}
 html[data-layout="a"] #bmWal .bmper{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 html[data-layout="a"] .a-liga .novo{padding-left:0}
+/* aviso de compra REAL aberta */
+html[data-layout="a"] .view[data-view="boost"]>.a-agora{width:100%;margin:0 0 14px;border:2px solid #e0a030;background:#fff8ec}
+html[data-layout="a"] .a-agora h2{color:#6e4300}
+html[data-layout="a"] #aAgora{display:flex;flex-direction:column;gap:10px}
+html[data-layout="a"] #aAgora .a-p{background:#fff}

@@ -4700,7 +4700,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // 0.32 · pedido do dono (29/11): a carteira ocupa a tela toda "como era antigamente" (com Histórico dos períodos e FICTÍCIA ×
     // REAL embaixo), sem o quadro "Comprado agora"; os últimos trades vêm abaixo, também na largura toda
     wal.dataset.bmt = "tokens";
-    $("bmTabs").after(status, wal, ult);
+    // aviso que só aparece com compra REAL aberta (pedido do dono, 29/11: "sim, coloca"): é o único lugar do A para vendê-la
+    const agora = el("div", "card a-agora", '<header><div><h2>⚠️ Comprado agora (dinheiro de verdade)</h2></div></header><div id="aAgora"></div>');
+    agora.dataset.bmt = "tokens"; agora.dataset.nosanf = "1"; agora.hidden = true;
+    $("bmTabs").after(agora, status, wal, ult);
     // Configuração: as regras essenciais, a proteção (horário da REAL e modo pânico) e os próximos trades
     const prot = el("div", "card a-prot", '<header><div><h2>Proteção</h2><div class="sub">horário da REAL e modo pânico</div></div></header><div class="bmctl"></div>');
     prot.dataset.bmt = "regras"; prot.dataset.nosanf = "1";
@@ -4723,6 +4726,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (!LA || !D || laPosView() !== "boost") return;
     const c = cfg() || {}, rm = realMode(), st = $("bmStatusC");
     st.dataset.mode = rm ? "real" : "sim";
+    // todas as compras REAIS abertas (qualquer tela), com a Fictícia ou a Real escolhida no topo; fictícia nunca entra
+    const R = (D.positions || []).filter((p) => !!p.real);
+    document.querySelector(".a-agora").hidden = !R.length;
+    hSet("aAgora", R.map(laAgora).join(""));
     st.querySelector(".a-semmoeda").hidden = !(BM && BM.ws === false);
     st.querySelector(".a-panico").hidden = !c.pump_bm_panic_on;
     st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;
@@ -4737,6 +4744,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     hSet("aUlt", L.length ? L.map((t) => '<div class="a-t"><b>' + esc(t.symbol || "?") + '</b><small class="muted">' + dt(t.closed_at) + '</small><span class="' + (t.pnl_sol > 0 ? "up" : "down") + '"><b>' + pc(t.pnl_pct) + "</b> " + sg(t.pnl_sol, " SOL") + "</span></div>").join("")
       : '<div class="empty">Nenhum trade do BOOST nesta carteira ainda.</div>');
   }
+  const laAgora = (p) => { const pct = p.pnl_now_pct, up = (pct != null ? pct : p.chg_pct || 0) >= 0;
+    return '<article class="a-p is-real"><div class="a-p-n">' + pfM(p.mint, p.symbol) + "<small>" + s4(p.sol_in) + " SOL investidos</small></div>" +
+      '<div class="a-p-g ' + (up ? "up" : "down") + '"><b>' + (pct == null ? "–" : pc(pct)) + "</b><small>" + (p.pnl_now_sol == null ? "" : sg(p.pnl_now_sol, " SOL")) + "</small></div>" +
+      (p.selling ? '<span class="tag pause">Vendendo…</span>' : btn("Vender", "close", { id: p.id, real: 1, frac: 1 }, "pill no")) +
+      (p.sell_error ? '<div class="pc-err down">' + esc(p.sell_error) + "</div>" : "") + "</article>"; };
   // posição em uma linha: ganho, valor, quando sai e Vender; tudo o mais fica em "Detalhes"
   function laPos(p, c) {
     const open = p.open_t || (p.opened_at ? new Date(p.opened_at).getTime() / 1000 : null), h = p.hold_s;

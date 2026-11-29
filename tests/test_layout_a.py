@@ -28,7 +28,7 @@ def test_light_layout_has_only_the_four_requested_menus():
 
 def test_light_live_screen_is_wallet_then_last_trades():
     # pedido do dono (29/11): carteira inteira com os dois botões embaixo, sem "Comprado agora", e os últimos trades abaixo
-    assert '$("bmTabs").after(status, wal, ult);' in JS
+    assert '$("bmTabs").after(agora, status, wal, ult);' in JS
     assert "#bmWal :is(#bmWalS,.bmper)" not in LAVANDA
     assert 'laPosView() !== "boost" && VIEW === laPosView()) renderPositions();' in JS
 
@@ -66,3 +66,10 @@ def test_light_history_and_wallets_show_only_the_essentials():
     assert 'if (LA && !["sim", "real", "ambas"].includes(WALT)) WALT = "sim";' in JS
     for fica in ("#realB", "#rwKeyCard", "#realOnlyCard"):                  # nunca somem as chaves e proteções da REAL
         assert fica + "{display:none" not in LAVANDA.replace(" ", "")
+
+
+def test_open_real_buy_is_always_visible_with_a_sell_button():
+    # pedido do dono (29/11): aviso só com compra REAL aberta, em qualquer carteira escolhida no topo; vender pede confirmação
+    assert 'const R = (D.positions || []).filter((p) => !!p.real);' in JS
+    assert 'document.querySelector(".a-agora").hidden = !R.length;' in JS
+    assert 'btn("Vender", "close", { id: p.id, real: 1, frac: 1 }' in JS
