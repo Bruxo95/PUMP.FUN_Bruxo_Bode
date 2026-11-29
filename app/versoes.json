@@ -3520,6 +3520,11 @@
    "versao": "0.32.553",
    "inicio": "2026-11-29T17:20:00+00:00",
    "titulo": "Próximos trades do BOOST: ganho em todos os cartões e o nome da moeda abre o FICTÍCIA × REAL"
+  },
+  {
+   "versao": "0.32.554",
+   "inicio": "2026-11-29T18:10:00+00:00",
+   "titulo": "Aviso fixo no topo enquanto estiver diferente; Deixar igual atualiza na hora; Usar ou descartar dentro da Limpeza; Sala recarrega com versão nova"
   }
  ]
 }

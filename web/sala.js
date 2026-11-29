@@ -1475,6 +1475,9 @@
     try {
       const js = HOOD ? await hoodData(S.real) : await BB._api("/api/pump?ev=999999999999");
       if (js.error) throw new Error(js.error);
+      // 0.32.553 (dono, 29/11: "MC entrada 2,7K, agora 2,3K, na pump.fun 30K"): a Sala fica aberta horas na live e continuava com o
+      // código antigo depois de um deploy (a conta do MC tinha mudado na 0.32.548). Versão nova no servidor = recarrega a Sala.
+      if (js.version) { if (!S.ver0) S.ver0 = js.version; else if (js.version !== S.ver0 && !S.reloading) { S.reloading = true; setTimeout(() => location.reload(), 3000); } }
       const real = S.real;
       const P = (js.positions || []).filter((p) => !!p.real === real);
       const T = (js.trades || []).filter((t) => !!t.real === real).sort((a, b) => tms(b.closed_at) - tms(a.closed_at));

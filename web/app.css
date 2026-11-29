@@ -1614,8 +1614,8 @@ table.apiu tr.apiold td{opacity:.55;font-style:italic}
 /* ---------- 0.32.545 (pedido do dono, 29/11): BOOST com submenu e tokens em análise em cartões ---------- */
 /* submenu no menu lateral: aparece embaixo do BOOST quando a tela do BOOST está aberta */
 .navsub{display:none;flex-direction:column;margin:2px 0 6px 18px;padding-left:10px;border-left:1px solid var(--line2)}
-#navBoost.on+.navsub{display:flex}
-#navBoost[hidden]+.navsub,.shell.mini .navsub{display:none!important}
+#navBoost.on+.navsub{display:flex}#navLimp.on+.navsub{display:flex}
+#navBoost[hidden]+.navsub,#navLimp[hidden]+.navsub,.shell.mini .navsub{display:none!important}
 .navsub a{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:7px;color:var(--muted);text-decoration:none;font-size:12.5px}
 .navsub a:hover{color:var(--text);background:#141416}
 .navsub a.on{color:var(--text);background:#1a1a1d;box-shadow:inset 2px 0 0 var(--up)}
@@ -1648,3 +1648,5 @@ section[data-view="boost"] .bmtabs button{flex:none}
 }
 .fxsimpiso{margin:8px 0;padding:8px 10px;border-left:3px solid var(--warn);background:var(--warn-bg);border-radius:6px;font-size:13px}
 .bmnx-coin{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}.bmnx-coin:hover{text-decoration-style:solid}
+.navsub #navGrp svg{display:none}
+.cmpbar-dif{border-color:var(--warn)!important}

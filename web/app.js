@@ -4639,11 +4639,14 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     document.querySelectorAll("#tabbar [data-tv]").forEach((a) => a.classList.toggle("on", a.dataset.tv === VIEW));
     if ($("tbMenu")) $("tbMenu").classList.toggle("on", !["visao", "traders", "posicoes", "historico"].includes(VIEW));
     // 0.32.184: as telas do Usar ou descartar acendem o link dele no menu
-    if (USAR_V.includes(VIEW) && $("navGrp")) $("navGrp").classList.add("on");
+    if (USAR_V.includes(VIEW) && $("navGrp")) { $("navGrp").classList.add("on"); if ($("navLimp")) $("navLimp").classList.add("on"); }   // 0.32.553: dentro da Limpeza
+    document.querySelectorAll('#navLimpSub [data-limgo]').forEach((a) => a.classList.toggle("on", LIMPA_V.includes(VIEW) || VIEW === "limpeza"));
     // 0.32.444 (pedido do dono): Top traders, Posições, Feed, Semana × fim de semana e Como funciona foram para o menu Limpeza
     if (LIMPA_V.includes(VIEW) && $("navLimp")) $("navLimp").classList.add("on");
     $("pgTitle").textContent = TITLES[VIEW][0]; $("pgSub").textContent = TITLES[VIEW][1];
-    closeDrawer();
+    // 0.32.553 (dono, 29/11: "depois de aberto o menu BOOST, clicar no nome BOOST fecha tudo"): no celular, tocar em BOOST ou
+    // Limpeza deixa a gaveta aberta para escolher a parte no submenu (antes fechava e o submenu nunca aparecia)
+    if (NAV_KEEP) NAV_KEEP = false; else closeDrawer();
     if (VIEW === "visao") { loadDaily(); loadApplied(); buildAllCfg(); loadFollow(); loadWk(true); }
     if (VIEW === "semanas") loadWk(true);
     if (VIEW === "tradershist") loadTH(true);
@@ -4677,6 +4680,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     window.scrollTo(0, 0);
   }
   function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("open"); }
+  let NAV_KEEP = false;
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("#navBoost,#navLimp");
+    if (a && $("side").classList.contains("open")) { NAV_KEEP = true; setTimeout(() => { NAV_KEEP = false; }, 1500); }
+  }, true);
 
   // ------------------------------------------------------------------ notificações (som + aviso)
   let NTF = false, NTF_AT = 0;
@@ -5675,8 +5683,16 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       try { localStorage.setItem("pf_cxundo", JSON.stringify({ t: Date.now(), de: pd.de, vals: antes, n })); } catch (e) { /* */ }
       if (CXA.r && !CXA.r.error) cmpVisto("geral", { user: CXA.r.user_id, keys: CXA.r.sent || [] });   // 0.32.481: já viu
     } else if (!r.error) { try { localStorage.removeItem("pf_cxundo"); } catch (e) { /* */ } }
-    poll(true);
-    setTimeout(() => { loadCmpAll(true); checkCmpBar(true); }, 1500);
+    // 0.32.553 (dono, 29/11: "cliquei para deixar tudo igual e não atualizou, tive que dar refresh"): o que foi salvo já vale na
+    // tela na hora (a comparação lia a configuração antiga até o próximo poll); depois confere de novo com o servidor
+    if (!r.error && D && D.cfg) {
+      const bad = new Set(Object.keys(r.errors || {}));
+      Object.entries(pd.vals).forEach(([k, v]) => { if (!bad.has(k)) D.cfg[k] = v; });
+      if (CXA.r && !CXA.r.error) { const V = CXA.r.valores || {}; CXA.r.dif = (CXA.r.L || []).filter((x) => !abcSame(cfgNow(x.k), V[x.k])); }
+      try { if ($("cxaR")) cxaDraw(); cmpMark(); checkCmpBar(false); } catch (e) { /* */ }
+    }
+    await poll(true);
+    loadCmpAll(true).then(() => checkCmpBar(true));
   }
   document.addEventListener("change", (e) => { if (e.target && e.target.id === "cxaU") { try { localStorage.setItem("pf_abcmp", e.target.value); } catch (er) { /* */ } CXA.peer = e.target.value; loadCmpAll(true).then(() => checkCmpBar(true)); } });
   document.addEventListener("click", async (e) => {
@@ -5814,7 +5830,22 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // olhou/descartou (fica guardado na sua conta). Diferenças que você já conhece não aparecem a cada login: para ver, use
     // Carteiras → Comparar.
     const r = CXA.r;
-    if (!r || r.error || !r.aviso) { bar.hidden = true; return; }
+    if (!r || r.error) { bar.hidden = true; return; }
+    // 0.32.553 (dono, 29/11: "tem que mostrar em qualquer aba, no topo, que está diferente; para sempre aparecer, assim sempre vou
+    // saber"): enquanto a sua configuração estiver diferente da outra pessoa, fica uma faixa no topo de todas as telas, mesmo
+    // depois de descartar o aviso da mudança; some sozinha quando ficar igual
+    if (!r.aviso) {
+      const n = (r.dif || []).length;
+      if (!n) { bar.hidden = true; return; }
+      CXA.mark = true;
+      const g = cxaGroups(r.dif), nomes = Object.keys(g), onde = nomes.slice(0, 3).map((x) => "<b>" + esc(x) + "</b> (" + g[x].length + ")").join(" · ") + (nomes.length > 3 ? " · e mais " + (nomes.length - 3) : "");
+      bar.innerHTML = '<div class="cmpbar cmpbar-dif" role="status"><span>⚠ Sua configuração está <b>diferente da de ' + esc(r.nome) + "</b> em " + n + " opç" + (n > 1 ? "ões" : "ão") +
+        '<small class="muted">' + onde + " · marcadas em laranja nas telas</small></span>" +
+        '<button class="btn sm primary" data-cxa="mudou">Ver o que está diferente</button><a class="btn sm" href="#carteiras" data-cxa="go">Comparar e deixar igual</a></div>';
+      bar.hidden = false; cmpMark();
+      if ($("cxaR") && VIEW === "carteiras") cxaDraw();
+      return;
+    }
     const lab = (k) => { const x = (r.L || []).find((y) => y.k === k); return x ? x.label : cfgLabel(k); };
     // 0.32.539 (pedido do dono, 29/11: "dizer a tela e o menu de cada mudança, botão de ver o que mudou e, na tela, o que está
     // diferente em laranja"): as mudanças vêm agrupadas por tela › quadro; "Ver o que mudou" abre a janela com tudo; as opções
