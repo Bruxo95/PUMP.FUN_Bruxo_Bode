@@ -2723,12 +2723,14 @@
       const vale = ganhoSol != null && extra > 0 ? (ganhoSol > extra * 2 ? "up" : "down") : "";
       return "<tr><td>" + nome + (nota ? "<small>" + nota + "</small>" : "") + "</td><td class=\"mono\">" + (taxa ? s4(taxa) : "–") + (gorj ? " + gorjeta " + s4(gorj) : "") + "</td>" +
         '<td class="mono">' + (extra ? "+" + sol(extra * 2) + "<small>por trade (compra + venda)</small>" : '<span class="muted">o de hoje</span>') + "</td>" +
-        '<td class="mono">' + fmt(novo) + (novo < rede ? "<small>melhor caso · até " + fmt(rede - novo) + " mais rápido</small>" : "<small>medido</small>") + "</td>" +
+        '<td class="mono">' + fmt(novo) + (novo < rede ? "<small>" + (nome === "Como foi" ? "" : "mesmo piso nas 3 opções · ") + "até " + fmt(rede - novo) + " mais rápido</small>" : "<small>medido</small>") + "</td>" +
         '<td class="' + ((CH[nome] || [])[1] || "") + '">' + ((CH[nome] || ["–"])[0]) + "</td>" +
-        '<td class="mono ' + vale + '">' + (ganhoSol != null && novo < rede ? "≈ " + s4(ganhoSol) + " SOL<small>" + f(ganhoPct, 1) + "% de preço · " + (vale === "up" ? "compensaria" : "não compensaria") + "</small>" : '<span class="muted">–</span>') + "</td></tr>";
+        '<td class="mono ' + vale + '">' + (ganhoSol != null && novo < rede ? "≈ " + s4(ganhoSol) + " SOL<small>" + f(ganhoPct, 1) + "% de preço · máximo, igual nas 3 · " + (vale === "up" ? "compensaria" : "não compensaria") + "</small>" : '<span class="muted">–</span>') + "</td></tr>";
     };
     return '<div class="fxsim"><b>Simulação nesta compra: e se pagasse mais para entrar mais rápido?</b>' +
       '<p class="small muted">A rede levou <b>' + fmt(rede) + "</b>. Hoje a taxa de prioridade é <b>" + s4(prio) + " SOL</b> por transação" + (ritmo != null ? "; nesta moeda o preço subia cerca de <b>" + f(ritmo, 1) + "% por segundo</b> (a REAL pagou " + (pp >= 0 ? "+" : "") + f(pp, 1) + "% a mais em " + f(atraso, 0) + " s)" : "") + ".</p>" +
+      // 0.32.547 (dono, 29/11: "o 10× aumenta em cima do 5×? o envio rápido soma 33,8 em cima?"): o teto é o mesmo nas três; dito antes da tabela
+      '<p class="fxsimpiso"><b>Não somam:</b> as três opções param no mesmo teto de <b>~650 ms</b> (o bloco seguinte da Solana). Por isso o tempo e a economia são iguais nas três: é o <b>máximo</b> que dava para ganhar nesta compra. Pagar 10× não é "5× + um extra"; é uma ou outra. O que muda entre elas é só o <b>custo</b> e a <b>chance</b> de chegar perto desse teto.</p>' +
       '<div class="tbl-wrap"><table class="daytbl nocard fxsimt"><thead><tr><th>Opção</th><th>Taxa por transação</th><th>Custo a mais</th><th>Rede (melhor caso)</th><th>Chance de chegar perto do piso</th><th>Economia no preço (melhor caso)</th></tr></thead><tbody>' +
       opt("Como foi", prio, 0, "") + opt("Prioridade 0,0005 SOL", Math.max(prio, 0.0005), 0, "5× a de hoje") + opt("Prioridade 0,001 SOL", Math.max(prio, 0.001), 0, "10× a de hoje") +
       opt("Envio rápido (Jito/Helius Sender)", prio, 0.001, "ainda não existe no robô: precisa ser feito") + "</tbody></table></div>" +

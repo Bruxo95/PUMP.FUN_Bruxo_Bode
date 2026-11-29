@@ -1646,3 +1646,4 @@ section[data-view="boost"] .bmtabs button{flex:none}
   .bmtk-g{grid-template-columns:1fr 1fr}
   section[data-view="boost"] .bmtabs{top:calc(var(--top) + 2px)}
 }
+.fxsimpiso{margin:8px 0;padding:8px 10px;border-left:3px solid var(--warn);background:var(--warn-bg);border-radius:6px;font-size:13px}
