@@ -3555,6 +3555,11 @@
    "versao": "0.32.560",
    "inicio": "2026-11-29T17:30:45+00:00",
    "titulo": "BOOST sem a barra de partes, status nas Regras, nova ordem e Descartar na faixa de configuração diferente"
+  },
+  {
+   "versao": "0.32.561",
+   "inicio": "2026-11-29T18:23:58+00:00",
+   "titulo": "BOOST: mesmo nome em outro horário pode entrar; cópias juntas continuam fora e marcam o DEV"
   }
  ]
 }

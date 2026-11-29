@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "0768da843539960d7c06fef025a40b5e361a4e60",
-    "application_version": "0.32.560 · 2026-11-29 · BOOST sem a barra de partes, status nas Regras, nova ordem e Descartar na faixa de configuração diferente",
+    "repository_reference": "9c8a81399139194af950b3dd5cecad567dce8e64",
+    "application_version": "0.32.561 · 2026-11-29 · BOOST: mesmo nome em outro horário pode entrar; cópias juntas continuam fora e marcam o DEV",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "c972f828e0ae8db66952831fd773229b210c20ddd4b503e3543dace4c2cc0273",
+      "app/version.py": "c60aeb528399999f438579f5f11cef81b445f7997340a4a66b59a70801e622f6",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "1aca9c93d58acc908258bf67524449e8a38282efa17992a2070c0eaee808336f",
+      "web/app.html": "0bb646ec91e7e8abce12bfc2bffec182e2eef2167f9bbbeef0560f6d3dc1c385",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "4b9b07147778b0cb8fff962e8fcefe22c8ec5f34eece20232c3e61981e7776d7"
+  "pdf_sha256": "8d7732b1ec1d0a6cedd8ecdf9b05a36f5ceb3b001a17ab237b71f52dff80d0c2"
 }

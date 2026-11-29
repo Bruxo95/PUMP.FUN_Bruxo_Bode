@@ -126,7 +126,7 @@ USER_KEYS: dict[str, tuple] = {
     "pump_bm_max_dd_pct": (float, 15.0, 0.0, 90.0),
     "pump_bm_min_buy_ratio": (float, 1.2, 0.0, 10.0),
     "pump_bm_min_buys": (int, 100, 0, 5000),
-    "pump_bm_block_repeat": (bool, True, 0, 1),
+    "pump_bm_block_repeat": (bool, False, 0, 1),           # 0.32.561 (dono): mesmo nome em outro horário pode entrar; cópias juntas = twins
     "pump_bm_block_scam": (bool, True, 0, 1),
     "pump_bm_vip_skip_repeat": (bool, True, 0, 1),
     "pump_bm_require_safety": (bool, True, 0, 1),
@@ -519,10 +519,13 @@ AJUSTES = {
     3: {"pump_priority_sol": 0.0005, "pump_exit_migrate": False, "pump_nc_on": False, "pump_swap_fee_official": False},
     4: {"pump_extra_slip_pct": 3.0},
     5: {"pump_bm_max_top10": 35.0, "pump_bmr_max_top10": 35.0},        # 0.32.466: checklist do dono (10 maiores > 30% = fora)
+    # 0.32.561 (pedido do dono, 29/11: "cópias com o mesmo nome, se não for na mesma hora, podem entrar se seguirem os parâmetros"):
+    # o bloqueio de nome repetido em 24 h desliga; as cópias que migram juntas continuam fora e marcam o DEV como scam (twins)
+    6: {"pump_bm_block_repeat": True, "pump_bmr_block_repeat": True},
 }
 SAIDAS_V = max(AJUSTES)
 SAIDAS_OLD = {k: v for etapa in AJUSTES.values() for k, v in etapa.items()}      # todos os padrões antigos (os testes antigos usam)
-SAIDAS_WHY = "ajuste das versões 0.32.323, 0.32.324 0.32.335 e 0.32.466 (saídas, custo por trade, traders que não dá para copiar, slippage simulado da fictícia e 10 maiores do BOOST)"
+SAIDAS_WHY = "ajuste das versões 0.32.323, 0.32.324 0.32.335, 0.32.466 e 0.32.561 (saídas, custo por trade, traders que não dá para copiar, slippage simulado da fictícia, 10 maiores do BOOST e nome repetido do BOOST)"
 
 
 def saidas_upgrade(saved: dict | None, atual: dict, mexeu=()) -> dict:

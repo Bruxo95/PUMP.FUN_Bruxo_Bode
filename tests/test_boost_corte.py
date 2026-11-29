@@ -48,7 +48,7 @@ def test_cuts_cada_ponto_e_zero_desliga():
     assert sybil.cuts({"bundle_pct": 15, "sniper_pct": 10, "top10_pct": 30}, lim) == []      # igual ao limite passa
     assert sybil.cuts({"erro": True, "bundle_pct": 90}, lim) == []
     assert settings.USER_KEYS["pump_bmr_cut_on"] == settings.USER_KEYS["pump_bm_cut_on"]
-    assert settings.AJUSTES[5]["pump_bm_max_top10"] == 35.0 and settings.SAIDAS_V == 5
+    assert settings.AJUSTES[5]["pump_bm_max_top10"] == 35.0 and settings.SAIDAS_V >= 5
 
 
 def test_analise_le_as_ultimas_transacoes_do_token():
