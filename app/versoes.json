@@ -3585,6 +3585,11 @@
    "versao": "0.32.566",
    "inicio": "2026-11-29T21:02:21+00:00",
    "titulo": "BOOST: cartão avisa quando a REAL está desligada"
+  },
+  {
+   "versao": "0.32.567",
+   "inicio": "2026-11-29T22:52:00+00:00",
+   "titulo": "Tema Lavanda (claro e simples) no menu da conta"
   }
  ]
 }

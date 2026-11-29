@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "9223f2b1c2e9a51d7313a00c9cc4023c2635262c",
-    "application_version": "0.32.566 · 2026-11-29 · BOOST: cartão avisa quando a REAL está desligada",
+    "repository_reference": "5cda0a30ee1028bf3f884d506a9b1c9479aa27e2",
+    "application_version": "0.32.567 · 2026-11-29 · Tema Lavanda (claro e simples) no menu da conta",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "36fd85352ce09233f27d9d81fb70c0f516f7ad1c3601069d5d66958f540c5f48",
+      "app/version.py": "63c30af8269b13fdb6647089349d3ceb52e20f6e7c7a3c2e799601b231e3fa66",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "3890b3f3c1d2dfc663fbfe0375b7bdc4ab5b62fd705b09f7528fe13e2124db75",
+      "web/app.html": "d04a58eba5b6910bf261892a8e27a5ca1970b4a101591e8338b7444917b7e7cb",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.1",
+        "version": "5.0.0",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "9680c7134173b5d982d7e5ed25c9ae2d6b719808659f8e74edcd3411a21e7204"
+  "pdf_sha256": "de9af4bdd9585a00786f9c44ae8d96dd0774a6d5e450e30bb725763e5cb2cf90"
 }
