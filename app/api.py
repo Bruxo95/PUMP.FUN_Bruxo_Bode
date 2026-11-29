@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 import mimetypes
 mimetypes.add_type("image/webp", ".webp")   # 0.32.357: a imagem do Python não conhece .webp (a arte da SALA LIVE vinha como octet-stream)
 
+from .tema_claro import claro
 from .auth import AuthError
 from .db import audit
 from .hub import AccountBlocked
@@ -86,7 +87,7 @@ def create_app(hub, auth, cfg) -> FastAPI:
             + ("; frame-src https://www.geckoterminal.com https://dexscreener.com" if request.url.path == "/dormant" else ""))
         if request.url.path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
-        elif request.url.path in ("/", "/app", "/entrar", "/bnb", "/hood", "/forex", "/dormant", "/sala", "/botlive", "/botlive/sala") or request.url.path.startswith("/static/"):
+        elif request.url.path in ("/", "/app", "/entrar", "/bnb", "/hood", "/forex", "/dormant", "/sala", "/botlive", "/botlive/sala") or request.url.path.startswith(("/static/", "/tema/")):
             resp.headers["Cache-Control"] = "no-cache"          # o navegador sempre confere se há versão nova
         return resp
 
@@ -1844,6 +1845,14 @@ def create_app(hub, auth, cfg) -> FastAPI:
     @app.get("/app")
     def panel():
         return HTMLResponse(PAGES["app.html"])
+
+    # layout A (pedido do dono em 2026-11-29): a mesma folha de estilo do painel com as cores claras, feita ao subir o servidor
+    with open(os.path.join(WEB, "app.css"), encoding="utf-8") as fh:
+        css_claro = claro(fh.read())
+
+    @app.get("/tema/claro.css")
+    def tema_claro():
+        return Response(css_claro, media_type="text/css")
 
     # 0.32.169 (pedido do dono): depois do login o admin escolhe o projeto; a BNB tem página própria, fora do painel da pump.fun
     @app.get("/entrar")

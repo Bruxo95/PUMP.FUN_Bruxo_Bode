@@ -1533,9 +1533,10 @@
       RM ? ["Resultado (REAL)", sg(R.pnl_sol_real || 0) + ' <small class="usdv">' + solUsd(R.pnl_sol_real || 0) + "</small>", (R.fechadas_real || 0) + " fechadas · " + (R.ganhou_real || 0) + " ganharam", "pnl"]
         : ["Resultado (FICTÍCIA)", sg(R.pnl_sol || 0) + ' <small class="usdv">' + solUsd(R.pnl_sol || 0) + "</small>", (R.fechadas || 0) + " fechadas · " + (R.ganhou || 0) + " ganharam", "pnl"],
       ["DEVs", (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀", "VIP · scam", "hit"]]);
-    const TL = { tokens: "BOOST · " + (r.itens || []).filter((x) => (x.progress || 0) < 100 && (((x.sua || {}).estado !== "fora") || (x.sua_real && x.sua_real.estado && x.sua_real.estado !== "fora"))).length + " em análise", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
+    const TL = { tokens: (LA ? "Ao vivo · " : "BOOST · ") + (r.itens || []).filter((x) => (x.progress || 0) < 100 && (((x.sua || {}).estado !== "fora") || (x.sua_real && x.sua_real.estado && x.sua_real.estado !== "fora"))).length + " em análise", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
       dev: "DEV status (" + (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀)" };
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => { if (TL[b.dataset.bmt]) b.textContent = TL[b.dataset.bmt]; });
+    if (LA) document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => { b.textContent = b.textContent.replace(" do BOOST", ""); });
     // 0.32.560 (pedido do dono: a barra de partes do BOOST saiu da tela): o número de cada parte vai para o submenu do menu lateral
     document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => { const m = (TL[b.dataset.bmgo] || "").match(/(\d+)/); const nb = b.querySelector(".nb") || b.appendChild(Object.assign(document.createElement("b"), { className: "nb" })); nb.textContent = m ? m[1] : ""; });
     const F = $("bmF").value || "todos";
@@ -4635,6 +4636,33 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (f) document.querySelectorAll('#nav a[data-v="historico"]').forEach((a) => a.classList.remove("on"));
   }
   let VIEW = "visao";
+  // layout A (pedido do dono, 29/11): visual claro com só BOOST, Histórico, Carteiras e Administração; a escolha é de web/layout.js
+  const LA = !!(document.documentElement && document.documentElement.dataset && document.documentElement.dataset.layout === "a");
+  const laMenus = () => (ME && ME.role === "admin" ? ["boost", "historico", "carteiras", "admin"] : ["historico", "carteiras"]);
+  const laPosView = () => laMenus()[0];             // sem o menu Posições, as abertas aparecem na 1ª tela do usuário
+  const laAviso = () => { if (LA) setTimeout(() => document.dispatchEvent(new Event("pf:render")), 0); };
+  // arruma as telas do layout A: as posições abertas entram no BOOST (ou no Histórico), o BOOST abre em 2 colunas e as
+  // partes de cada tela sobem para o topo. Só move quadros que já existem: botões e números são os mesmos.
+  function laSetup() {
+    if (!LA) return;
+    $("shell").classList.remove("mini");
+    const tela = (v) => document.querySelector('section.view[data-view="' + v + '"]');
+    const pos = $("posCards").closest(".card"), hist = tela("historico"), adm = tela("admin"), boost = tela("boost");
+    pos.classList.add("a-pos"); pos.querySelector("header h2").childNodes[0].textContent = "Posições abertas ";
+    if (laPosView() === "boost") {
+      const cols = document.createElement("div"); cols.className = "a-cols"; cols.dataset.bmt = "tokens";
+      const esq = document.createElement("div"), dir = document.createElement("div"); esq.className = dir.className = "a-col";
+      ["bmStatusC", "bmNext", "bmActC"].forEach((id) => { const c = $(id); if (c) { c.dataset.bmt = "tokens"; esq.appendChild(c); } });
+      const w = $("bmWal"); if (w) { w.dataset.bmt = "tokens"; dir.appendChild(w); }
+      pos.dataset.bmt = "tokens"; dir.appendChild(pos);
+      cols.append(esq, dir); $("bmTabs").after(cols);
+      const l = document.querySelector('#navBoostSub [data-bmgo="tokens"]'); if (l) l.textContent = "Ao vivo";
+      $("bmTabs").querySelector('[data-bmt="tokens"]').textContent = "Ao vivo";
+      $("bmTabs").querySelectorAll("button").forEach((x) => { x.textContent = x.textContent.replace(" do BOOST", ""); });
+    } else hist.prepend(pos);
+    hist.prepend($("hTabs"));
+    adm.prepend($("admTabs"));
+  }
   function route() {
     let v = (location.hash || "#visao").slice(1);
     // 0.32.193 (pedido do dono): Execução real, Configurações e Configuração do Trader viraram Carteiras; Feed foi para o
@@ -4649,6 +4677,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       v = MOVED[v];
       try { history.replaceState(null, "", "#" + v); } catch (e) { /* */ }
     }
+    if (LA && !laMenus().includes(v)) { if (v && v !== "visao") toast("Essa tela só existe no visual clássico (menu da sua foto)."); v = laMenus()[0]; try { history.replaceState(null, "", "#" + v); } catch (e) { /* */ } }
     VIEW = TITLES[v] ? v : "visao";
     // Administração e o menu "Usar ou descartar" (0.17.3, pedido do dono em 2026-10-25) são só do admin
     if (["admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "igual", "comparar", "basegeral", "abas", "logs", "calls", "bruxo"].includes(VIEW) && !(ME && ME.role === "admin")) VIEW = "visao";
@@ -4696,6 +4725,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (VIEW === "estudo") { loadStudy(); loadStudyAi(); }
     if (VIEW === "radar") loadRadar(true);
     render();
+    laAviso();
     window.scrollTo(0, 0);
   }
   function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("open"); }
@@ -5302,6 +5332,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (SYT === "uso") { if ($("sysUse") && !$("sysUse").innerHTML) $("sysUse").innerHTML = useHtml(); $("sysUS").textContent = "requisições, créditos e mensagens ao vivo · contando desde " + ((D && D.started_at) || "–"); USE_AT = 0; loadUse(); }
   }
   function openSys() {
+    if (LA) return;                            // a tela Status do sistema não faz parte do layout A: o quadro do menu só informa
     if (VIEW !== "sistema") { location.hash = "#sistema"; return; }
     if (!SYS_HTML) return;
     SYS_SUB = null; $("sysMT").textContent = "Status do sistema";
@@ -5335,7 +5366,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // 0.32.4 (pedido do dono: "está horrível ali"): no menu fica só uma linha; o status completo abre numa janela
     const probs = [["Solana RPC", RP.ws && (A.rpc || {}).ok !== false], ["PumpPortal", PPs.ws], ["Preços", !RP.price_error], ["Jupiter", (A.jupiter || {}).ok !== false],
       ["Solana Tracker", (A.solana_tracker || {}).ok], ["Banco", (A.banco || {}).ok !== false]].filter((x) => !x[1]).map((x) => x[0]);
-    $("sysS").innerHTML = (RP.ws ? (RP.subs || 0) + " carteiras · " : "") + (probs.length ? '<span class="down">' + probs.length + " com problema</span>" : '<span class="up">tudo ok</span>') + " · detalhes";
+    $("sysS").innerHTML = (RP.ws ? (RP.subs || 0) + " carteiras · " : "") + (probs.length ? '<span class="down">' + probs.length + " com problema</span>" : '<span class="up">tudo ok</span>') + (LA ? "" : " · detalhes");
     $("sysBox").title = probs.length ? "Com problema: " + probs.join(", ") : "Tudo ok · clique para ver o status completo";
     SYS_HTML = () => sysDetail(D, RP, PPs, A, RL, up, perH, okb, ago);
     if (VIEW === "sistema" && !SYS_SUB) openSys();
@@ -5382,6 +5413,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     else if (VIEW === "aprendizado" && (Date.now() - AP_AT > 60000 || AP_MODE !== realMode())) loadLearning();
     else if (VIEW === "radar") loadRadar(false);
     else if (VIEW === "explorar") { renderAutoState(); loadAutoTrades(false); }
+    if (LA && VIEW === laPosView()) renderPositions();
+    laAviso();
   }
 
   // 0.32.104 (pedido do dono: "sempre avisar o que está ligando"): cada chave diz onde vale. Aba nova com chave REAL entra em TGL_REAL.
@@ -6865,7 +6898,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const leftShort = (p) => { const h = p.hold_s, open = p.open_t || (p.opened_at ? new Date(p.opened_at).getTime() / 1000 : null); if (h == null || !open) return "–"; if (h >= 3e8) return "sem limite"; const rest = h - (Date.now() / 1000 - open); return rest > 0 ? "em " + hms(rest) : '<b class="down">saindo</b>'; };
     POS_DET = { list: P, left, soldCell, vol, holdBtns };
     // 0.32.104 (pedido do dono): ordenar (ganhos primeiro), filtrar por aba de origem, busca e resumo por aba
-    const V = posView(P);
+    const V = LA ? P : posView(P);       // no layout A não há barra de filtro: filtro salvo no clássico não pode esconder posição
     // 0.32.40 (pedido do dono: "no celular fica ruim de ver"): cada posição vira um card com tudo à vista —
     // ganho e variação ao vivo, faixa stop ↔ alvo, tempo de abertura e de saída e os botões de alteração.
     $("posCards").innerHTML = V.length ? V.map((p) => posCard(p, c)).join("") : '<div class="empty">' + (!P.length ? (rm ? "Nenhuma posição REAL aberta." : "Nenhuma posição aberta. Quando um trader copiado comprar, a cópia aparece aqui.") : "Nenhuma posição com esses filtros.") + "</div>";
@@ -7429,7 +7462,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   function cfgTab(t) {
     if (t) { CFT = t; try { localStorage.setItem("pf_cfgtab", t); } catch (e) { /* */ } }
     const sec = document.querySelector('section[data-view="carteiras"]'); if (!sec) return;
-    const vis = (k) => [...sec.querySelectorAll('.card[data-ct="' + k + '"]')].some((c) => !c.hidden);
+    const vis = (k) => !(LA && k === "todas") && [...sec.querySelectorAll('.card[data-ct="' + k + '"]')].some((c) => !c.hidden);   // A: sem as outras telas
     document.querySelectorAll("#cfgTabs [data-ct]").forEach((b) => { b.hidden = !vis(b.dataset.ct); });
     if (!vis(CFT)) CFT = "copia";
     document.querySelectorAll("#cfgTabs [data-ct]").forEach((b) => b.classList.toggle("on", b.dataset.ct === CFT));
@@ -7731,7 +7764,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
 
   // ------------------------------------------------------------------ busca (⌘K / Ctrl+K)
   let CK = [], CKI = 0;
-  function ckOpen() { $("cmdk").hidden = false; $("cmdkIn").value = ""; ckFill(""); setTimeout(() => $("cmdkIn").focus(), 0); }
+  function ckOpen() { if (LA) return; $("cmdk").hidden = false; $("cmdkIn").value = ""; ckFill(""); setTimeout(() => $("cmdkIn").focus(), 0); }
   function ckClose() { $("cmdk").hidden = true; }
   function ckFill(q) {
     q = q.trim().toLowerCase(); const items = [], seen = new Set();
@@ -7984,6 +8017,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   // menu "Usar ou descartar" (0.17.2): agrupa o que é novo e ainda em teste; abre/fecha e lembra a escolha
     $("addW").onkeydown = (e) => { if (e.key === "Enter") wallet("add", $("addW").value); };
     if ($("manW")) $("manW").onkeydown = (e) => { if (e.key === "Enter") wallet("add", $("manW").value); };
+    laSetup();
     window.addEventListener("hashchange", route);
     window.addEventListener("resize", () => { if (VIEW === "visao" && D) renderOverview(); });
     route();

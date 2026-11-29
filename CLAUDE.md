@@ -196,6 +196,7 @@ arquivo não pesar em toda sessão. Para saber como algo funciona: `grep` pelo n
 - **Dormant:** números no padrão da Uniswap (ponto no decimal, `$`); rede nova = linha em `CHAINS` com roteador conferido na rede.
 - **Menu lateral (0.32.558):** link novo do menu entra dentro do grupo certo (`.navg` → `.navgb`: Painel, Trading, Carteiras e configurações,
   Monitoramento, Mais telas e sistema); tela de teste continua só no Usar ou descartar e tela que saiu do menu, na Limpeza.
+- **Dois visuais (pedido do dono, 2026-11-29):** clássico escuro é o padrão; o **layout A (Lavanda, claro)** é opcional, escolhido pelo usuário (`web/layout.js`, fica no navegador) e só tem BOOST, Histórico, Carteiras e Administração. As cores claras saem do `app.css` por `app/tema_claro.py`; o formato fica em `web/lavanda.css`. Tela mexida nesses 4 menus é conferida nos DOIS visuais, PC e celular (prévia sem internet: `scripts/previa_local.py`). Menu novo não entra no A sem o dono pedir.
 - **Telas:** aba nova que compra = linha em `ABAS_TR` e `ABAS_OPT`; período novo = `renderOverview`, regex de `openOv` e `PERIODS_H`;
   tabela que nunca deve virar cartão no celular leva a classe `nocard`.
 - **Quando o dono trouxer a resposta do ChatGPT** sobre carteiras: analisar e gravar `app/analises_carteiras/<id do relatório>.md`.

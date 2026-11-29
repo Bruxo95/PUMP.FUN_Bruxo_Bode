@@ -1,0 +1,47 @@
+"""Layout A (pedido do dono em 2026-11-29): o escuro continua padrão; o claro é opcional e só tem BOOST, Histórico,
+Carteiras e Administração."""
+import pathlib
+import re
+
+from app.tema_claro import claro
+
+WEB = pathlib.Path("web")
+HTML = (WEB / "app.html").read_text(encoding="utf-8")
+JS = (WEB / "app.js").read_text(encoding="utf-8")
+LAYOUT = (WEB / "layout.js").read_text(encoding="utf-8")
+LAVANDA = (WEB / "lavanda.css").read_text(encoding="utf-8")
+
+
+def test_classic_is_default_and_switch_exists_both_ways():
+    assert 'let L = "classico"' in LAYOUT and 'if (L !== "a") return;' in LAYOUT
+    assert HTML.count('data-layout-set="a"') >= 2 and HTML.count('data-layout-set="classico"') >= 2
+    assert '<link id="appcss" rel="stylesheet" href="/static/app.css?v=__V__">' in HTML
+
+
+def test_light_layout_has_only_the_four_requested_menus():
+    assert '["boost", "historico", "carteiras", "admin"] : ["historico", "carteiras"]' in JS
+    barra = HTML[HTML.index('id="tabbar"'):HTML.index("</nav>", HTML.index('id="tabbar"'))]
+    assert re.findall(r'class="so-a" href="#(\w+)"', barra) == ["boost", "historico", "carteiras", "admin"]
+    for escondido in ('data-g="painel"', 'data-g="monitor"', 'data-v="posicoes"', "#navLimp"):
+        assert escondido in LAVANDA
+
+
+def test_light_layout_never_hides_an_open_position():
+    assert "const V = LA ? P : posView(P);" in JS and "if (LA && VIEW === laPosView()) renderPositions();" in JS
+
+
+def test_light_stylesheet_has_no_dark_surfaces():
+    css = claro((WEB / "app.css").read_text(encoding="utf-8"))
+    corpo = re.sub(r":root\{[^}]*\}", "", css)
+    escuros = re.findall(r"background(?:-color)?:\s*(#(?:0[0-9a-f]){3}|#1[0-9a-f]1[0-9a-f]1[0-9a-f]|#000)\b", corpo)
+    assert not escuros, escuros
+    assert css.count("{") == css.count("}") and ".tabbar{display:none}" in css
+
+
+def test_color_rules():
+    out = claro(".a{background:#111113;color:#ededed;border:1px solid #1e1e22}.k::after{background:#fff}"
+                ".b{background:#b91c1c;color:#fff}.c{color:#fbbf24}")
+    assert ".a{background:#ffffff;color:#26235c;border:1px solid #e4e2f8}" in out
+    assert ".k::after{background:#fff}" in out                     # a bolinha do liga/desliga continua branca
+    assert ".b{background:#b91c1c;color:#ffffff}" in out          # texto branco sobre vermelho continua branco
+    assert "#fbbf24" not in out                                    # amarelo claro vira escuro no fundo branco

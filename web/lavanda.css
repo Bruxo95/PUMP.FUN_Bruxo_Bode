@@ -1,0 +1,138 @@
+/* Layout A · Lavanda (escolhido pelo dono em 2026-11-29). Só vale com html[data-layout="a"]; as cores das peças vêm de
+   /tema/claro.css (app.css clareado pelo servidor) e aqui fica o formato: menu, topo, abas, cartões e celular. */
+html:not([data-layout="a"]) .so-a{display:none!important}
+html[data-layout="a"] .so-classico{display:none!important}
+.lay-go{margin:8px 0;width:100%;flex:none}
+
+html[data-layout="a"]{color-scheme:light;
+  --bg:#f6f5ff;--bg2:#ffffff;--card:#ffffff;--card2:#f8f7ff;--panel:#ffffff;--panel2:#f1f0fd;--line:#ebe9fa;--line2:#dcd9f5;
+  --text:#26235c;--muted:#6f6c99;--dim:#9794ba;--accent:#17945f;
+  --up:#117a50;--up-bg:rgba(23,148,95,.12);--down:#c02a46;--down-bg:rgba(207,59,85,.10);--warn:#975b00;--warn-bg:rgba(240,169,92,.18);
+  --info:#2b64bd;--info-bg:rgba(43,100,189,.10);--real:#975b00;--sim:#5a50d8;--sim-bg:rgba(108,99,230,.12);
+  --pri:#6c63e6;--soft:#eeecff;--shadow:0 6px 24px rgba(108,99,230,.09);
+  --radius:18px;--side:256px;--font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+
+/* o que não foi pedido não aparece no layout A */
+html[data-layout="a"] :is(#nav .navg[data-g="painel"],#nav .navg[data-g="monitor"],#nav a[data-v="posicoes"],#navLimp,#navLimpSub,#nav .navgh,#sideTgl,#menuHub,#menuSala,#searchBtn,#cmdk,#crumb,#ver,#ntfTabT,.thgo,a[href="#tradershist"]){display:none!important}
+html[data-layout="a"] .novo{border-left-width:0;box-shadow:none;background-image:none}
+html[data-layout="a"] .novo::after,html[data-layout="a"] .novo span::after{content:none!important}
+
+/* menu à esquerda */
+html[data-layout="a"] .side{background:#fff;padding:20px 16px;gap:0}
+html[data-layout="a"] .side .logo{font-size:14.5px;font-weight:800}
+html[data-layout="a"] .logo .mark{background:linear-gradient(135deg,#8f87f5,#5a50d8);color:#fff;border-radius:12px;border:0}
+html[data-layout="a"] #nav{display:flex;flex-direction:column;gap:4px;min-height:0;overflow-y:auto;scrollbar-width:thin}
+html[data-layout="a"] #nav .navg{display:contents}
+html[data-layout="a"] #nav .navgb{display:flex!important;flex-direction:column;gap:4px;max-height:none}
+html[data-layout="a"] #nav .navg:is([data-g="painel"],[data-g="monitor"]){display:none!important}
+html[data-layout="a"] #nav>.navg>.navgb>a{height:46px;flex:none;padding:0 14px;border-radius:14px;font-weight:700;font-size:14px;color:var(--muted)}
+html[data-layout="a"] #nav>.navg>.navgb>a:hover{background:var(--soft);color:var(--text)}
+html[data-layout="a"] #nav>.navg>.navgb>a.on{background:var(--pri);color:#fff;box-shadow:0 8px 18px rgba(108,99,230,.28)}
+html[data-layout="a"] #nav>.navg>.navgb>a.on .nb{background:rgba(255,255,255,.25);color:#fff}
+html[data-layout="a"] #nav .navsub{margin:2px 0 6px 24px;padding-left:10px;border-left:2px solid var(--soft);flex:none}
+html[data-layout="a"] #nav .a-sub{display:flex}
+html[data-layout="a"] #nav .a-sub[hidden]{display:none!important}
+html[data-layout="a"] #nav .navsub :is(a,button){display:flex;align-items:center;min-height:32px;height:auto;padding:0 12px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--muted);font:600 13px var(--font);text-align:left;cursor:pointer;width:100%}
+html[data-layout="a"] #nav .navsub :is(a,button):hover{background:var(--bg);color:var(--text)}
+html[data-layout="a"] #nav .navsub :is(a,button).on{background:var(--soft);color:var(--sim)}
+html[data-layout="a"] .a-sky{width:100%;flex:none;display:block;margin-top:8px}
+html[data-layout="a"] .a-sky .p1{fill:#dcd9fb}
+html[data-layout="a"] .a-sky .p2{fill:none;stroke:#c3bff5;stroke-width:3}
+html[data-layout="a"] .a-sky .p3{fill:#ffe2bd}
+html[data-layout="a"] .sysbox{background:var(--bg);border:0;border-radius:14px;flex:none}
+@media (max-height:760px){html[data-layout="a"] .a-sky{display:none}}
+
+/* topo */
+html[data-layout="a"] .topbar{background:rgba(246,245,255,.92);border-bottom:0;padding-top:8px;padding-bottom:4px}
+html[data-layout="a"] .tb-left h1{font-size:22px;font-weight:800}
+html[data-layout="a"] .avatar{background:var(--soft);color:var(--sim);border:0;font-weight:800}
+html[data-layout="a"] .menu{border-radius:16px;box-shadow:0 18px 50px rgba(60,52,140,.18)}
+
+/* botões, campos e cartões */
+html[data-layout="a"] .btn{clip-path:none;border-radius:11px}
+html[data-layout="a"] .btn:not(.primary,.tgl,.on,.ghost){background:#fff}
+html[data-layout="a"] .btn:not(.primary,.tgl,.on):hover{background:var(--soft);border-color:#c9c5f3}
+html[data-layout="a"] .btn.primary{background:var(--pri);border-color:var(--pri);color:#fff}
+html[data-layout="a"] .btn.primary:hover{background:#5a50d8}
+html[data-layout="a"] .chip{border-radius:99px}
+html[data-layout="a"] .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+html[data-layout="a"] .chip.on *{color:#fff}
+html[data-layout="a"] .btn.tgl.on{background:#e2f6ec;border-color:#a9dfc5;color:#117a50}
+html[data-layout="a"] .btn.tgl.off{background:#fdeaee;border-color:#f3c3cc;color:#c02a46}
+html[data-layout="a"] :is(.in,input.in,select.in,textarea.in){background:var(--bg);border-radius:10px}
+html[data-layout="a"] .card{border-color:transparent;box-shadow:var(--shadow)}
+html[data-layout="a"] .kpi{border-color:transparent;box-shadow:var(--shadow)}
+html[data-layout="a"] .card .kpi{background:var(--bg);box-shadow:none}
+html[data-layout="a"] .kpi .v{font-family:var(--font);font-weight:800;font-variant-numeric:tabular-nums}
+html[data-layout="a"] .seg{background:var(--soft);border-color:transparent;border-radius:12px;padding:4px}
+html[data-layout="a"] .seg button.on,html[data-layout="a"] .seg a.on{background:#fff;color:var(--sim);box-shadow:0 1px 4px rgba(30,30,80,.14);font-weight:700}
+html[data-layout="a"] svg [stroke="#1e1e22"]{stroke:#e4e2f8}
+html[data-layout="a"] svg [stroke="#5d5d66"]{stroke:#9794ba}
+html[data-layout="a"] svg [fill="#5d5d66"]{fill:#8582ad}
+
+/* partes de cada tela: uma faixa branca no topo */
+html[data-layout="a"] :is(#bmTabs,#hTabs,#walTabs,#admTabs){display:flex!important;flex-wrap:nowrap;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:none;background:#fff;border:0;border-radius:16px;padding:6px;box-shadow:var(--shadow);margin:0 0 14px;position:static}
+html[data-layout="a"] :is(#bmTabs,#hTabs,#walTabs,#admTabs)>button{flex:none;display:inline-flex;align-items:center;gap:8px;width:auto;height:auto;min-height:38px;padding:0 15px;border:0;border-radius:11px;background:transparent;box-shadow:none;color:var(--muted);font-weight:700;font-size:13px;white-space:nowrap;clip-path:none}
+html[data-layout="a"] :is(#bmTabs,#hTabs,#walTabs,#admTabs)>button.on{background:var(--soft);color:var(--sim)}
+
+/* BOOST e posições em 2 colunas, como na maquete */
+html[data-layout="a"] .a-cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px}
+html[data-layout="a"] .a-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+html[data-layout="a"] .a-col>.card{margin:0;width:100%}
+html[data-layout="a"] .a-cols.ctoff{display:none!important}
+html[data-layout="a"] .a-pos :is(.posbar,.posabas,#posK,#posKC,#posKCt,#posAbaT,.tablewrap,.origleg,.card){display:none!important}
+html[data-layout="a"] .a-pos .poscards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+html[data-layout="a"] .view[data-view="historico"]>.a-pos{margin-bottom:14px}
+
+html[data-layout="a"] .a-scrim{position:fixed;inset:0;background:rgba(60,52,140,.3);z-index:80}
+html[data-layout="a"] .a-sheet{position:fixed;left:0;right:0;bottom:0;z-index:81;background:#fff;border-radius:26px 26px 0 0;padding:16px 16px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(60,52,140,.22);max-height:80vh;overflow:auto}
+html[data-layout="a"] .a-sheet header{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:10px}
+html[data-layout="a"] #aSheetL{display:flex;flex-direction:column;gap:6px}
+html[data-layout="a"] #aSheetL button{min-height:48px;padding:0 14px;border:0;border-radius:14px;background:var(--bg);color:var(--text);font:700 14px var(--font);text-align:left;cursor:pointer}
+html[data-layout="a"] #aSheetL button.on{background:var(--pri);color:#fff}
+html[data-layout="a"] [hidden]{display:none!important}
+html[data-layout="a"] #bmTabs[hidden]{display:flex!important}
+
+@media (max-width:1180px){html[data-layout="a"] .a-cols{grid-template-columns:minmax(0,1fr)}}
+
+/* celular: 4 menus embaixo, partes no topo da página, sem menu lateral */
+@media (max-width:860px){
+  html[data-layout="a"] :is(.side,#burger,#scrim){display:none!important}
+  html[data-layout="a"] .shell{grid-template-columns:minmax(0,1fr)}
+  html[data-layout="a"] .main{background:var(--bg);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  html[data-layout="a"] #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);z-index:45}
+  html[data-layout="a"] #tabbar a.so-a{flex:1;border-radius:12px;color:var(--muted);font-weight:700}
+  html[data-layout="a"] #tabbar a.so-a.on{background:var(--soft);color:var(--sim)}
+  html[data-layout="a"] #tabbar a.so-a.on svg{color:var(--sim)}
+  html[data-layout="a"] .tb-left h1{font-size:19px}
+  /* no celular os quadros do BOOST viram uma fila só, com as posições abertas logo depois dos comandos */
+  html[data-layout="a"] .a-cols{display:flex;flex-direction:column}
+  html[data-layout="a"] .a-col{display:contents}
+  html[data-layout="a"] .a-cols #bmStatusC{order:1}
+  html[data-layout="a"] .a-cols .a-pos{order:2}
+  html[data-layout="a"] .a-cols #bmNext{order:3}
+  html[data-layout="a"] .a-cols #bmActC{order:4}
+  html[data-layout="a"] .a-cols #bmWal{order:5}
+}
+
+/* ajustes vistos na prévia (29/11) */
+html[data-layout="a"] .card.novo{background-color:var(--card);padding:18px}
+html[data-layout="a"] .kpi.novo{background-color:var(--card);padding:14px 16px}
+html[data-layout="a"] .btn.novo:not(.primary,.tgl,.on){background-color:#fff}
+html[data-layout="a"] #foot{display:none}
+html[data-layout="a"] .a-col .bmctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+html[data-layout="a"] .a-col .bmctl>*{min-width:0;width:auto;margin:0}
+html[data-layout="a"] .a-col .bmctl .btn{max-width:100%;white-space:normal;height:auto;min-height:34px}
+@media (min-width:861px){html[data-layout="a"] .shell{background:linear-gradient(90deg,#fff 255px,var(--line) 255px,var(--line) 256px,var(--bg) 256px)}}
+@media (max-width:860px){
+  html[data-layout="a"] .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;height:auto}
+  html[data-layout="a"] .topbar .tb-left{flex:1 1 0;min-width:0}
+  html[data-layout="a"] .topbar .tb-right{display:contents}
+  html[data-layout="a"] .topbar .avatar{order:2}
+  html[data-layout="a"] .topbar .netload{display:none}
+  html[data-layout="a"] #modeSeg{order:3;display:flex;width:100%}
+  html[data-layout="a"] #modeSeg button{flex:1;height:32px}
+}
+html[data-layout="a"] #admTabs b.warn{background:#ffecc7;color:#6e4300}
+html[data-layout="a"] .sysbox{cursor:default}
+html[data-layout="a"] #cfgTabs [data-ct="todas"]{display:none}
