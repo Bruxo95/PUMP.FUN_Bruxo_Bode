@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "5cda0a30ee1028bf3f884d506a9b1c9479aa27e2",
-    "application_version": "0.32.567 · 2026-11-29 · Tema Lavanda (claro e simples) no menu da conta",
+    "repository_reference": "6b769b8fb7816c03e2f956dd180dfea91081b345",
+    "application_version": "0.32.568 · 2026-11-29 · Lavanda: todas as regras do BOOST e menu com um toque no celular",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "63c30af8269b13fdb6647089349d3ceb52e20f6e7c7a3c2e799601b231e3fa66",
+      "app/version.py": "b436d0d37ce8b6f41ad9e26afcb9310e526d9c6c3bceca57d56418d84a0373c1",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "de9af4bdd9585a00786f9c44ae8d96dd0774a6d5e450e30bb725763e5cb2cf90"
+  "pdf_sha256": "0fb4e20155879332259a034b9d8485b28f3d660ea74ee2cf2dd2793056d8396f"
 }

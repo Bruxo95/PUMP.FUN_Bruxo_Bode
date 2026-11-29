@@ -56,7 +56,8 @@ def test_color_rules():
 
 def test_light_boost_is_simple_and_keeps_real_money_controls():
     assert '!["tokens", "regras", "como"].includes(BMT)' in JS            # Ao vivo, Configuração e "?"
-    assert 'const LA_ESS = ["sol", "max_open", "no_stop", "stop_pct", "exit_pct"];' in JS
+    assert "LA_ESS" not in JS and ".bmrow:not(" not in LAVANDA               # 30/11: a Configuração tem todas as regras
+    assert "dir.append(prot, ...outros, next); lado.append(regras, dir);" in JS
     assert 'btn("Vender", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }' in JS     # mesmo caminho, com a confirmação
     assert 'st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;' in JS          # REAL ligada aparece na fictícia
 

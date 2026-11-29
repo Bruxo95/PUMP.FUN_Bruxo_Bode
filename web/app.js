@@ -2041,8 +2041,7 @@
     return "";
   }
   document.addEventListener("toggle", (e) => {
-    const d = e.target; if (LA || !d.classList || !d.classList.contains("bmsec")) return;   // no A os blocos ficam abertos sem mudar o que o clássico lembra
-   
+    const d = e.target; if (!d.classList || !d.classList.contains("bmsec")) return;
     const S = bmOpenSet(); if (d.open) S.add(d.dataset.bms); else S.delete(d.dataset.bms);
     try { localStorage.setItem("pf_bms", JSON.stringify([...S])); } catch (err) { /* */ }
   }, true);
@@ -4686,7 +4685,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const el = (tag, cls, html) => { const x = document.createElement(tag); x.className = cls; if (html) x.innerHTML = html; return x; };
     const status = $("bmStatusC"), wal = $("bmWal"), regras = $("bmRSBar").closest(".card"), next = $("bmNext");
     $("bmActC").classList.add("a-fora"); $("bmT").closest(".card").classList.add("a-fora");
-    document.querySelectorAll('section[data-view="boost"] .card[data-bmt="regras"]').forEach((c) => { if (c !== status && c !== regras && c !== next) c.classList.add("a-fora"); });
     status.dataset.bmt = "tokens"; status.dataset.nosanf = "1"; status.classList.add("a-liga");
     status.querySelector("header h2").textContent = "BOOST";
     const nome = (k, t) => { const b = status.querySelector('[data-toggle="' + k + '"]'); if (b) b.parentElement.querySelector("span").textContent = t; };
@@ -4708,17 +4706,18 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const prot = el("div", "card a-prot", '<header><div><h2>Proteção</h2><div class="sub">horário da REAL e modo pânico</div></div></header><div class="bmctl"></div>');
     prot.dataset.bmt = "regras"; prot.dataset.nosanf = "1";
     prot.lastElementChild.append(status.querySelector(".bmsched"), status.querySelector(".bmp-pan"));
-    regras.classList.add("a-regras"); regras.dataset.nosanf = "1"; regras.querySelector("header h2").textContent = "Configuração";
-    regras.querySelector("header .sub").textContent = "o essencial · os outros ajustes ficam no tema Clássico e continuam valendo";
-    const lado = el("div", "a-cfg"); lado.dataset.bmt = "regras"; regras.before(lado); lado.append(regras, prot);   // 0.32 (dono, 29/11): um quadro ao lado do outro
-    next.dataset.bmt = "regras"; lado.after(next);
+    // 0.32.568 (dono, 30/11: "coloca todas, elas são importantes"): a Configuração tem TODAS as regras do BOOST, em blocos que
+    // abrem e fecham, à esquerda; Proteção, carteiras ligadas ao DEV e próximos trades à direita
+    const outros = [...document.querySelectorAll('section[data-view="boost"] .card[data-bmt="regras"]')].filter((c) => c !== regras && c !== next);
+    regras.classList.add("a-regras"); regras.dataset.nosanf = "1";
+    const lado = el("div", "a-cfg"), dir = el("div", "a-dir"); lado.dataset.bmt = "regras"; next.dataset.bmt = "regras";
+    regras.before(lado); dir.append(prot, ...outros, next); lado.append(regras, dir);
     const l = document.querySelector('#navBoostSub [data-bmgo="tokens"]'); if (l) l.textContent = "Ao vivo";
     const r = document.querySelector('#navBoostSub [data-bmgo="regras"]'); if (r) r.textContent = "Configuração";
     $("bmTabs").querySelector('[data-bmt="tokens"]').textContent = "Ao vivo";
     $("bmTabs").querySelector('[data-bmt="regras"]').textContent = "Configuração";
     const como = $("bmTabs").querySelector('[data-bmt="como"]'); como.textContent = "?"; como.title = "Como funciona"; como.setAttribute("aria-label", "Como funciona");
   }
-  const LA_ESS = ["sol", "max_open", "no_stop", "stop_pct", "exit_pct"];
   const LA_ABERTA = new Set();                       // posições com "Detalhes" aberto (a lista é redesenhada a cada 2 s)
   const laNomes = (h) => (LA ? h.replace(/"Entrar sozinho(?: \(FICTÍCIA\))?"/g, '"Ligar o BOOST"').replace(/"Também na REAL"/g, '"Comprar na REAL"') : h);
   const laBoostTrades = (rm) => ((D && D.trades) || []).filter((t) => !!t.real === rm && (t.origem === "boostmig" || /boost/i.test(t.aba || "")))
@@ -4734,13 +4733,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     st.querySelector(".a-semmoeda").hidden = !(BM && BM.ws === false);
     st.querySelector(".a-panico").hidden = !c.pump_bm_panic_on;
     st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;
-    const regras = document.querySelector(".a-regras");
-    if (regras) {
-      regras.classList.toggle("a-propria", !!c.pump_bmr_on);              // só com regras próprias da REAL aparece a escolha
-      if (!c.pump_bmr_on && BMRS === "real") bmRealShow("sim");
-      regras.querySelectorAll(".bmrow").forEach((r) => r.classList.toggle("a-ess", LA_ESS.includes(bmKey(r))));
-      regras.querySelectorAll(".bmsec").forEach((d) => { const tem = !!d.querySelector(".a-ess"); d.classList.toggle("a-fora", !tem); if (tem && !d.open) d.open = true; });
-    }
     const L = laBoostTrades(rm).slice(0, 5);
     hSet("aUlt", L.length ? L.map((t) => '<div class="a-t"><b>' + esc(t.symbol || "?") + '</b><small class="muted">' + dt(t.closed_at) + '</small><span class="' + (t.pnl_sol > 0 ? "up" : "down") + '"><b>' + pc(t.pnl_pct) + "</b> " + sg(t.pnl_sol, " SOL") + "</span></div>").join("")
       : '<div class="empty">Nenhum trade do BOOST nesta carteira ainda.</div>');

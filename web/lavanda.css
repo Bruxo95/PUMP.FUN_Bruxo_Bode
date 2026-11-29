@@ -145,20 +145,11 @@ html[data-layout="a"] .a-t{display:grid;grid-template-columns:minmax(0,1fr) auto
 html[data-layout="a"] .a-t:first-child{border-top:0}
 html[data-layout="a"] .a-t>span{text-align:right;min-width:150px}
 @media (max-width:480px){html[data-layout="a"] .a-t>span{min-width:0}html[data-layout="a"] .a-t small{font-size:11px}}
-/* Configuração: só o essencial; o resto continua valendo e é ajustado no clássico */
-html[data-layout="a"] .a-regras :is(#bmHistBtn,.bmmore,.bmnote,.bmoffbox,.bmsec>summary,.bmrow:not(.a-ess),.bmrsel .jtsw,#bmRSNote){display:none!important}
-html[data-layout="a"] .a-regras:not(.a-propria) .bmrsel{display:none!important}
-html[data-layout="a"] .a-regras .bmrules{display:flex;flex-direction:column;gap:0;border:0;padding:0}
-html[data-layout="a"] .a-regras .bmrules[hidden]{display:none!important}
-html[data-layout="a"] .a-regras .bmsec{border:0;background:none;padding:0;margin:0}
-html[data-layout="a"] .a-regras .bmsec-b{padding:0;border:0}
 html[data-layout="a"] .a-prot .bmctl{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 html[data-layout="a"] .a-liga>header>div:first-child{display:none}
 html[data-layout="a"] .a-liga :is(.bmctl,.bmp-on){margin:0;width:100%}
 html[data-layout="a"] .a-liga:has(#bmRealW:not([hidden])) #bmRealSt{display:none}
 html[data-layout="a"] .a-liga[data-mode="sim"] #bmRealW{display:none}
-html[data-layout="a"] .a-regras :is(.bmrules,.bmsec,.bmsec-b,.bmrow){width:100%;max-width:none;align-self:stretch;align-items:stretch;border-left:0!important}
-html[data-layout="a"] .a-regras .bmrow{align-items:center;justify-content:space-between}
 html[data-layout="a"] .a-prot .bmp-pan .bmp-t{display:none}
 
 /* Histórico enxuto */
@@ -206,11 +197,6 @@ html[data-layout="a"] .view[data-view="boost"]>.a-agora{width:100%;margin:0 0 14
 html[data-layout="a"] .a-agora h2{color:#6e4300}
 html[data-layout="a"] #aAgora{display:flex;flex-direction:column;gap:10px}
 html[data-layout="a"] #aAgora .a-p{background:#fff}
-/* Configuração: os dois quadros lado a lado no computador e um embaixo do outro no celular */
-html[data-layout="a"] .a-cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;margin-bottom:14px}
-html[data-layout="a"] .a-cfg.ctoff{display:none!important}
-html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
-@media (max-width:1180px){html[data-layout="a"] .a-cfg{grid-template-columns:minmax(0,1fr)}}
 /* escolha do tema no menu da conta: vale nos dois temas */
 .menu .who{display:block}
 .menu .who :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -226,3 +212,13 @@ html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
 .tema .am{width:30px;height:30px;border-radius:9px;flex:none;border:1px solid var(--line2)}
 .tema .am-c{background:linear-gradient(135deg,#0a0a0a 0 62%,#22c55e 62%)}
 .tema .am-l{background:linear-gradient(135deg,#f6f5ff 0 45%,#6c63e6 45% 78%,#ffe2bd 78%)}
+/* Configuração do BOOST com todas as regras (30/11): regras à esquerda, proteção e o resto à direita; no celular, em fila */
+html[data-layout="a"] .a-cfg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px}
+html[data-layout="a"] .a-cfg.ctoff{display:none!important}
+html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
+html[data-layout="a"] .a-dir{display:flex;flex-direction:column;gap:14px;min-width:0}
+html[data-layout="a"] .a-dir>.card{margin:0;min-width:0}
+html[data-layout="a"] .a-regras .bmrules.bmorg{grid-template-columns:minmax(0,1fr)}
+html[data-layout="a"] .a-regras .bmsec{background:var(--card)}
+html[data-layout="a"] .a-regras .bmsec>summary{min-height:52px}
+@media (max-width:1180px){html[data-layout="a"] .a-cfg{grid-template-columns:minmax(0,1fr)}}

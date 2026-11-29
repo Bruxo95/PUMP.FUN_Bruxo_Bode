@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.567 · 2026-11-29 · Tema Lavanda (claro e simples) no menu da conta**.
-Referência Git na emissão: `5cda0a30ee1028bf3f884d506a9b1c9479aa27e2`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.568 · 2026-11-29 · Lavanda: todas as regras do BOOST e menu com um toque no celular**.
+Referência Git na emissão: `6b769b8fb7816c03e2f956dd180dfea91081b345`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado
