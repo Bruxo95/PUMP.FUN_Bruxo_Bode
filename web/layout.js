@@ -63,9 +63,12 @@
     const s = $("aSheet"); if (!s || !botoes(v).length) return;
     $("aSheetT").textContent = NOMES[v] || "";
     $("aSheetL").innerHTML = itens(v);
+    // a lista fica logo acima da barra de baixo, que continua tocável: dá para pular de menu com um toque
+    const barra = ($("tabbar") ? $("tabbar").offsetHeight : 0) + "px";
+    s.dataset.v = v; s.style.bottom = barra; $("aScrim").style.bottom = barra;
     s.hidden = false; $("aScrim").hidden = false;
   }
-  let pend = false;
+  let pend = false, abrirDepois = "";
   const depois = () => { if (pend) return; pend = true; setTimeout(() => { pend = false; sync(); }, 0); };
   document.addEventListener("pf:render", depois);
   document.addEventListener("click", (e) => {
@@ -73,9 +76,19 @@
     if (t) { const [v, i] = t.dataset.apart.split(":"); const b = botoes(v)[+i]; fechar(); if (b) b.click(); depois(); return; }
     if (e.target.id === "aScrim" || (e.target.closest && e.target.closest("#aSheetX"))) { fechar(); return; }
     const tab = e.target.closest && e.target.closest("#tabbar a.so-a");
-    if (tab) { if (tab.dataset.tv === atual()) { e.preventDefault(); abrir(atual()); } else fechar(); }
+    if (tab) {
+      // um toque só (pedido do dono, 30/11: "tenho que clicar 2 vezes no mobile para abrir o menu"): o toque troca de tela e já
+      // mostra as partes dela; tocar de novo no mesmo menu fecha
+      const v = tab.dataset.tv, aberta = $("aSheet") && !$("aSheet").hidden && $("aSheet").dataset.v === v;
+      if (v === atual()) { e.preventDefault(); if (aberta) fechar(); else abrir(v); }
+      else abrirDepois = v;                       // abre quando a tela nova aparecer (hashchange)
+    }
     depois();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") fechar(); });
-  window.addEventListener("hashchange", () => { fechar(); depois(); });
+  window.addEventListener("hashchange", () => {
+    fechar(); depois();
+    const v = abrirDepois; abrirDepois = "";
+    if (v) setTimeout(() => { if (atual() === v) abrir(v); }, 80);     // espera o painel desenhar a tela e as partes dela
+  });
 })();

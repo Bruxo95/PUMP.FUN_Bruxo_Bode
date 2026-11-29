@@ -80,7 +80,7 @@ html[data-layout="a"] .a-pos .poscards{display:grid;grid-template-columns:repeat
 html[data-layout="a"] .view[data-view="historico"]>.a-pos{margin-bottom:14px}
 
 html[data-layout="a"] .a-scrim{position:fixed;inset:0;background:rgba(60,52,140,.3);z-index:80}
-html[data-layout="a"] .a-sheet{position:fixed;left:0;right:0;bottom:0;z-index:81;background:#fff;border-radius:26px 26px 0 0;padding:16px 16px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(60,52,140,.22);max-height:80vh;overflow:auto}
+html[data-layout="a"] .a-sheet{position:fixed;left:0;right:0;bottom:0;z-index:81;background:#fff;border-radius:26px 26px 0 0;padding:16px 16px 18px;box-shadow:0 -12px 40px rgba(60,52,140,.22);max-height:70vh;overflow:auto}
 html[data-layout="a"] .a-sheet header{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:10px}
 html[data-layout="a"] #aSheetL{display:flex;flex-direction:column;gap:6px}
 html[data-layout="a"] #aSheetL button{min-height:48px;padding:0 14px;border:0;border-radius:14px;background:var(--bg);color:var(--text);font:700 14px var(--font);text-align:left;cursor:pointer}

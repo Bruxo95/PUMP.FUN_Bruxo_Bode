@@ -80,3 +80,9 @@ def test_theme_is_chosen_by_name_in_the_account_menu():
     assert "<b>Clássico</b>" in menu and "<b>Lavanda</b>" in menu
     assert menu.count('role="radio"') == 2 and 'data-layout-set="classico"' in menu and 'data-layout-set="a"' in menu
     assert "if (b.dataset.layoutSet === L)" in LAYOUT                      # tocar no tema em uso não recarrega a página
+
+
+def test_mobile_menu_opens_with_one_tap():
+    # pedido do dono (30/11): um toque na barra de baixo troca de tela e já mostra as partes; a barra continua tocável
+    assert "else abrirDepois = v;" in LAYOUT and "if (atual() === v) abrir(v);" in LAYOUT
+    assert "s.style.bottom = barra;" in LAYOUT
