@@ -58,6 +58,8 @@ def dados(db: FakeREST) -> None:
             "symbol": "PUDIM", "mint": "PudimMint".ljust(44, "1"), "wallet": "manual", "origem": "boostmig", "auto": "BOOST da migração",
             "sol_in": 0.1, "tokens": 1000000, "tokens_left": 1000000, "price_in": 1e-7, "price_now": 1.12e-7, "proceeds": 0.0,
             "fees_sol": 0.001, "opened_at": iso(1), "open_t": time.time() - 60}})
+        db.tables["pump_feed"].append({"id": 1, "user_id": UID, "at": iso(5), "data": {"at": iso(5), "action": "REAL falhou", "real": True,
+            "symbol": "PUDIM", "mint": "PudimMint".ljust(44, "1"), "reason": "exemplo da prévia: saldo insuficiente"}})
 
 
 def montar():

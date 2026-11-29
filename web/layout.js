@@ -29,7 +29,7 @@
   if (meta) meta.content = "#ffffff";
 
   // as partes de cada tela: no computador viram submenu à esquerda; no celular, a lista que sobe ao tocar no menu atual
-  const PARTES = { boost: "#bmTabs [data-bmt]", historico: "#hTabs button", carteiras: "#walTabs [data-wm]", admin: "#admTabs [data-admt]" };
+  const PARTES = { boost: "#bmTabs [data-bmt]", carteiras: "#walTabs [data-wm]", admin: "#admTabs [data-admt]" };
   const NOMES = { boost: "BOOST", historico: "Histórico", carteiras: "Carteiras", admin: "Administração" };
   const $ = (id) => document.getElementById(id);
   const atual = () => { const s = document.querySelector(".view:not([hidden])"); return s ? s.dataset.view : ""; };

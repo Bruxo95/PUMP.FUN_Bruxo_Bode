@@ -63,7 +63,9 @@ def test_light_boost_is_simple_and_keeps_real_money_controls():
 
 
 def test_light_history_and_wallets_show_only_the_essentials():
-    assert 'if (LA && !["tr", "err"].includes(HIST.tab)) HIST.tab = "tr";' in JS
+    assert 'if (LA) Object.assign(HIST, { tab: "tr", res: "all", aba: "", w: "", h: 0 });' in JS   # sem filtro escondendo trade
+    assert ":is(#hTabs,#hPer,#hFil,#hRep,.origleg){display:none!important}" in LAVANDA and "laTrade" not in JS
+    assert 'historico: "#hTabs button"' not in LAYOUT
     assert 'if (LA && !["sim", "real", "ambas"].includes(WALT)) WALT = "sim";' in JS
     for fica in ("#realB", "#rwKeyCard", "#realOnlyCard"):                  # nunca somem as chaves e proteções da REAL
         assert fica + "{display:none" not in LAVANDA.replace(" ", "")
