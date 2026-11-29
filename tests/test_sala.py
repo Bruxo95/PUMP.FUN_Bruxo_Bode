@@ -199,3 +199,12 @@ def test_sala_market_cap_entrada_e_agora():
     assert "mcLine(p)" in js and "mcLine, logKind };" in js
     assert "SA().mcLine" in pathlib.Path("web/salaapp.js").read_text(encoding="utf-8")
     assert ".prmc" in pathlib.Path("web/sala.html").read_text(encoding="utf-8")
+
+
+def test_mc_da_pump_usa_1_bilhao_e_entrada_fixa():
+    """0.32.548 (dono, 29/11: "entrou 45K, agora 49K e na pump.fun está 59K; a entrada fica mudando"): o preço (Jupiter, segundos)
+    e o market cap guardado (DexScreener, mais devagar) chegam em horas diferentes; dividir um pelo outro fazia a ENTRADA mudar
+    e o AGORA ficar atrasado. Na pump.fun o total é sempre 1 bilhão; só a Robinhood usa o total da DexScreener."""
+    import pathlib
+    js = pathlib.Path("web/sala.js").read_text(encoding="utf-8")
+    assert "const sup = HOOD ? +p.mcap_now / pnow : 1e9;" in js

@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "ed4c0c17988ed90290a7876c6feea2adfaf60aa0",
-    "application_version": "0.32.547 · 2026-11-29 · Simulação de compra: aviso de que as três opções não somam (mesmo teto de ~650 ms)",
+    "repository_reference": "c0363c50ee14dec9e8e36f72a5223d10e19f566d",
+    "application_version": "0.32.548 · 2026-11-29 · Sala: market cap de entrada fixo e o de agora com o preço mais novo (1 bilhão de tokens na pump.fun)",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "46c7dace26dffa7dc6ebecee47dabf7c0d17d05610df99ee5eaab10c5d1155da",
+      "app/version.py": "bf7d5bb12c4bd2630bc10156d1b45fa538bd4eb15c8e0a9f6f3eeb9dd69e41f0",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "bddda8b2d65ed525169559ae6a7b98b4cb39e8624c6108fd4a9fcbf6dd625180"
+  "pdf_sha256": "d6167bdecdea83834860816b27f1bb942a55275d72de7dcb26c3bfcf89a72f03"
 }

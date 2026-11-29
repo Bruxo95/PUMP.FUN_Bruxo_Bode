@@ -478,14 +478,18 @@
     });
   }
   // 0.32.487 (pedido do dono, 27/11): market cap de quando entramos × agora, na mesa e na lista de posições (só na Sala da pump.fun).
-  // MC = preço × tokens no total × dólar do SOL. O total vem do market cap que o robô já guarda (mcap_now ÷ preço); sem ele, 1 bilhão
-  // (todo token da pump.fun nasce com 1 bilhão). Nenhuma consulta nova.
+  // MC = preço × tokens no total × dólar do SOL. Na pump.fun o total é 1 bilhão; na Robinhood vem da DexScreener (mcap_now ÷ preço).
+  // Nenhuma consulta nova.
   const MCDESK = !FOREX && !C().botlive;          // 0.32.501: também na Sala da Robinhood (total de tokens vindo da DexScreener)
   function mcOf(p) {
     const usd = +(S.wallet || {}).sol_usd || 0, pin = +p.price_in || 0, pnow = +p.price_now || 0;
     if (!usd || !pin || !pnow) return null;
     if (HOOD && !p.mcap_now) return null;            // Robinhood: sem o total de tokens ainda, não inventa
-    const sup = p.mcap_now ? +p.mcap_now / pnow : 1e9;
+    // 0.32.548 (dono, 29/11: "entrou 45K, agora 49K e na pump.fun está 59K; a entrada fica mudando"): o preço vem da cotação
+    // Jupiter (segundos) e o mcap_now da DexScreener (bem mais devagar); dividir um pelo outro dava um total de tokens que mudava a
+    // cada preço novo, então a ENTRADA mexia e o AGORA ficava preso no market cap atrasado. Na pump.fun todo token tem 1 bilhão:
+    // usa sempre 1 bilhão (entrada fixa, agora com o preço mais novo). Só a Robinhood precisa do total vindo da DexScreener.
+    const sup = HOOD ? +p.mcap_now / pnow : 1e9;
     if (!(sup > 0) || !isFinite(sup)) return null;
     return { in: pin * sup * usd, now: pnow * sup * usd };
   }

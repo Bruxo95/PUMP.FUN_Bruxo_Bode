@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.547 · 2026-11-29 · Simulação de compra: aviso de que as três opções não somam (mesmo teto de ~650 ms)**.
-Referência Git na emissão: `ed4c0c17988ed90290a7876c6feea2adfaf60aa0`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.548 · 2026-11-29 · Sala: market cap de entrada fixo e o de agora com o preço mais novo (1 bilhão de tokens na pump.fun)**.
+Referência Git na emissão: `c0363c50ee14dec9e8e36f72a5223d10e19f566d`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

@@ -3490,6 +3490,11 @@
    "versao": "0.32.547",
    "inicio": "2026-11-29T13:40:00+00:00",
    "titulo": "Simulação de compra: aviso de que as três opções não somam (mesmo teto de ~650 ms)"
+  },
+  {
+   "versao": "0.32.548",
+   "inicio": "2026-11-29T14:30:00+00:00",
+   "titulo": "Sala: market cap de entrada fixo e o de agora com o preço mais novo (1 bilhão de tokens na pump.fun)"
   }
  ]
 }
