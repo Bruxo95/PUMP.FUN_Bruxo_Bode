@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "e722316f9a172fee9950dd1e53a5a6bcea5e4e2d",
-    "application_version": "0.32.539 · 2026-11-29 · Aviso de mudança diz tela e quadro, botão Ver o que mudou e opções diferentes em laranja nas telas",
+    "repository_reference": "d496913d6f8e814daafe872d195bfcb298216d6b",
+    "application_version": "0.32.540 · 2026-11-29 · FICTÍCIA × REAL: simulação de taxa × tempo em cada compra REAL",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "96f44a6be1f12449fe9bf933552a21237b52376818d4a0baf4ad344522ba6743",
+      "app/version.py": "8d25bcafa89dbef5976f969e38a6551bcaf4d8e8178a5505b8949d061514ba5f",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "f1e06f76c0c2169c1b700ad71ddbba33e055b7bd47ead535e38e8fcd05a0d308"
+  "pdf_sha256": "b5d64d3767c47e27dbb170c72e62c601122373e37f79e8331f067ed3694479d2"
 }

@@ -2684,6 +2684,34 @@
   // memória, pico, se mudar de servidor ou aumentar memória/processamento ajudaria; as etapas do começo ao fim"): as etapas da
   // compra REAL com os tempos que ela já guarda (`lat`, `buy_tries`) e dicas tiradas desses números. Trades antes da 0.32.538 não
   // têm a parte "enviar × rede" nem a foto do servidor.
+  // 0.32.540 (pedido do dono, 29/11: "se eu pagar tanto a mais de SOL, quanto melhora; em cada transação uma simulação"): para
+  // esta compra, o que custaria e o que poderia mudar com mais taxa de prioridade ou o envio rápido. São ESTIMATIVAS: a Solana não
+  // garante o bloco; o melhor caso é entrar no bloco seguinte (~0,4 s) + a conferência do servidor (~0,25 s). O ganho em preço
+  // usa o ritmo desta moeda (quanto a REAL pagou a mais pelos segundos de atraso). Nada aqui muda configuração.
+  function fxSim(x, L, atraso) {
+    const c = cfg() || {}, usdp = (D && D.sol_usd) || 0, prio = +c.pump_priority_sol || 0, inv = +x.r.sol_in || 0;
+    const rede = L.rede_ms != null ? +L.rede_ms : L.confirmar_ms != null ? +L.confirmar_ms - (+L.enviar_ms || 0) : null;
+    if (rede == null || !inv) return "";
+    const pp = x.s.price_in && x.r.price_in ? (x.r.price_in / x.s.price_in - 1) * 100 : null;   // % que a REAL pagou a mais
+    const ritmo = pp != null && atraso > 0 ? pp / atraso : null;                              // % de preço por segundo nesta moeda
+    const MELHOR = 650, fmt = (v) => (v >= 1000 ? f(v / 1000, 2) + " s" : Math.round(v) + " ms"), sol = (v) => s4(v) + " SOL" + (usdp ? " ($" + f(v * usdp, 2) + ")" : "");
+    const opt = (nome, taxa, gorj, nota) => {
+      const extra = Math.max(0, taxa - prio) + gorj, ida = (taxa + gorj) * 2;                // compra + venda
+      const novo = taxa > prio || gorj ? Math.min(rede, MELHOR) : rede;   // só o MELHOR caso; quanto melhora de verdade, o tempo medido depois dirá
+      const ganhoS = Math.max(0, (rede - novo) / 1000), ganhoPct = ritmo != null ? ritmo * ganhoS : null, ganhoSol = ganhoPct != null ? inv * ganhoPct / 100 : null;
+      const vale = ganhoSol != null && extra > 0 ? (ganhoSol > extra * 2 ? "up" : "down") : "";
+      return "<tr><td>" + nome + (nota ? "<small>" + nota + "</small>" : "") + "</td><td class=\"mono\">" + (taxa ? s4(taxa) : "–") + (gorj ? " + gorjeta " + s4(gorj) : "") + "</td>" +
+        '<td class="mono">' + (extra ? "+" + sol(extra * 2) + "<small>por trade (compra + venda)</small>" : '<span class="muted">o de hoje</span>') + "</td>" +
+        '<td class="mono">' + fmt(novo) + (novo < rede ? "<small>melhor caso · até " + fmt(rede - novo) + " mais rápido</small>" : "<small>medido</small>") + "</td>" +
+        '<td class="mono ' + vale + '">' + (ganhoSol != null && novo < rede ? "≈ " + s4(ganhoSol) + " SOL<small>" + f(ganhoPct, 1) + "% de preço · " + (vale === "up" ? "compensaria" : "não compensaria") + "</small>" : '<span class="muted">–</span>') + "</td></tr>";
+    };
+    return '<div class="fxsim"><b>Simulação nesta compra: e se pagasse mais para entrar mais rápido?</b>' +
+      '<p class="small muted">A rede levou <b>' + fmt(rede) + "</b>. Hoje a taxa de prioridade é <b>" + s4(prio) + " SOL</b> por transação" + (ritmo != null ? "; nesta moeda o preço subia cerca de <b>" + f(ritmo, 1) + "% por segundo</b> (a REAL pagou " + (pp >= 0 ? "+" : "") + f(pp, 1) + "% a mais em " + f(atraso, 0) + " s)" : "") + ".</p>" +
+      '<div class="tbl-wrap"><table class="daytbl nocard fxsimt"><thead><tr><th>Opção</th><th>Taxa por transação</th><th>Custo a mais</th><th>Rede (melhor caso)</th><th>Economia no preço (melhor caso)</th></tr></thead><tbody>' +
+      opt("Como foi", prio, 0, "") + opt("Prioridade 0,0005 SOL", Math.max(prio, 0.0005), 0, "5× a de hoje") + opt("Prioridade 0,001 SOL", Math.max(prio, 0.001), 0, "10× a de hoje") +
+      opt("Envio rápido (Jito/Helius Sender)", prio, 0.001, "ainda não existe no robô: precisa ser feito") + "</tbody></table></div>" +
+      '<p class="small muted">Estimativas no MELHOR caso: a Solana não garante o bloco; o mais rápido possível é entrar no bloco seguinte (~0,4 s) + a conferência (~0,25 s), e pagar mais não garante chegar lá. Quanto melhora de verdade aparece nos tempos medidos depois de mudar. "Compensaria" quando a economia no preço desta compra passa do custo a mais. Mudar a taxa: Carteiras → REAL → Só na REAL → Proteções e envio.</p></div>';
+  }
   function fxSteps(x, atraso) {
     const L = x.r.lat || {}, T = x.r.buy_tries || [], S = L.srv || {}, ms = (v) => (v == null ? null : +v);
     const fmt = (v) => (v == null ? "–" : v >= 1000 ? f(v / 1000, 2) + " s" : Math.round(v) + " ms");
@@ -2720,7 +2748,7 @@
     if (!dicas.length) dicas.push(slow.length ? "A etapa mais lenta foi " + slow[0][0].toLowerCase() + " (" + fmt(slow[0][1]) + ")." : "Todas as etapas foram rápidas.");
     return '<div class="fxsteps"><div class="fxsth"><b>Etapas da compra REAL</b><span>do BOOST decidir até a compra confirmar: <b>' + fmt(tot) + "</b> · a REAL entrou <b>" + (atraso >= 0 ? "+" : "") + f(atraso, 0) + " s</b> depois da FICTÍCIA</span></div>" +
       (steps.length ? rows : '<p class="muted small">Esta compra não guardou os tempos de cada etapa.</p>') + srv +
-      '<div class="fxdica"><b>O que daria para melhorar</b><ul>' + dicas.map((d) => "<li>" + esc(d) + "</li>").join("") + "</ul></div></div>";
+      '<div class="fxdica"><b>O que daria para melhorar</b><ul>' + dicas.map((d) => "<li>" + esc(d) + "</li>").join("") + "</ul></div>" + fxSim(x, L, atraso) + "</div>";
   }
   function openBmFx() {
     const P = bmFxPairs(), L = P.pares, cl = (v) => (v >= 0 ? "up" : "down"), sgp = (v, d = 1) => (v > 0 ? "+" : "") + f(v, d);

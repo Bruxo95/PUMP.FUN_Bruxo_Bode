@@ -3450,6 +3450,11 @@
    "versao": "0.32.539",
    "inicio": "2026-11-29T07:20:00+00:00",
    "titulo": "Aviso de mudança diz tela e quadro, botão Ver o que mudou e opções diferentes em laranja nas telas"
+  },
+  {
+   "versao": "0.32.540",
+   "inicio": "2026-11-29T08:00:00+00:00",
+   "titulo": "FICTÍCIA × REAL: simulação de taxa × tempo em cada compra REAL"
   }
  ]
 }

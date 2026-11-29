@@ -1579,4 +1579,10 @@ tr.cmpdifrow td{background:rgba(245,158,11,.08)}
 @keyframes cmpflash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 6px rgba(245,158,11,.45)}}
 .cmpflash{animation:cmpflash .8s ease-in-out 3}
 @media (prefers-reduced-motion:reduce){.cmpflash{animation:none}}
+/* 0.32.540: simulação de taxa × tempo em cada compra (janela FICTÍCIA × REAL) */
+.fxsim{margin-top:10px;padding:10px 12px;border:1px solid rgba(167,139,250,.45);border-radius:10px;background:rgba(167,139,250,.06)}
+.fxsim p{margin:4px 0 8px}.fxsim p b{color:var(--text)}
+table.fxsimt td small{display:block;font-size:11px;color:var(--muted)}
+table.fxsimt td.up{color:#4ade80}table.fxsimt td.down{color:#f87171}
+@media (max-width:560px){table.fxsimt th:nth-child(2),table.fxsimt td:nth-child(2){display:none}table.fxsimt td,table.fxsimt th{font-size:11.5px;padding:6px 4px}}
 
