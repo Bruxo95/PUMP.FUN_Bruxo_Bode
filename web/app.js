@@ -3488,7 +3488,8 @@
     const by = {}, order = [];
     (r.apis || []).forEach((x) => { const k = String(x.api || "?"); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(x); });
     const hi = (x) => Math.max(+x.pct_mes || 0, +x.pct_projecao || 0, +x.pct_min || 0);
-    const groups = order.map((k) => { const L = by[k].slice().sort((a, b) => hi(b) - hi(a) || (b.mes || 0) - (a.mes || 0)); return { k, L, top: L[0], hi: hi(L[0]), mes: L.reduce((a, x) => a + (+x.mes || 0), 0), usadas: L.filter((x) => (x.mes || 0) > 0).length }; });
+    const groups = order.map((k) => { const L = by[k].slice().sort((a, b) => hi(b) - hi(a) || (b.mes || 0) - (a.mes || 0)); const V = L.filter((x) => !x.antigo);   // 0.32.545: o contado antes de separar por chave não soma nem é "a mais usada"
+      return { k, L, top: V[0] || L[0], hi: hi(V[0] || L[0]), mes: V.reduce((a, x) => a + (+x.mes || 0), 0), usadas: V.filter((x) => (x.mes || 0) > 0).length, nk: V.length }; });
     groups.sort((a, b) => b.hi - a.hi || b.mes - a.mes);
     API_LAST = { groups };
     apiDraw();
@@ -3497,16 +3498,16 @@
     const el = $("apiU"); if (!el || !API_LAST) return;
     const G = API_LAST.groups;
     const bar = (p) => p == null ? '<span class="muted">sem limite</span>' : '<span class="apibar ' + (p >= 80 ? "down" : p >= 50 ? "warn" : "up") + '"><span class="trk"><i style="width:' + Math.min(100, Math.max(2, +p)) + '%"></i></span><b>' + f(p, 0) + "%</b></span>";
-    const cells = (x, mes) => '<td data-l="Chamadas no mês" class="num">' + f(mes == null ? x.mes : mes, 0) + '</td><td data-l="Limite/mês" class="num">' + (x.limite_mes ? f(x.limite_mes, 0) : "–") + '</td><td data-l="Uso do mês">' + bar(x.pct_mes) +
-      '</td><td data-l="Mês fecha em">' + (x.limite_mes ? bar(x.pct_projecao) : "–") + '</td><td data-l="Pico/min hoje" class="num">' + (x.pico_min ?? "–") + (x.limite_min ? '<span class="muted"> / ' + f(x.limite_min, 0) + "</span>" : "") + '</td><td data-l="Uso por minuto">' + bar(x.pct_min) + "</td>";
+    const cells = (x, mes) => '<td data-l="Chamadas no mês" class="num">' + f(mes == null ? x.mes : mes, 0) + '</td><td data-l="Limite/mês" class="num">' + (x.limite_mes ? f(x.limite_mes, 0) : "–") + '</td><td data-l="Uso do mês">' + (x.antigo ? '<span class="muted">não conta</span>' : bar(x.pct_mes)) +
+      '</td><td data-l="Mês fecha em">' + (x.limite_mes ? bar(x.pct_projecao) : "–") + '</td><td data-l="Pico/min hoje" class="num">' + (x.pico_min ?? "–") + (x.limite_min ? '<span class="muted"> / ' + f(x.limite_min, 0) + "</span>" : "") + '</td><td data-l="Uso por minuto">' + (x.antigo ? '<span class="muted">–</span>' : bar(x.pct_min)) + "</td>";
     const head = "<thead><tr><th>API</th><th>Chamadas no mês</th><th>Limite grátis/mês</th><th>Uso do mês</th><th>O mês fecha em</th><th>Pico por minuto</th><th>Uso por minuto</th></tr></thead>";
     if (!G.length) { el.innerHTML = head + '<tbody><tr><td class="empty" colspan="7">Ainda sem chamadas contadas.</td></tr></tbody>'; return; }
     el.innerHTML = head + G.map((g) => {
       const multi = g.L.length > 1, open = multi && API_OPEN.has(g.k), lvl = g.hi >= 80 ? "down" : g.hi >= 50 ? "warn" : "up";
-      const name = '<span class="apidot ' + lvl + '"></span><b>' + esc(g.k) + "</b>" + (multi ? '<span class="apin">' + g.L.length + " chaves" + (g.usadas < g.L.length ? " · " + g.usadas + " em uso" : "") + "</span>" : (g.top.chave ? '<span class="apin">' + esc(g.top.chave) + "</span>" : ""));
+      const name = '<span class="apidot ' + lvl + '"></span><b>' + esc(g.k) + "</b>" + (multi ? '<span class="apin">' + g.nk + " chaves" + (g.usadas < g.nk ? " · " + g.usadas + " em uso" : "") + "</span>" : (g.top.chave ? '<span class="apin">' + esc(g.top.chave) + "</span>" : ""));
       const row = '<tr class="apig' + (multi ? " multi" : "") + (open ? " open" : "") + '"' + (multi ? ' data-apig="' + esc(g.k) + '" role="button" tabindex="0" aria-expanded="' + open + '"' : "") + '><td data-l="API">' + (multi ? '<span class="apich">▸</span>' : '<span class="apich"></span>') + name +
         (multi ? '<span class="apimax">mais usada: ' + esc(g.top.chave || "sem chave (padrão)") + "</span>" : "") + "</td>" + cells(g.top, g.mes) + "</tr>";
-      return row + (open ? g.L.map((x) => '<tr class="apik"><td data-l="Chave"><span class="apich"></span>' + esc(x.chave || "sem chave (padrão)") + "</td>" + cells(x) + "</tr>").join("") : "");
+      return row + (open ? g.L.map((x) => '<tr class="apik' + (x.antigo ? " apiold" : "") + '"><td data-l="Chave"><span class="apich"></span>' + esc(x.chave || "sem chave (padrão)") + "</td>" + cells(x) + "</tr>").join("") : "");
     }).join("");
     const alto = G.filter((g) => g.hi >= 80), al = $("apiUAl");
     if (al) { al.hidden = !alto.length; al.innerHTML = alto.length ? "⚠️ <b>Perto do limite:</b> " + alto.map((g) => esc(g.k) + " " + f(g.hi, 0) + "%").join(" · ") : ""; }

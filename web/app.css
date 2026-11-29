@@ -1607,6 +1607,8 @@ table.fxt td,table.fxt th{font-size:13.5px}table.fxt td small{font-size:12px}
 @media (max-width:860px){#jtM.mwide .modal-box,.fxmodal .modal-box{width:100%}}
 /* 0.32.543: campo procurado pelo "Abrir a tela" quando está igual (não laranja): contorno azul por alguns segundos */
 .cmpshow{outline:2px solid #60a5fa;outline-offset:3px;border-radius:8px;background:rgba(96,165,250,.08)}
+/* 0.32.545: linha do que foi contado antes de separar por chave (só informação) */
+table.apiu tr.apiold td{opacity:.55;font-style:italic}
 
 
 /* ---------- 0.32.545 (pedido do dono, 29/11): BOOST com submenu e tokens em análise em cartões ---------- */

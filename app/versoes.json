@@ -3480,6 +3480,11 @@
    "versao": "0.32.545",
    "inicio": "2026-11-29T12:04:30+00:00",
    "titulo": "BOOST reorganizado: submenu e tokens em análise em cartões"
+  },
+  {
+   "versao": "0.32.546",
+   "inicio": "2026-11-29T12:20:00+00:00",
+   "titulo": "Uso das APIs: Helius sem o contado antes de separar por chave (não é 99%)"
   }
  ]
 }

@@ -263,6 +263,13 @@ class Usage:
             mm, rr = lim.get(api, (None, None))
             proj = round(n / frac) if frac else n
             pk = self.peak.get((dia, api), 0)
+            if api in PER_KEY and not chave:
+                # 0.32.545 (dono, 29/11: "o painel diz 99% do Helius e no Helius usei só 88 mil"): o que foi contado no mês ANTES de
+                # separar por chave (0.32.240/0.32.237) não é uma chave nem um limite; aparece só como informação, sem %
+                out.append({"api": api, "chave": "contado antes de separar por chave (não é uma chave, não conta no limite)", "antigo": True,
+                            "mes": n, "limite_mes": None, "pct_mes": None, "projecao_mes": None, "pct_projecao": None,
+                            "pico_min": pk, "limite_min": rr, "pct_min": None, "ultimo_min": len(self.recent.get(api) or [])})
+                continue
             out.append({"api": api, "chave": (labels or {}).get(chave) or (f"chave {chave}" if chave else None),
                         "mes": n, "limite_mes": mm, "pct_mes": round(n / mm * 100, 1) if mm else None,
                         "projecao_mes": proj, "pct_projecao": round(proj / mm * 100, 1) if mm else None,

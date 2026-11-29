@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "1ca6e77ca75b9a3b78e9e6aa3e9f72aa3085b3c5",
-    "application_version": "0.32.545 · 2026-11-29 · BOOST reorganizado: submenu e tokens em análise em cartões",
+    "repository_reference": "6a800bcc50fc55fc054c315023912491cc57d5bb",
+    "application_version": "0.32.546 · 2026-11-29 · Uso das APIs: Helius sem o contado antes de separar por chave (não é 99%)",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "9695e9f6e5686257f72031863a53712eed9e735b9a8ca6a773ec3050d5aef1b4",
+      "app/version.py": "134086bfc9bc75f2676e0fa2ea861ffc0e25972b9a482b8085a74acdde41a060",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.1",
+        "version": "5.0.0",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "3de0f30e366d787e3f8a27aded069d124ac795200212d3bde68f62c159c7644c"
+  "pdf_sha256": "1168ebed3ed5256d1a48d3b79ab7d49b359568bd1d1cb6cd6842a4f49581d16a"
 }
