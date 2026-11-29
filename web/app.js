@@ -2766,7 +2766,9 @@
           // refeito com a economia no preço menos a taxa a mais (compra + venda)
           (x.r.pnl_sol != null ? "<small>seu resultado REAL seria <b class=\"" + cls(+x.r.pnl_sol + ganhoSol - extra * 2) + "\">" + (+x.r.pnl_sol + ganhoSol - extra * 2 >= 0 ? "+" : "") + s4(+x.r.pnl_sol + ganhoSol - extra * 2) + " SOL</b> em vez de <b>" + (+x.r.pnl_sol >= 0 ? "+" : "") + s4(+x.r.pnl_sol) + " SOL</b></small>" : "") : '<span class="muted">–</span>') + "</td></tr>";
     };
-    return '<div class="fxsim"><b>Simulação nesta compra: e se pagasse mais para entrar mais rápido?</b>' +
+    // 0.32.558 (dono, 29/11: "um botão do lado para ir à tela e ao local de trocar isso"): leva a Carteiras → REAL → Só na REAL
+    // → Proteções e envio, no campo da taxa de prioridade (aberto e piscando)
+    return '<div class="fxsim"><div class="fxsim-h"><b>Simulação nesta compra: e se pagasse mais para entrar mais rápido?</b><button type="button" class="btn sm primary" data-fxtaxa="1">Mudar a taxa →</button></div>' +
       '<p class="small muted">A rede levou <b>' + fmt(rede) + "</b>. Hoje a taxa de prioridade é <b>" + s4(prio) + " SOL</b> por transação" + (ritmo != null ? "; nesta moeda o preço subia cerca de <b>" + f(ritmo, 1) + "% por segundo</b> (a REAL pagou " + (pp >= 0 ? "+" : "") + f(pp, 1) + "% a mais em " + f(atraso, 0) + " s)" : "") + ".</p>" +
       // 0.32.556: em palavras, de onde sai o "% de preço" da última coluna
       (ritmo != null && pp > 0 ? '<p class="small">Como ler: a REAL entrou <b>' + f(atraso, 1) + " s</b> depois da FICTÍCIA e pagou <b>" + f(pp, 1) + "% mais caro</b> por token. Se a rede levasse ~650 ms em vez de " + fmt(rede) + ", a REAL chegaria mais cedo e pagaria menos: o \"% de preço\" é essa diferença, e \"seu resultado REAL seria\" é o lucro desta compra refeito com ela, já descontada a taxa a mais. É o melhor caso (teto); não é garantido.</p>" : "") +
@@ -5870,6 +5872,13 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     e.preventDefault(); e.stopPropagation();
     const r = CXA.r, x = r && (r.dif || []).find((y) => y.k === b.dataset.cxone); if (!x) return;
     cxaApply([x], "Usar o de " + r.nome + ": " + (x.label || cfgLabel(x.k)));
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-fxtaxa]"); if (!b) return;
+    e.preventDefault();
+    if ($("fxM")) $("fxM").hidden = true; if ($("jtM")) $("jtM").hidden = true;
+    const ja = location.hash === "#carteiras"; if (!ja) location.hash = "#carteiras";
+    setTimeout(() => cmpReveal("carteiras", "pump_priority_sol"), ja ? 50 : 700);
   });
   async function checkCmpBar(force) {
     const bar = $("cmpBar"); if (!bar) return;

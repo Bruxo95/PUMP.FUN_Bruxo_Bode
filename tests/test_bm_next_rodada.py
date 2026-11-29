@@ -22,3 +22,9 @@ def test_porcentagem_no_cartao():
     """0.32.557 (dono, 29/11: "mostra também a porcentagem de quanto ganhou")."""
     js = pathlib.Path("web/app.js").read_text(encoding="utf-8")
     assert '" SOL" + bmNxPct(t) + "</strong>"' in js and "function bmNxPct(t)" in js
+
+
+def test_botao_mudar_a_taxa_na_simulacao():
+    """0.32.559 (dono, 29/11: "um botão do lado para ir à tela e ao local de trocar isso")."""
+    js = pathlib.Path("web/app.js").read_text(encoding="utf-8")
+    assert 'data-fxtaxa="1"' in js and 'cmpReveal("carteiras", "pump_priority_sol")' in js

@@ -1671,3 +1671,4 @@ section[data-view="boost"] .bmtabs button{flex:none}
 .crumb i{font-style:normal;color:var(--line2)}
 @media (max-width:640px){.crumb{display:none}}
 .side .nav .navg{flex-shrink:0}
+.fxsim-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}

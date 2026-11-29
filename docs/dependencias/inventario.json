@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "ebf6d821818e41f396cab113c11c0c42bcd8983b",
-    "application_version": "0.32.558 · 2026-11-29 · Menu em grupos que abrem e fecham e o caminho no topo da tela",
+    "repository_reference": "8088f76f3c8e67ed0f8496f670406ecd99d4c632",
+    "application_version": "0.32.559 · 2026-11-29 · Simulação de compra: botão Mudar a taxa leva ao campo da taxa de prioridade",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "130a05f7ec13160e9ee12a9e1f2f22ae0215c46938e44549e9b26ec078e445db",
+      "app/version.py": "4f88cc4ce70e177a5457bfaf7124aac85b09bb05fbab06158c0cc8fd65262e59",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.1",
+        "version": "5.0.0",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "8706547131b486b37c2d5ecd020570b72b14bb7b775c1c3b99f09e08a559c76b"
+  "pdf_sha256": "a6b1dc32410a15b70072654818c721c83f9d9cf0386d65f452194605eecefbeb"
 }
