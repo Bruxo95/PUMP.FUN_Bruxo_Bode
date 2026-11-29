@@ -1938,17 +1938,22 @@
   function bmNextTrades(real) {
     const T = ((BM && BM.trades) || []).filter((t) => !!t.real === real && t.bm_pct != null);
     const P = ((D && D.positions) || []).filter((p) => p.origem === "boostmig" && !!p.real === real && p.bm_step)
-      .map((p) => ({ mint: p.mint, symbol: p.symbol, sol_in: p.sol_in, pnl_sol: p.pnl_now_sol, opened_at: p.opened_at, bm_pct: p.bm_step.pct || 0, bm_passo: p.bm_step.passo, aberto: true }));
+      .map((p) => ({ mint: p.mint, symbol: p.symbol, sol_in: p.sol_in, pnl_sol: p.pnl_now_sol, pnl_pct: p.pnl_now_pct, opened_at: p.opened_at, bm_pct: p.bm_step.pct || 0, bm_passo: p.bm_step.passo, aberto: true }));
     return T.concat(P).sort((a, b) => new Date(a.opened_at) - new Date(b.opened_at));
   }
   const bmUsd = (sol) => { const p = (D && D.sol_usd) || 0; return p && sol != null ? "$" + f(sol * p, 2) : ""; };
   // um quadradinho; t = o trade daquela compra (quando já existe)
+  // 0.32.557 (dono, 29/11: "mostra também a porcentagem de quanto ganhou"): % do trade (o salvo; senão resultado ÷ investido)
+  function bmNxPct(t) {
+    const p = t.pnl_pct != null ? +t.pnl_pct : +t.sol_in ? +t.pnl_sol / +t.sol_in * 100 : null;
+    return p == null || !isFinite(p) ? "" : ' <span class="bmnx-pct">(' + (p > 0 ? "+" : "") + f(p, 1) + "%)</span>";
+  }
   function bmNextQ(cl, top, sol, feito, t, bot) {
     let res = "";
     if (t && t.pnl_sol != null) {
       const v = +t.pnl_sol, nome = t.aberto ? "Aberto" : v > 0 ? "Ganhou" : v < 0 ? "Perdeu" : "Zerou";
       // 0.32.552 (dono, 29/11: "clicar no nome da moeda mostra o FICTÍCIA × REAL"): o nome abre a janela daquela moeda
-      res = '<div class="bmnx-r ' + cls(v) + '"><em>' + nome + (t.symbol ? ' · <button type="button" class="bmnx-coin" data-fxmint="' + esc(t.mint || "") + '" title="ver FICTÍCIA × REAL desta moeda">' + esc(t.symbol) + "</button>" : "") + "</em><strong>" + (v > 0 ? "+" : "") + s4(v) + " SOL</strong>" + (solUsd(v) ? "<strong>" + solUsd(v) + "</strong>" : "") + "</div>";
+      res = '<div class="bmnx-r ' + cls(v) + '"><em>' + nome + (t.symbol ? ' · <button type="button" class="bmnx-coin" data-fxmint="' + esc(t.mint || "") + '" title="ver FICTÍCIA × REAL desta moeda">' + esc(t.symbol) + "</button>" : "") + "</em><strong>" + (v > 0 ? "+" : "") + s4(v) + " SOL" + bmNxPct(t) + "</strong>" + (solUsd(v) ? "<strong>" + solUsd(v) + "</strong>" : "") + "</div>";
     }
     // 0.32.556 (dono, 29/11: "clicar no bloco todo abre o FICTÍCIA × REAL"): o cartão inteiro de um trade feito abre a janela da moeda
     const go = t && t.mint && !t.aberto ? ' data-fxmint="' + esc(t.mint) + '" role="button" tabindex="0" title="ver FICTÍCIA × REAL desta moeda"' : "";
@@ -1981,7 +1986,7 @@
     let cur = all.slice(fim);
     if (!dono && !own && c.pump_bm_real && c.pump_real_enabled) { const R = new Set(bmNextTrades(true).map((t) => t.mint)); cur = cur.filter((t) => R.has(t.mint)); }
     const V = rm === dono ? [] : ((BM && BM.trades) || []).filter((t) => !!t.real === rm).concat(((D && D.positions) || []).filter((p) => p.origem === "boostmig" && !!p.real === rm)
-      .map((p) => ({ mint: p.mint, symbol: p.symbol, sol_in: p.sol_in, pnl_sol: p.pnl_now_sol, opened_at: p.opened_at, aberto: true })));
+      .map((p) => ({ mint: p.mint, symbol: p.symbol, sol_in: p.sol_in, pnl_sol: p.pnl_now_sol, pnl_pct: p.pnl_now_pct, opened_at: p.opened_at, aberto: true })));
     const dt0 = (a, t) => Math.abs(new Date(a.opened_at) - new Date(t.opened_at));
     const vis = (L) => rm === dono ? L : L.map((t) => { const x = V.filter((y) => y.mint === t.mint).sort((a, b) => dt0(a, t) - dt0(b, t))[0]; return x ? { ...x, bm_pct: t.bm_pct, bm_passo: t.bm_passo } : t; });
     const rest = all.slice(0, fim);

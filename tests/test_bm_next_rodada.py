@@ -16,3 +16,9 @@ def test_cartao_inteiro_e_resultado_real_na_simulacao():
     js = pathlib.Path("web/app.js").read_text(encoding="utf-8")
     assert '" bmnx-go" : "") + \'"\' + go' in js
     assert "seu resultado REAL seria" in js
+
+
+def test_porcentagem_no_cartao():
+    """0.32.557 (dono, 29/11: "mostra também a porcentagem de quanto ganhou")."""
+    js = pathlib.Path("web/app.js").read_text(encoding="utf-8")
+    assert '" SOL" + bmNxPct(t) + "</strong>"' in js and "function bmNxPct(t)" in js

@@ -3535,6 +3535,11 @@
    "versao": "0.32.556",
    "inicio": "2026-11-29T19:40:00+00:00",
    "titulo": "Simulação diz o resultado REAL que teria; cartão inteiro dos Próximos trades abre o FICTÍCIA × REAL"
+  },
+  {
+   "versao": "0.32.557",
+   "inicio": "2026-11-29T20:10:00+00:00",
+   "titulo": "Próximos trades do BOOST: porcentagem de quanto ganhou ou perdeu em cada cartão"
   }
  ]
 }
