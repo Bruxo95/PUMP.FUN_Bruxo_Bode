@@ -1590,4 +1590,21 @@ table.fxsimt td.up{color:#4ade80}table.fxsimt td.down{color:#f87171}
 .fxtip b{color:var(--text)}
 table.fxsimt td.warn{color:#fbbf24}table.fxsimt td.up:not(.mono){color:#4ade80}
 @media (max-width:560px){table.fxsimt th:nth-child(5),table.fxsimt td:nth-child(5){display:none}.fxst .fxtip{order:4}}
+/* 0.32.543: janela FICTÍCIA × REAL larga, cor por moeda e detalhe em janela própria */
+#jtM.mwide .modal-box{width:min(1640px,97vw)}
+#jtM.mwide{padding-left:1.5vw;padding-right:1.5vw}
+.fxcoin{color:var(--fxc,#fff);display:inline-flex;align-items:center;gap:7px;font-size:14.5px}
+.fxcoin>i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--fxc,#fff);flex:none}
+table.fxt td,table.fxt th{font-size:13.5px}table.fxt td small{font-size:12px}
+.fxmodal{z-index:1100}
+.fxmodal .modal-box{width:min(1500px,96vw)}
+.fxmodal h2 .fxcoin{font-size:22px}.fxmodal h2 .fxcoin>i{width:14px;height:14px}
+.fxmodal .modal-box>header .btn:disabled{opacity:.35}
+#jtM.mwide .modal-box>header>.btn:last-child,.fxmodal .modal-box>header #fxMP{margin-left:auto}.fxmodal .modal-box>header .sp{display:none}
+.fxbig{font-size:15px}.fxbig .fxbar{height:38px}.fxbig .fxdot{font-size:12.5px;padding:2px 9px}
+.fxbig .fxst>span:first-child{font-size:14.5px}.fxbig .fxst small{font-size:12.5px}.fxbig .fxst>b{font-size:13.5px}
+.fxbig .fxtip,.fxbig .fxsrv,.fxbig .fxdica{font-size:13.5px}.fxbig table.fxsimt td,.fxbig table.fxsimt th{font-size:13.5px}
+@media (max-width:860px){#jtM.mwide .modal-box,.fxmodal .modal-box{width:100%}}
+/* 0.32.543: campo procurado pelo "Abrir a tela" quando está igual (não laranja): contorno azul por alguns segundos */
+.cmpshow{outline:2px solid #60a5fa;outline-offset:3px;border-radius:8px;background:rgba(96,165,250,.08)}
 

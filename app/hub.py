@@ -5584,8 +5584,10 @@ class PumpHub:
         if out["aviso"] and isinstance(rec.get("v"), dict):
             old = rec["v"]
             # 0.32.488: só as opções que ainda entram na comparação (tirar uma da lista não é "a outra pessoa mudou")
+            # 0.32.543 (dono, 29/11: o aviso listou 44 opções "— → ON" que a outra pessoa não mudou): opção que não existia na foto
+            # anterior entrou na comparação agora (opção nova ou liberada); não é mudança da outra pessoa
             out["mudou"] = [{"k": k, "de": old.get(k), "para": vals.get(k)} for k in sorted(set(vals))
-                            if old.get(k) != vals.get(k)][:50]
+                            if k in old and old.get(k) != vals.get(k)][:50]
             if not out["mudou"]:
                 seen[key] = {**rec, "sig": sig, "v": snap}
                 out["aviso"] = False

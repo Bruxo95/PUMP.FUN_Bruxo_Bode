@@ -2,10 +2,10 @@
   "inventory": {
     "schema_version": 2,
     "document_revision": "2.0",
-    "generated_date": "2026-11-29",
+    "generated_date": "2026-11-28",
     "timezone": "Europe/Dublin",
-    "repository_reference": "7cdd7e5ef800883cabcce9b67beb91d4bee028a2",
-    "application_version": "0.32.543 · 2026-11-29 · BOOST (migrados): volume mínimo em SOL no pool e idade mínima na migração",
+    "repository_reference": "9a4dfc626d395e7b2ab9d48f558c70d755adca3b",
+    "application_version": "0.32.544 · 2026-11-29 · FICTÍCIA × REAL larga com cor por moeda e detalhe em janela; Abrir a tela leva ao campo; aviso sem opções novas",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "ee50b99ae3b16c745229fd6d22bdd9dafe9a089562ed122cae1d3d13f52dcc9e",
+      "app/version.py": "d864eb3f36d7979a7221bf367659abc75a5ea4d2c0681b92fd3d1978b0a0d6b7",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.1",
+        "version": "5.0.0",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "71a4a64e344fe0bd8dcc0ef952cddd3e1f119bc6ca16c854fa1d98eeb5d5e0cd"
+  "pdf_sha256": "8d693ea1d9b19164d08899bb06e61360652f7dba26148bd086c7d980f1503123"
 }

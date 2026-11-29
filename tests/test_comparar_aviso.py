@@ -88,3 +88,19 @@ def test_sem_aviso_quando_a_sua_ja_e_identica(env):
     assert r["aviso"] is False
     c.post("/api/pump/settings", json={"pump_bm_stop_pct": 31}, headers=B)  # nova diferença: avisa
     assert c.post("/api/pump/config/peer", json=q, headers=A).json()["aviso"] is True
+
+
+def test_opcao_nova_na_comparacao_nao_e_mudanca(env):
+    """0.32.543 (dono, 29/11: o aviso listou 44 opções "— → ON" que a outra pessoa não mudou): opção que não estava na foto
+    anterior só entrou na comparação; não acende o aviso nem aparece em "o que mudou"."""
+    import asyncio
+    c, hub = env["c"], env["hub"]
+    c.get("/api/pump", headers=tok(UA))
+    pf = hub.engines[UA]
+    pf.cmp_seen = {"boost:" + UB: {"sig": "velha", "t": 1, "v": {"pump_bm_stop_pct": 40}}}
+    out = {"user_id": UB, "valores": {"pump_bm_stop_pct": 40, "pump_bm_novo_x": True}}
+    asyncio.run(hub._cmp_seen(UA, "boost", out, False))
+    assert out["aviso"] is False and "mudou" not in out
+    out = {"user_id": UB, "valores": {"pump_bm_stop_pct": 35, "pump_bm_novo_x": True}}
+    asyncio.run(hub._cmp_seen(UA, "boost", out, False))
+    assert out["aviso"] is True and [m["k"] for m in out["mudou"]] == ["pump_bm_stop_pct"]

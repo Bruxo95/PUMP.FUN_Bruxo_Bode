@@ -2771,23 +2771,16 @@
     const rows = L.map((x, i) => {
       const a = fxT(x.s.opened_at), b = fxT(x.r.opened_at), sa = fxT(x.s.closed_at), sb = fxT(x.r.closed_at), d = (x.r.pnl_pct || 0) - (x.s.pnl_pct || 0);
       const pp = x.s.price_in && x.r.price_in ? (x.r.price_in / x.s.price_in - 1) * 100 : null, ds = Math.round(sb - sa);
-      let h = '<tr class="fxr" data-bmfxi="' + i + '" role="button" tabindex="0"><td data-l="Moeda"><b>' + esc(x.s.symbol || "?") + '</b><small class="muted">' + (BMFX.open === i ? "▾ fechar" : "▸ ver tempos") + "</small></td>" +
+      let h = '<tr class="fxr" data-bmfxi="' + i + '" role="button" tabindex="0"><td data-l="Moeda"><b class="fxcoin" style="' + fxCor(x.s.symbol || x.s.mint) + '"><i></i>' + esc(x.s.symbol || "?") + '</b><small class="muted">▸ abrir detalhes</small></td>' +
         '<td data-l="Entrada FICT → REAL" class="mono">' + fxHM(a) + " → " + fxHM(b) + '<small><span class="warn">' + sgp(b - a, 0) + " s</span>" + (pp != null ? ' · preço <span class="' + (pp > 0 ? "warn" : "up") + '">' + sgp(pp) + "%</span>" : "") + "</small></td>" +
         '<td data-l="Saída FICT → REAL" class="mono">' + fxHM(sa) + " → " + fxHM(sb) + "<small>" + (ds < 0 ? "REAL " + -ds + " s antes" : ds > 0 ? "REAL " + ds + " s depois" : "mesmo segundo") + (mot(x.s) !== mot(x.r) ? ' · <span class="warn">motivo diferente</span>' : "") + "</small></td>" +
         '<td data-l="Resultado FICT / REAL" class="mono"><span class="' + cl(x.s.pnl_pct || 0) + '">' + pc(x.s.pnl_pct) + '</span> / <span class="' + cl(x.r.pnl_pct || 0) + '">' + pc(x.r.pnl_pct) + "</span><small>" + s4(x.s.pnl_sol) + " / " + s4(x.r.pnl_sol) + " SOL</small></td>" +
         '<td data-l="Diferença" class="mono"><span class="' + cl(d) + '">' + sgp(d) + " pt</span><small>" + (d >= 0 ? "REAL melhor" : "REAL pior") + "</small></td></tr>";
-      if (BMFX.open === i) {
-        const t0 = Math.min(a, b), t1 = Math.max(sa, sb), span = Math.max(1, t1 - t0), P0 = (t) => Math.min(97, Math.max(3, (t - t0) / span * 100));
-        const bar = (cls, nm, o, c, why, sells) => '<div class="fxln"><span class="tag ' + cls + '">' + nm + '</span><div class="fxbar"><i class="fxsp ' + cls + '" style="left:' + P0(o) + "%;width:" + Math.max(1, P0(c) - P0(o)) + '%"></i>' +
-          '<span class="fxdot st" style="left:' + P0(o) + '%">compra ' + fxHM(o) + "</span>" + (sells || []).slice(0, -1).map((y) => '<span class="fxdot sm" style="left:' + P0(fxT(y.at)) + '%" title="' + esc(y.why || "") + '">' + f((y.frac || 0) * 100, 0) + "%</span>").join("") +
-          '<span class="fxdot end" style="left:' + P0(c) + '%">' + esc(why) + " " + fxHM(c) + "</span></div></div>";
-        h += '<tr class="fxtl"><td colspan="5"><div class="fxbox">' + bar("sim", "FICTÍCIA", a, sa, mot(x.s), x.s.sells) + bar("real", "REAL", b, sb, mot(x.r), x.r.sells) + fxSteps(x, b - a) +
-          '<small class="muted">REAL entrou ' + sgp(b - a, 0) + " s depois" + (pp != null ? " e pagou " + sgp(pp) + "% no preço" : "") + " · " + (mot(x.s) === mot(x.r) ? "saíram pelo mesmo motivo" : "saíram por motivos diferentes") + "</small></div></td></tr>";
-      }
       return h;
     }).join("");
     const lista = (A, real) => A.length ? "<ul>" + A.slice(0, 30).map((t) => "<li>" + esc(t.symbol || "?") + ' · <span class="muted">' + fxHM(fxT(t.opened_at)) + "</span>" + (real ? "" : ' · <span class="warn">' + esc(bmFxWhy(t.mint)) + "</span>") + "</li>").join("") + "</ul>" : '<p class="muted small">nenhuma no período</p>';
-    ovShow("FICTÍCIA × REAL · BOOST", "as moedas que as duas compraram, lado a lado · clique numa linha para ver os tempos · horário de Berlim",
+    BMFX.L = L;
+    ovShow("FICTÍCIA × REAL · BOOST", "as moedas que as duas compraram, lado a lado · clique numa moeda para abrir os detalhes · horário de Berlim",
       '<div class="fxper">' + chip("hoje", "Hoje") + chip("24h", "24 h") + chip("7d", "7 dias") + "</div>" +
       '<div class="kpis fxk">' + kp("Atraso médio da REAL", med(atr) == null ? "–" : sgp(med(atr), 1) + " s", "na entrada", "warn") + kp("REAL pagou a mais", med(dp) == null ? "–" : sgp(med(dp)) + "%", "preço médio de entrada", "warn") +
         kp("REAL saiu pior", L.length ? pior + " de " + L.length : "–", L.length ? L.length - pior + " melhor ou igual" : "") + kp("Total FICTÍCIA", sg(tS, " SOL"), L.length + " trades", cl(tS)) + kp("Total REAL", sg(tR, " SOL"), L.length + " trades", cl(tR)) + "</div>" +
@@ -2796,10 +2789,46 @@
       '<div class="fxtwo"><div><b>Só a FICTÍCIA entrou</b> <span class="muted">· ' + P.soS.length + "</span>" + lista(P.soS, false) + '</div><div><b>Só a REAL entrou</b> <span class="muted">· ' + P.soR.length + "</span>" + lista(P.soR, true) + "</div></div>" +
       '<p class="muted small">Entrada da REAL = hora em que a compra confirmou na blockchain (trades antes da 0.32.525 podem ter a hora do pedido). Preço da FICTÍCIA = o preço que o painel lia na hora. Só os últimos 150 trades de cada carteira.</p>');
   }
+  // 0.32.543 (pedido do dono, 29/11: "aumentar a tela para os lados, uma cor para cada moeda e, ao clicar, um modal melhor
+  // para ler"): a janela da lista usa quase toda a largura; cada moeda tem uma cor fixa (tirada do nome); o detalhe abre numa
+  // janela própria, grande, por cima da lista
+  function fxCor(nome) {
+    let h = 0; for (const ch of String(nome || "?")) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return "--fxc:hsl(" + h + ",80%,68%)";
+  }
+  function fxDetail(x) {
+    const cl = (v) => (v >= 0 ? "up" : "down"), sgp = (v, d = 1) => (v > 0 ? "+" : "") + f(v, d), mot = (t) => String(t.reason || "").split(" (")[0];
+    const a = fxT(x.s.opened_at), b = fxT(x.r.opened_at), sa = fxT(x.s.closed_at), sb = fxT(x.r.closed_at);
+    const pp = x.s.price_in && x.r.price_in ? (x.r.price_in / x.s.price_in - 1) * 100 : null;
+        const t0 = Math.min(a, b), t1 = Math.max(sa, sb), span = Math.max(1, t1 - t0), P0 = (t) => Math.min(97, Math.max(3, (t - t0) / span * 100));
+        const bar = (cls, nm, o, c, why, sells) => '<div class="fxln"><span class="tag ' + cls + '">' + nm + '</span><div class="fxbar"><i class="fxsp ' + cls + '" style="left:' + P0(o) + "%;width:" + Math.max(1, P0(c) - P0(o)) + '%"></i>' +
+          '<span class="fxdot st" style="left:' + P0(o) + '%">compra ' + fxHM(o) + "</span>" + (sells || []).slice(0, -1).map((y) => '<span class="fxdot sm" style="left:' + P0(fxT(y.at)) + '%" title="' + esc(y.why || "") + '">' + f((y.frac || 0) * 100, 0) + "%</span>").join("") +
+          '<span class="fxdot end" style="left:' + P0(c) + '%">' + esc(why) + " " + fxHM(c) + "</span></div></div>";
+        return '<div class="fxbox fxbig">' + bar("sim", "FICTÍCIA", a, sa, mot(x.s), x.s.sells) + bar("real", "REAL", b, sb, mot(x.r), x.r.sells) + fxSteps(x, b - a) +
+          '<small class="muted">REAL entrou ' + sgp(b - a, 0) + " s depois" + (pp != null ? " e pagou " + sgp(pp) + "% no preço" : "") + " · " + (mot(x.s) === mot(x.r) ? "saíram pelo mesmo motivo" : "saíram por motivos diferentes") + "</small></div>";
+        }
+  function openFxDetail(i) {
+    const x = (BMFX.L || [])[i]; if (!x) return;
+    let m = $("fxM");
+    if (!m) {
+      m = document.createElement("div"); m.className = "modal fxmodal"; m.id = "fxM"; m.hidden = true; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "fxMT");
+      m.innerHTML = '<div class="modal-box"><header><div><h2 id="fxMT"></h2><div class="sub" id="fxMS"></div></div><span class="sp"></span><button type="button" class="btn sm" id="fxMP">← anterior</button><button type="button" class="btn sm" id="fxMN">próxima →</button><button type="button" class="btn" id="fxMX">Fechar</button></header><div id="fxMB"></div></div>';
+      document.body.appendChild(m);
+      m.addEventListener("click", (e) => { if (e.target === m || e.target.id === "fxMX") m.hidden = true; if (e.target.id === "fxMP") openFxDetail(BMFX.det - 1); if (e.target.id === "fxMN") openFxDetail(BMFX.det + 1); });
+      document.addEventListener("keydown", (e) => { if (!m.hidden && e.key === "Escape") { e.stopPropagation(); m.hidden = true; } }, true);
+    }
+    BMFX.det = i;
+    const d = (x.r.pnl_pct || 0) - (x.s.pnl_pct || 0);
+    $("fxMT").innerHTML = '<b class="fxcoin" style="' + fxCor(x.s.symbol || x.s.mint) + '"><i></i>' + esc(x.s.symbol || "?") + '</b> <span class="muted">· FICTÍCIA × REAL</span>';
+    $("fxMS").innerHTML = "FICTÍCIA " + pc(x.s.pnl_pct) + " · REAL " + pc(x.r.pnl_pct) + ' · diferença <b class="' + (d >= 0 ? "up" : "down") + '">' + (d > 0 ? "+" : "") + f(d, 1) + " pt</b> · moeda " + (i + 1) + " de " + BMFX.L.length + " · horário de Berlim";
+    $("fxMB").innerHTML = fxDetail(x);
+    $("fxMP").disabled = i <= 0; $("fxMN").disabled = i >= BMFX.L.length - 1;
+    m.hidden = false; $("fxMX").focus();
+  }
   document.addEventListener("click", (e) => {
-    if (e.target.closest("#bmFxBtn")) { BMFX.open = null; openBmFx(); return; }
-    const p = e.target.closest("[data-bmfxp]"); if (p) { BMFX.per = p.dataset.bmfxp; BMFX.open = null; openBmFx(); return; }
-    const r = e.target.closest("[data-bmfxi]"); if (r) { const i = +r.dataset.bmfxi; BMFX.open = BMFX.open === i ? null : i; openBmFx(); }
+    if (e.target.closest("#bmFxBtn")) { BMFX.open = null; openBmFx(); $("jtM").classList.add("mwide"); return; }
+    const p = e.target.closest("[data-bmfxp]"); if (p) { BMFX.per = p.dataset.bmfxp; openBmFx(); $("jtM").classList.add("mwide"); return; }
+    const r = e.target.closest("[data-bmfxi]"); if (r) openFxDetail(+r.dataset.bmfxi);
   });
   document.addEventListener("keydown", (e) => { const r = e.target.closest && e.target.closest("[data-bmfxi]"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); r.click(); } });
   document.addEventListener("change", (e) => { if (e.target.id === "bmF") renderBm(); });
@@ -5257,7 +5286,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   }
   // ------------------------------------------------------------------ visão geral
   // 0.32.103 (pedido do dono): cada cartão abre o que há por trás dele; a conta segue o botão FICTÍCIA/REAL do topo
-  function ovShow(t, sub, html) { $("jtMT").textContent = t; $("jtMS").textContent = sub; $("jtMB").innerHTML = html; $("jtM").hidden = false; $("jtMX").focus(); }
+  function ovShow(t, sub, html) { $("jtM").classList.remove("mwide"); $("jtMT").textContent = t; $("jtMS").textContent = sub; $("jtMB").innerHTML = html; $("jtM").hidden = false; $("jtMX").focus(); }
   const ovTrades = (id, L) => table(id, ["Fechou", "Token", "Aba", "Resultado", "%", "Motivo"], L.map((t) => [dt(t.closed_at), pfM(t.mint, t.symbol), esc(t.aba || "–"), sg(t.pnl_sol, ""), pc(t.pnl_pct), '<span class="wrapcell">' + esc(t.reason || "–") + "</span>"]), "Nenhum trade ainda.");
   // 0.32.127 (pedido do dono): um botão por aba e foco em uma só. Aqui só mexe nas chaves de COMPRA; as chaves REAL de cada aba ficam como estão
   const ABAS_TR = [["Top traders", "pump_top_on", "pump_real_mirror", "traders"], ["Explorar", "pump_ex_auto_on", "pump_ex_real_on", "explorar"], ["Explorar · barrados", "pump_bar_auto_on", "pump_bar_real", "explorar"],
@@ -5641,12 +5670,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   // janela "Ver o que mudou": por tela › quadro, o que a outra pessoa mudou, o valor dela agora e o seu, com o botão de ir à tela
   function cmpMudouModal() {
     const r = CXA.r; if (!r || r.error) return;
-    const V = r.valores || {}, keys = [...new Set([...(r.mudou || []).map((m) => m.k).filter((k) => !String(k).startsWith("_real:")), ...(r.dif || []).map((x) => x.k)])];
+    const V = r.valores || {}, keys = [...new Set([...(r.mudou || []).filter((m) => m.de != null).map((m) => m.k).filter((k) => !String(k).startsWith("_real:")), ...(r.dif || []).map((x) => x.k)])];
     const mud = Object.fromEntries((r.mudou || []).map((m) => [m.k, m]));
     const g = {}; keys.forEach((k) => { const it = cmpItem(r, k), n = cmpWho(it); (g[n] = g[n] || { it, L: [] }).L.push(k); });
     const val = (k, v) => esc(cfgVal(k, v));
     const html = Object.entries(g).map(([n, G]) => '<div class="cmpmg"><div class="cmpmh"><b>' + n + '</b><span class="sp"></span>' +
-      (G.it.v ? '<button type="button" class="btn sm" data-cxgo="' + esc(G.it.v) + '" data-k="' + esc(G.L[0]) + '">Abrir a tela →</button>' : "") + "</div>" +
+      (G.it.v ? '<button type="button" class="btn sm" data-cxgo="' + esc(G.it.v) + '" data-k="' + esc(G.L.find((k) => !abcSame(cfgNow(k), V[k])) || G.L[0]) + '">Abrir a tela →</button>' : "") + "</div>" +
       '<div class="tbl-wrap"><table class="daytbl nocard"><thead><tr><th>Opção</th><th>Antes (' + esc(r.nome) + ")</th><th>Agora (" + esc(r.nome) + ")</th><th>Sua</th><th></th></tr></thead><tbody>" +
       G.L.map((k) => { const m = mud[k], dif = !abcSame(cfgNow(k), V[k]);
         return "<tr" + (dif ? ' class="cmpdifrow"' : "") + "><td>" + esc(cmpItem(r, k).label) + "</td><td>" + (m ? val(k, m.de) : '<span class="muted">–</span>') + "</td><td><b>" + val(k, V[k]) + "</b></td><td>" + val(k, cfgNow(k)) + "</td><td>" +
@@ -5660,10 +5689,33 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-cxgo]"); if (!b) return;
     e.preventDefault(); $("cfgDiff").hidden = true; CXA.mark = true;
-    const v = b.dataset.cxgo, k = b.dataset.k;
-    if (location.hash !== "#" + v) location.hash = "#" + v;
-    setTimeout(() => { cmpMark(); const el = document.querySelector('section.view[data-view="' + v + '"] .cmpdiff'); if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("cmpflash"); setTimeout(() => el.classList.remove("cmpflash"), 2500); } }, 700);
+    const v = b.dataset.cxgo, k = b.dataset.k, ja = location.hash === "#" + v;
+    if (!ja) location.hash = "#" + v;
+    setTimeout(() => cmpReveal(v, k), ja ? 50 : 700);
   });
+  // 0.32.543 (dono, 29/11: "Abrir a tela não abre e não mostra o campo"): o campo podia estar numa aba (BOOST, Carteiras,
+  // Top traders) ou num bloco fechado; agora a aba certa é escolhida, o que estiver fechado abre e o campo fica marcado e pisca
+  function cmpReveal(v, k) {
+    const sec = document.querySelector('section.view[data-view="' + v + '"]'); if (!sec) return;
+    const sel = '[data-cfg="' + k + '"]:not([data-clone]),[data-toggle="' + k + '"]:not([data-clone]),[data-hcfg="' + k + '"]';
+    let el = [...sec.querySelectorAll(sel)].find((x) => !x.closest(".bmreal")) || sec.querySelector(sel); if (!el) return;
+    for (let a = el.parentElement; a && a !== sec; a = a.parentElement) {
+      if (a.dataset.bmt && !a.matches("button") && typeof bmTab === "function") bmTab(a.dataset.bmt);
+      if (a.dataset.ct && a.classList.contains("card") && typeof cfgTab === "function") cfgTab(a.dataset.ct);
+      if (a.dataset.wp && typeof walTab === "function") walTab(a.dataset.wp);
+      if (a.dataset.trt && a.classList.contains("card") && typeof trTab === "function") trTab(a.dataset.trt);
+      if (a.tagName === "DETAILS") a.open = true;
+      if (a.classList.contains("fechado")) a.classList.remove("fechado");
+      if (a.classList.contains("bmreal") && typeof bmRealShow === "function") bmRealShow("real");
+    }
+    cmpMark();
+    const row = el.closest(".bmrow,.field,.jtsw,.qrow") || el.parentElement;
+    if (row && !row.classList.contains("cmpdiff")) {      // igual à da outra pessoa: mostra mesmo assim qual é o campo
+      row.classList.add("cmpshow"); setTimeout(() => row.classList.remove("cmpshow"), 6000);
+    }
+    (row || el).scrollIntoView({ block: "center", behavior: "smooth" });
+    (row || el).classList.add("cmpflash"); setTimeout(() => (row || el).classList.remove("cmpflash"), 2600);
+  }
   // opções diferentes da outra pessoa marcadas em laranja na tela, com "<nome>: valor · você: valor"
   function cmpMark() {
     const r = CXA.r, on = !!(CXA.mark && r && !r.error && r.dif && r.dif.length);

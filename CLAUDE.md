@@ -44,6 +44,10 @@ cada API): `docs/GUIA-DO-PROJETO.md`.
 - **Antes de todo push: `py scripts/testar_antes_do_push.py` (suíte inteira, igual ao job "testes" do Actions; venv em
   `~/.venvs/pump-fun-testes` com as versões de `constraints.txt`). Só enviar com "OK: pode enviar."** Pedido do dono em 2026-11-28
   (o push das 0.32.512–0.32.523 quebrou no Actions por 1 teste que não rodou no PC).
+- **Web e celular SEMPRE antes de enviar (regra do dono, 2026-11-29):** o `testar_antes_do_push.py` também roda
+  `node scripts/conferir_telas.mjs`, que abre TODA tela de app/hood/bnb/sala a 1440 px e 390 px e falha se alguma rola para o
+  lado, tem quadro saindo da tela ou `<div>` sem fechar. Além disso, a tela mexida é conferida INTEIRA (não só o pedaço novo),
+  com o fluxo clicado de verdade (botão abre, aba troca, campo aparece), nos dois tamanhos. Sem "OK" nas duas partes, não envia.
 - **Subir a versão** em `app/version.py` a cada entrega (aparece em `/health` e no rodapé — é assim que o dono
   confere se o redeploy pegou).
 - Toda entrega acrescenta uma entrada NO TOPO de `app/novidades.json` (versão, data, tipo, onde fica no menu,

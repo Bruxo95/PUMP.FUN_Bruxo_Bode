@@ -3,7 +3,7 @@
 Pedido do dono em 2026-11-28: o push das 0.32.512–0.32.523 quebrou no Actions por 1 teste que não rodou no PC
 (não havia pytest aqui). Passando aqui, o job "testes" do Actions passa também (mesmos testes, sem internet).
 
-Uso:  py scripts/testar_antes_do_push.py            (todos, ~8 min)
+Uso:  py scripts/testar_antes_do_push.py            (todos os testes + todas as telas no PC e no celular, ~9 min)
       py scripts/testar_antes_do_push.py tests/test_boostmig.py   (só alguns)
 
 Ambiente: C:\\Users\\doug\\.venvs\\pump-fun-testes (fora do htdocs), com as versões exatas triadas de constraints.txt
@@ -32,8 +32,15 @@ def main() -> int:
     env = dict(os.environ, PYTHONUTF8="1")            # o Windows lê arquivo em cp1252; o Linux do Actions usa UTF-8
     args = sys.argv[1:] or []
     r = subprocess.run([str(PY), "-m", "pytest", "-q", "-p", "no:cacheprovider", *args], cwd=RAIZ, env=env)
-    print("\nOK: pode enviar." if r.returncode == 0 else "\nFALHOU: corrija antes do push.")
-    return r.returncode
+    # 2026-11-29 (pedido do dono): toda tela no PC (1440 px) e no celular (390 px), sempre antes de enviar. Na 0.32.534 um
+    # </div> a mais desmontou a tela do BOOST e só o pedaço novo tinha sido olhado.
+    t = 0
+    if not args:
+        print("\nConferindo todas as telas no PC e no celular…")
+        t = subprocess.run(["node", str(RAIZ / "scripts" / "conferir_telas.mjs")], cwd=RAIZ).returncode
+    ok = r.returncode == 0 and t == 0
+    print("\nOK: pode enviar." if ok else "\nFALHOU: corrija antes do push." + (" (telas)" if t else ""))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
