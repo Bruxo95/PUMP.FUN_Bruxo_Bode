@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.552 · 2026-11-29 · Comparar e deixar igual já abre a confirmação; Sala da pump.fun sem o quadro HOLD GUARDADO**.
-Referência Git na emissão: `b44fdc99834e0698f49539b99adae9235fdd307e`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.553 · 2026-11-29 · Próximos trades do BOOST: ganho em todos os cartões e o nome da moeda abre o FICTÍCIA × REAL**.
+Referência Git na emissão: `30d2a7c4bf85482ae1996b4b1aafedff85dbfd5d`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

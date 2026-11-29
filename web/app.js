@@ -1947,7 +1947,8 @@
     let res = "";
     if (t && t.pnl_sol != null) {
       const v = +t.pnl_sol, nome = t.aberto ? "Aberto" : v > 0 ? "Ganhou" : v < 0 ? "Perdeu" : "Zerou";
-      res = '<div class="bmnx-r ' + cls(v) + '"><em>' + nome + (t.symbol ? " · " + esc(t.symbol) : "") + "</em><strong>" + (v > 0 ? "+" : "") + s4(v) + " SOL</strong>" + (solUsd(v) ? "<strong>" + solUsd(v) + "</strong>" : "") + "</div>";
+      // 0.32.552 (dono, 29/11: "clicar no nome da moeda mostra o FICTÍCIA × REAL"): o nome abre a janela daquela moeda
+      res = '<div class="bmnx-r ' + cls(v) + '"><em>' + nome + (t.symbol ? ' · <button type="button" class="bmnx-coin" data-fxmint="' + esc(t.mint || "") + '" title="ver FICTÍCIA × REAL desta moeda">' + esc(t.symbol) + "</button>" : "") + "</em><strong>" + (v > 0 ? "+" : "") + s4(v) + " SOL</strong>" + (solUsd(v) ? "<strong>" + solUsd(v) + "</strong>" : "") + "</div>";
     }
     return '<div class="bmnx ' + cl + (feito ? " feito" : "") + '"><small>' + top + "</small><b>" + bmNum(sol) + " SOL</b>" + (bmUsd(sol) ? "<i>" + bmUsd(sol) + "</i>" : "") + "<span>" + (feito ? "✓ feito" : bot) + "</span>" + res + "</div>";
   }
@@ -1968,10 +1969,21 @@
     const base = c[p + "sol"], alvo = +st.alvo, feitos = Math.min(+st.feitos, alvo), devia = st.especial && feitos < alvo;
     // os trades desta rodada são os que vieram depois do último BOOST EXTRA; com a contagem única seguindo a REAL, a fictícia
     // cuja compra REAL falhou não entrou na conta
-    const all = bmNextTrades(rm);
+    // 0.32.552 (dono, 29/11: "não está mostrando o ganho" — só o 1º de 5 tinha resultado): com a contagem única (REAL sem regras
+    // próprias) a rodada é a da FICTÍCIA, mas a tela vendo a REAL montava a rodada pelos trades da REAL, cujo BOOST EXTRA tinha caído
+    // em outra moeda (opengoat REAL +25% × Taurus FICTÍCIA +25%). A rodada sai da carteira dona da contagem e cada cartão mostra o
+    // resultado da carteira que você está vendo (o trade irmão, mesma moeda).
+    const dono = key === "real";
+    const all = bmNextTrades(dono);
     let fim = all.length; while (fim && !(+all[fim - 1].bm_pct !== 0)) fim--;
     let cur = all.slice(fim);
-    if (!rm && !own && c.pump_bm_real && c.pump_real_enabled) { const R = new Set(bmNextTrades(true).map((t) => t.mint)); cur = cur.filter((t) => R.has(t.mint)); }
+    if (!dono && !own && c.pump_bm_real && c.pump_real_enabled) { const R = new Set(bmNextTrades(true).map((t) => t.mint)); cur = cur.filter((t) => R.has(t.mint)); }
+    const V = rm === dono ? [] : ((BM && BM.trades) || []).filter((t) => !!t.real === rm).concat(((D && D.positions) || []).filter((p) => p.origem === "boostmig" && !!p.real === rm)
+      .map((p) => ({ mint: p.mint, symbol: p.symbol, sol_in: p.sol_in, pnl_sol: p.pnl_now_sol, opened_at: p.opened_at, aberto: true })));
+    const dt0 = (a, t) => Math.abs(new Date(a.opened_at) - new Date(t.opened_at));
+    const vis = (L) => rm === dono ? L : L.map((t) => { const x = V.filter((y) => y.mint === t.mint).sort((a, b) => dt0(a, t) - dt0(b, t))[0]; return x ? { ...x, bm_pct: t.bm_pct, bm_passo: t.bm_passo } : t; });
+    const rest = all.slice(0, fim);
+    cur = vis(cur);
     const n = devia ? 0 : st.especial ? alvo : Math.max(0, feitos);
     cur = n ? cur.slice(-n) : [];
     let out = "";
@@ -1989,13 +2001,22 @@
     $("bmNextT").textContent = "Próximos trades do BOOST" + (key === "real" ? " (REAL)" : "");
     if ($("bmNextS").textContent !== sub) $("bmNextS").textContent = sub;
     if ($("bmNextB").dataset.h !== out) { $("bmNextB").dataset.h = out; $("bmNextB").innerHTML = out; }
-    const H = $("bmNextH"), M = $("bmNextM"), old = BMN_MORE ? bmNextOld(all.slice(0, all.length - cur.length)) : "";
+    const H = $("bmNextH"), M = $("bmNextM"), old = BMN_MORE ? bmNextOld(vis(rest)) : "";
     H.hidden = !BMN_MORE;
     if (H.dataset.h !== old) { H.dataset.h = old; H.innerHTML = old; }
     M.textContent = BMN_MORE ? "Ver menos" : "Ver mais";
     M.setAttribute("aria-expanded", String(BMN_MORE));
   }
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#bmNextM")) { BMN_MORE = !BMN_MORE; renderBmNext(); } });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-fxmint]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const m = b.dataset.fxmint, ach = () => (bmFxPairs().pares || []).findIndex((x) => x.s.mint === m || x.r.mint === m);
+    let i = ach();
+    if (i < 0 && BMFX.per !== "7d") { BMFX.per = "7d"; i = ach(); }       // fechou antes de hoje: procura nos 7 dias
+    if (i < 0) { toast("Esta moeda ainda não tem FICTÍCIA e REAL fechadas para comparar."); return; }
+    BMFX.L = bmFxPairs().pares; openFxDetail(i);
+  });
   // nomes e valores destas opções nas tabelas de comparar, copiar e histórico (elas só têm campo na janela)
   function bmStepName(k) {
     const m = /^pump_bmr?_step_(mode|mix|pct)([3-8])?$/.exec(k); if (!m) return "";

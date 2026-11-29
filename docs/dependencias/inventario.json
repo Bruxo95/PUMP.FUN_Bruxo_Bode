@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "b44fdc99834e0698f49539b99adae9235fdd307e",
-    "application_version": "0.32.552 · 2026-11-29 · Comparar e deixar igual já abre a confirmação; Sala da pump.fun sem o quadro HOLD GUARDADO",
+    "repository_reference": "30d2a7c4bf85482ae1996b4b1aafedff85dbfd5d",
+    "application_version": "0.32.553 · 2026-11-29 · Próximos trades do BOOST: ganho em todos os cartões e o nome da moeda abre o FICTÍCIA × REAL",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "85492f18fdcee9537398540fe737dfe83964c80ebc04707969eb1f7c4273be94",
+      "app/version.py": "9a14808beb139e7b0339d8feef94896a6b67724c581da65d3ee4a8d2fc741248",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "c188d0f155e98c04f92107580b2f9f4d040fae9cb50576a836a0db5d2d389040"
+  "pdf_sha256": "218363945824c82e09018ce118a7df2061e68250e8cbaf89319d5beb00784cec"
 }
