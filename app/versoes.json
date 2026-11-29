@@ -3560,6 +3560,11 @@
    "versao": "0.32.561",
    "inicio": "2026-11-29T18:23:58+00:00",
    "titulo": "BOOST: mesmo nome em outro horário pode entrar; cópias juntas continuam fora e marcam o DEV"
+  },
+  {
+   "versao": "0.32.562",
+   "inicio": "2026-11-29T18:52:52+00:00",
+   "titulo": "Sala: % na aba do navegador e botão da mesa PUMP/DUMP/SELL piscando (olhos sem token)"
   }
  ]
 }

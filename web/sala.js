@@ -938,12 +938,25 @@
     // botão gigante
     const act = S.action && Date.now() < S.actionUntil;
     const buy = act && S.action === "buy";
-    const col = act ? (buy ? "#3ee66b" : S.action === "win" ? "#ffd23f" : "#ff4d5e") : "#a81f2d";
+    // 0.32.562 (pedido do dono, 29/11): o botão da mesa pisca PUMP em verde quando a posição está ganhando, DUMP em vermelho
+    // quando está caindo e SELL em amarelo quando vende; sem token, fica preto com dois olhos procurando
+    const op = S.openPct, blink = f % 20 < 12;
+    const st = buy ? "buy" : act ? "sell" : op == null ? "none" : op >= 0 ? "pump" : "dump";
+    const COL = { buy: ["#3ee66b", "#3ee66b"], sell: ["#ffd23f", "#8a6d12"], pump: ["#3ee66b", "#1b6e33"], dump: ["#ff4d5e", "#7a1d2b"], none: [K, K] };
+    const col = COL[st][blink ? 0 : 1];
     // 0.32.345: botão com o nome escrito nele, em cima da mesa (como o teclado), entre o mouse e o pé do monitor (antes o texto ficava solto na beira da mesa)
-    const down = act && f % 4 < 2, lab = buy ? "BUY" : act ? "SELL" : "PUMP";
-    R(186, 121, 38, 11, K); R(187, 130, 36, 1, act ? "#5a1018" : "#4a0d14");
+    const down = act && f % 4 < 2, lab = { buy: "BUY", sell: "SELL", pump: "PUMP", dump: "DUMP", none: "" }[st];
+    R(186, 121, 38, 11, K); R(187, 130, 36, 1, st === "none" ? "#111" : st === "pump" || st === "buy" ? "#0f3d1d" : st === "sell" ? "#4a3a08" : "#4a0d14");
     R(187, down ? 123 : 122, 36, 8, col);
-    TXT(lab, Math.round(205 - TW(lab) / 2), down ? 123 : 122, act ? K : "#ffe3e6", 8);
+    if (st === "none") {
+      // dois olhos olhando de um lado para o outro (e de vez em quando para cima), piscando de tempos em tempos
+      const t = f / 24, dx = Math.round(Math.sin(t) * 2), dy = Math.sin(t * 0.37) > 0.7 ? -1 : 0, pisca = f % 150 < 5;
+      [196, 210].forEach((ex) => {
+        if (pisca) { R(ex - 3, 126, 7, 1, "#e8e8f0"); return; }
+        R(ex - 3, 123, 7, 6, "#e8e8f0"); R(ex - 2, 122, 5, 1, "#e8e8f0"); R(ex - 2, 129, 5, 1, "#e8e8f0");
+        R(ex - 1 + dx, 125 + dy, 3, 3, "#0b0b10"); R(ex + dx, 125 + dy, 1, 1, "#9fb3ff");
+      });
+    } else TXT(lab, Math.round(205 - TW(lab) / 2), down ? 123 : 122, st === "sell" || st === "buy" || blink ? K : "#e8e8f0", 8);
   }
 
   function fx(f) {
@@ -1301,6 +1314,11 @@
     let inv = 0, now = 0;
     P.forEach((p) => { inv += +p.sol_in || 0; now += +p.pnl_now_sol || 0; });
     S.openPct = inv ? now / inv * 100 : null;
+    // 0.32.562 (pedido do dono, 29/11: "como na aba da pump.fun"): o título da aba do navegador mostra o resultado aberto em %
+    S.title0 = S.title0 || document.title;
+    const tt = S.openPct == null ? S.title0 : (S.openPct >= 0 ? "▲ +" : "▼ ") + Number(S.openPct).toFixed(1).replace(".", ",") + "% " +
+      (P.length === 1 ? String(P[0].symbol || (P[0].mint || "").slice(0, 6)) : P.length + " tokens") + " | " + tr("Sala", "Room");
+    if (document.title !== tt) document.title = tt;
     const recent = S.trades[0], recentT = recent ? tms(recent.closed_at) : 0;
     if (S.openPct != null) S.base = S.openPct > 2 ? "pump" : S.openPct < 0 ? "dump" : "idle";
     else if (recent && Date.now() - recentT < 120000) S.base = (recent.pnl_sol || 0) > 0 ? "pump" : "dump";

@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "9c8a81399139194af950b3dd5cecad567dce8e64",
-    "application_version": "0.32.561 · 2026-11-29 · BOOST: mesmo nome em outro horário pode entrar; cópias juntas continuam fora e marcam o DEV",
+    "repository_reference": "f6b729541cf4f6dcbc356d3220d57a6959e85ffd",
+    "application_version": "0.32.562 · 2026-11-29 · Sala: % na aba do navegador e botão da mesa PUMP/DUMP/SELL piscando (olhos sem token)",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "c60aeb528399999f438579f5f11cef81b445f7997340a4a66b59a70801e622f6",
+      "app/version.py": "4139bb9f12f323cb4a04672dd3d29d03084b4e73a4fa0d3247cf417a5dae26d1",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "8d7732b1ec1d0a6cedd8ecdf9b05a36f5ceb3b001a17ab237b71f52dff80d0c2"
+  "pdf_sha256": "366da9e3d17805ac1fb18bb9e5444cd9faed3e2b00f80d41c5ee289c81f20ff1"
 }
