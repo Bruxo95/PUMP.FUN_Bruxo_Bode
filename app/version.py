@@ -1,2 +1,2 @@
 """Versão mostrada no rodapé do painel e em /health (para conferir se o redeploy pegou)."""
-VERSION = "0.32.549 · 2026-11-29 · Comparar: botão 'Usar o de' no campo marcado e 'Comparar e deixar igual' fecha a janela"
+VERSION = "0.32.550 · 2026-11-29 · Comparar: regras da REAL do BOOST também avisam e ficam em laranja quando a outra pessoa muda"

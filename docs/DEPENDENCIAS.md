@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.549 · 2026-11-29 · Comparar: botão 'Usar o de' no campo marcado e 'Comparar e deixar igual' fecha a janela**.
-Referência Git na emissão: `e3baed49d13684a1dcb0dd2201df8e3ccfb75868`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.550 · 2026-11-29 · Comparar: regras da REAL do BOOST também avisam e ficam em laranja quando a outra pessoa muda**.
+Referência Git na emissão: `ef8462361e0463ffabe56f8deea3d73b8ca55801`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

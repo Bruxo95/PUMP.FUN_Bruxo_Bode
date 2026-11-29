@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "e3baed49d13684a1dcb0dd2201df8e3ccfb75868",
-    "application_version": "0.32.549 · 2026-11-29 · Comparar: botão 'Usar o de' no campo marcado e 'Comparar e deixar igual' fecha a janela",
+    "repository_reference": "ef8462361e0463ffabe56f8deea3d73b8ca55801",
+    "application_version": "0.32.550 · 2026-11-29 · Comparar: regras da REAL do BOOST também avisam e ficam em laranja quando a outra pessoa muda",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "e49c10da04d8391635c4fc0f4726fc5e2398c4c1ea99680117d6d37bba650117",
+      "app/version.py": "4dafc2e08addcf3db095c96dfab8f59d7d8317bbf1c067831dea168e1fb7a349",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "73c130f8bf965550e14c4b39610e9efc1ad1ccac07db4a3d0be3c17f98c11922"
+  "pdf_sha256": "511dbcedad81eb12e1a32026c15dfc2a42775752dc5f4b0afc5200c70f392d46"
 }

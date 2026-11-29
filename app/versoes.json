@@ -3500,6 +3500,11 @@
    "versao": "0.32.549",
    "inicio": "2026-11-29T15:10:00+00:00",
    "titulo": "Comparar: botão \"Usar o de\" no campo marcado e \"Comparar e deixar igual\" fecha a janela"
+  },
+  {
+   "versao": "0.32.550",
+   "inicio": "2026-11-29T16:00:00+00:00",
+   "titulo": "Comparar: regras da REAL do BOOST também avisam e ficam em laranja quando a outra pessoa muda"
   }
  ]
 }

@@ -541,6 +541,9 @@
   const ADMIN_VIEWS = ["admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "comparar", "bruxo", "jev", "jevtrade", "boost"];
   function cfgItems() {
     if (ALLCFG) return ALLCFG;
+    // 0.32.550 (dono, 29/11: "confirma que tudo do BOOST e das Carteiras é monitorado se o Bruxo trocar"): as regras da REAL do
+    // BOOST são montadas pelo JS só ao abrir o BOOST; o Comparar lia a lista antes e as pump_bmr_* ficavam fora do aviso e do laranja
+    if (typeof bmRealInit === "function") bmRealInit();
     const out = [], seen = new Set(), adm = !!(ME && ME.role === "admin");
     document.querySelectorAll("section.view").forEach((sec) => {
       const v = sec.dataset.view; if (!TITLES[v] || (ADMIN_VIEWS.includes(v) && !adm)) return;
@@ -1618,10 +1621,11 @@
   }, true);
   // 0.32.394 (pedido do dono): regras próprias do BOOST para a REAL (pump_bmr_*) — a aba "Regras da REAL" é uma cópia das regras
   // da fictícia com as chaves trocadas; só ficam as regras por conta (as do servidor e as chaves de ligar ficam só na fictícia).
+  // 0.32.550: mig_age_min_min e mig_vol_sol (0.32.543) já tinham versão REAL no servidor (BM_REAL_RULES); faltavam aqui na aba REAL
   const BMR = ["sol", "step_on", "step_mode", "step_mix3", "step_mix4", "step_mix5", "step_mix6", "step_mix7", "step_mix8", "step_pct3", "step_pct4", "step_pct5", "step_pct6", "step_pct7", "step_pct8", "max_open", "enter_max_pct", "mig_age_max_min", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
     "block_repeat", "block_scam", "vip_skip_repeat", "require_safety", "max_top10", "no_stop", "stop_pct", "trail_start",
     "trail_dist", "partial_on", "partial_at", "partial_frac", "ext_on", "ext_grow_pct", "ext_stop_pct", "ext_max_min",
-    "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s", "tneg_stop_pct", "cut_on", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct", "cut_micro_pct"];
+    "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s", "tneg_stop_pct", "cut_on", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct", "cut_micro_pct", "mig_age_min_min", "mig_vol_sol"];
   // 0.32.481: lembra se você estava vendo as regras da REAL ou da FICTÍCIA. Antes, depois de um deploy a página recarregava
   // sempre na FICTÍCIA e as regras da REAL que você tinha mudado pareciam ter "voltado".
   let BMRS = (() => { try { return localStorage.getItem("pf_bmrs") === "real" ? "real" : "sim"; } catch (e) { return "sim"; } })();
