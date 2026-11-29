@@ -3435,6 +3435,11 @@
    "versao": "0.32.536",
    "inicio": "2026-11-29T02:50:00+00:00",
    "titulo": "Histórico dos períodos: ganho em % da carteira, entradas e máximo em jogo no lugar do investido"
+  },
+  {
+   "versao": "0.32.537",
+   "inicio": "2026-11-29T03:30:00+00:00",
+   "titulo": "BOOST: janela FICTÍCIA × REAL com tempos de entrada e saída de cada moeda"
   }
  ]
 }

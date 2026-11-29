@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-29",
     "timezone": "Europe/Dublin",
-    "repository_reference": "b74fa9ca8769ed72bdb58603a2a48294869bcd12",
-    "application_version": "0.32.536 · 2026-11-29 · Histórico dos períodos: ganho em % da carteira, entradas e máximo em jogo no lugar do investido",
+    "repository_reference": "be57abaf36b1540026cd7590beaf53e1c4ce063f",
+    "application_version": "0.32.537 · 2026-11-29 · BOOST: janela FICTÍCIA × REAL com tempos de entrada e saída de cada moeda",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "daab05b33b29990a1d66b22d4ef640f1a821915260a0f802cd96665d68873969",
+      "app/version.py": "8e9433728b73dacef67827b5320ad77818f4111dbd70ceacc9cd43253b4c4afc",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "774132dc2e95ff640e9127b199f8aceb094709ee6a2f2a430945bc55ef031a4d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "bb381266e5adddceac0b4fdaf378f6efb02ab365942758e65c21a619303dbdeb",
+      "web/app.html": "31a2dabdeb2ff1deccfe0e5acd1ee4ed89cb4aad7e0b09214de899845240fabb",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "f0e6ddede53892dd7ba71dd4e3e4bdd1de5fa6f546fd0497e343ae61da6caed8"
+  "pdf_sha256": "10124a87cbeb66b2754aaa90dff51037a725ecc35a5be2700f83b02e9ec3adbf"
 }

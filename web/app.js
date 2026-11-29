@@ -2659,6 +2659,69 @@
       : '<p class="muted">Ainda não há trade fechado do BOOST nesta carteira. O período 01 começa no primeiro.</p>';
   }
   document.addEventListener("click", (e) => { if (e.target.closest("#bmPerBtn")) openBmPer(); });
+  // 0.32.537 (pedido do dono, 29/11: "guardar o histórico de entradas e saídas para comparar com a REAL e ver os tempos", num botão
+  // que abre uma janela para a tela não crescer): junta, por moeda, o trade da FICTÍCIA e o da REAL do BOOST (os dois já guardados)
+  let BMFX = { per: "hoje", open: null };
+  const fxT = (x) => (x ? Date.parse(x) / 1000 : null);
+  const fxHM = (t) => (t ? new Date(t * 1000).toLocaleTimeString("pt-BR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–");
+  function bmFxPairs() {
+    const T = ((BM && BM.trades) || []).filter((t) => t.opened_at && t.closed_at);
+    const now = Date.now() / 1000, hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+    const inPer = (t) => BMFX.per === "hoje" ? new Date(fxT(t.closed_at) * 1000).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) === hoje
+      : now - fxT(t.closed_at) <= (BMFX.per === "24h" ? 86400 : 7 * 86400);
+    const S = T.filter((t) => !t.real && inPer(t)), R = T.filter((t) => t.real && inPer(t)), usados = new Set(), pares = [], soS = [];
+    S.forEach((s) => {
+      const r = R.find((x) => !usados.has(x) && x.mint === s.mint && Math.abs(fxT(x.opened_at) - fxT(s.opened_at)) < 900);
+      if (r) { usados.add(r); pares.push({ s, r }); } else soS.push(s);
+    });
+    return { pares: pares.sort((a, b) => fxT(b.s.opened_at) - fxT(a.s.opened_at)), soS, soR: R.filter((x) => !usados.has(x)) };
+  }
+  function bmFxWhy(mint) {
+    const it = ((BM && BM.itens) || []).find((x) => x.mint === mint), u = it && it.sua_real;
+    return u && u.motivo ? u.motivo : "sem motivo guardado";
+  }
+  function openBmFx() {
+    const P = bmFxPairs(), L = P.pares, cl = (v) => (v >= 0 ? "up" : "down"), sgp = (v, d = 1) => (v > 0 ? "+" : "") + f(v, d);
+    const atr = L.map((x) => fxT(x.r.opened_at) - fxT(x.s.opened_at)), dp = L.filter((x) => x.s.price_in && x.r.price_in).map((x) => (x.r.price_in / x.s.price_in - 1) * 100);
+    const med = (A) => (A.length ? A.reduce((a, b) => a + b, 0) / A.length : null), pior = L.filter((x) => (x.r.pnl_pct || 0) < (x.s.pnl_pct || 0)).length;
+    const tS = L.reduce((a, x) => a + (x.s.pnl_sol || 0), 0), tR = L.reduce((a, x) => a + (x.r.pnl_sol || 0), 0);
+    const chip = (k, t) => '<button type="button" class="btn sm chip' + (BMFX.per === k ? " on" : "") + '" data-bmfxp="' + k + '">' + t + "</button>";
+    const kp = (l, v, s, c) => '<div class="kpi"><div class="l">' + l + '</div><div class="v ' + (c || "") + '">' + v + '</div><div class="s">' + s + "</div></div>";
+    const mot = (t) => String(t.reason || "").split(" (")[0];
+    const rows = L.map((x, i) => {
+      const a = fxT(x.s.opened_at), b = fxT(x.r.opened_at), sa = fxT(x.s.closed_at), sb = fxT(x.r.closed_at), d = (x.r.pnl_pct || 0) - (x.s.pnl_pct || 0);
+      const pp = x.s.price_in && x.r.price_in ? (x.r.price_in / x.s.price_in - 1) * 100 : null, ds = Math.round(sb - sa);
+      let h = '<tr class="fxr" data-bmfxi="' + i + '" role="button" tabindex="0"><td data-l="Moeda"><b>' + esc(x.s.symbol || "?") + '</b><small class="muted">' + (BMFX.open === i ? "▾ fechar" : "▸ ver tempos") + "</small></td>" +
+        '<td data-l="Entrada FICT → REAL" class="mono">' + fxHM(a) + " → " + fxHM(b) + '<small><span class="warn">' + sgp(b - a, 0) + " s</span>" + (pp != null ? ' · preço <span class="' + (pp > 0 ? "warn" : "up") + '">' + sgp(pp) + "%</span>" : "") + "</small></td>" +
+        '<td data-l="Saída FICT → REAL" class="mono">' + fxHM(sa) + " → " + fxHM(sb) + "<small>" + (ds < 0 ? "REAL " + -ds + " s antes" : ds > 0 ? "REAL " + ds + " s depois" : "mesmo segundo") + (mot(x.s) !== mot(x.r) ? ' · <span class="warn">motivo diferente</span>' : "") + "</small></td>" +
+        '<td data-l="Resultado FICT / REAL" class="mono"><span class="' + cl(x.s.pnl_pct || 0) + '">' + pc(x.s.pnl_pct) + '</span> / <span class="' + cl(x.r.pnl_pct || 0) + '">' + pc(x.r.pnl_pct) + "</span><small>" + s4(x.s.pnl_sol) + " / " + s4(x.r.pnl_sol) + " SOL</small></td>" +
+        '<td data-l="Diferença" class="mono"><span class="' + cl(d) + '">' + sgp(d) + " pt</span><small>" + (d >= 0 ? "REAL melhor" : "REAL pior") + "</small></td></tr>";
+      if (BMFX.open === i) {
+        const t0 = Math.min(a, b), t1 = Math.max(sa, sb), span = Math.max(1, t1 - t0), P0 = (t) => Math.min(97, Math.max(3, (t - t0) / span * 100));
+        const bar = (cls, nm, o, c, why, sells) => '<div class="fxln"><span class="tag ' + cls + '">' + nm + '</span><div class="fxbar"><i class="fxsp ' + cls + '" style="left:' + P0(o) + "%;width:" + Math.max(1, P0(c) - P0(o)) + '%"></i>' +
+          '<span class="fxdot st" style="left:' + P0(o) + '%">compra ' + fxHM(o) + "</span>" + (sells || []).slice(0, -1).map((y) => '<span class="fxdot sm" style="left:' + P0(fxT(y.at)) + '%" title="' + esc(y.why || "") + '">' + f((y.frac || 0) * 100, 0) + "%</span>").join("") +
+          '<span class="fxdot end" style="left:' + P0(c) + '%">' + esc(why) + " " + fxHM(c) + "</span></div></div>";
+        h += '<tr class="fxtl"><td colspan="5"><div class="fxbox">' + bar("sim", "FICTÍCIA", a, sa, mot(x.s), x.s.sells) + bar("real", "REAL", b, sb, mot(x.r), x.r.sells) +
+          '<small class="muted">REAL entrou ' + sgp(b - a, 0) + " s depois" + (pp != null ? " e pagou " + sgp(pp) + "% no preço" : "") + " · " + (mot(x.s) === mot(x.r) ? "saíram pelo mesmo motivo" : "saíram por motivos diferentes") + "</small></div></td></tr>";
+      }
+      return h;
+    }).join("");
+    const lista = (A, real) => A.length ? "<ul>" + A.slice(0, 30).map((t) => "<li>" + esc(t.symbol || "?") + ' · <span class="muted">' + fxHM(fxT(t.opened_at)) + "</span>" + (real ? "" : ' · <span class="warn">' + esc(bmFxWhy(t.mint)) + "</span>") + "</li>").join("") + "</ul>" : '<p class="muted small">nenhuma no período</p>';
+    ovShow("FICTÍCIA × REAL · BOOST", "as moedas que as duas compraram, lado a lado · clique numa linha para ver os tempos · horário de Berlim",
+      '<div class="fxper">' + chip("hoje", "Hoje") + chip("24h", "24 h") + chip("7d", "7 dias") + "</div>" +
+      '<div class="kpis fxk">' + kp("Atraso médio da REAL", med(atr) == null ? "–" : sgp(med(atr), 1) + " s", "na entrada", "warn") + kp("REAL pagou a mais", med(dp) == null ? "–" : sgp(med(dp)) + "%", "preço médio de entrada", "warn") +
+        kp("REAL saiu pior", L.length ? pior + " de " + L.length : "–", L.length ? L.length - pior + " melhor ou igual" : "") + kp("Total FICTÍCIA", sg(tS, " SOL"), L.length + " trades", cl(tS)) + kp("Total REAL", sg(tR, " SOL"), L.length + " trades", cl(tR)) + "</div>" +
+      (L.length ? '<div class="tbl-wrap"><table class="daytbl fxt nocard"><thead><tr><th>Moeda</th><th>Entrada FICT → REAL</th><th>Saída FICT → REAL</th><th>Resultado FICT / REAL</th><th>Diferença</th></tr></thead><tbody>' + rows + "</tbody></table></div>"
+        : '<p class="muted">Nenhuma moeda que as duas compraram no período.</p>') +
+      '<div class="fxtwo"><div><b>Só a FICTÍCIA entrou</b> <span class="muted">· ' + P.soS.length + "</span>" + lista(P.soS, false) + '</div><div><b>Só a REAL entrou</b> <span class="muted">· ' + P.soR.length + "</span>" + lista(P.soR, true) + "</div></div>" +
+      '<p class="muted small">Entrada da REAL = hora em que a compra confirmou na blockchain (trades antes da 0.32.525 podem ter a hora do pedido). Preço da FICTÍCIA = o preço que o painel lia na hora. Só os últimos 150 trades de cada carteira.</p>');
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#bmFxBtn")) { BMFX.open = null; openBmFx(); return; }
+    const p = e.target.closest("[data-bmfxp]"); if (p) { BMFX.per = p.dataset.bmfxp; BMFX.open = null; openBmFx(); return; }
+    const r = e.target.closest("[data-bmfxi]"); if (r) { const i = +r.dataset.bmfxi; BMFX.open = BMFX.open === i ? null : i; openBmFx(); }
+  });
+  document.addEventListener("keydown", (e) => { const r = e.target.closest && e.target.closest("[data-bmfxi]"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); r.click(); } });
   document.addEventListener("change", (e) => { if (e.target.id === "bmF") renderBm(); });
   document.addEventListener("click", (e) => { const a = e.target.closest("[data-bmdev1]"); if (!a) return; e.preventDefault(); openBmDev(a.dataset.bmdev1); });
   document.addEventListener("click", async (e) => {
