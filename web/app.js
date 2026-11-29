@@ -1500,6 +1500,7 @@
     const r = BM; if (!r) return;
     bmRealWarn();
     bmSolNote();
+    bmRulesExplain();
     bmPanicDraw();
     renderBmSySt();
     renderBmQ(r);
@@ -1630,14 +1631,49 @@
     document.querySelectorAll(".bmreal .bmsolnote").forEach((x) => x.remove());
     let el = row.nextElementSibling && row.nextElementSibling.classList.contains("bmsolnote") ? row.nextElementSibling : null;
     const c = cfg() || {}, on = !!c.pump_bmr_on, a = +c.pump_bm_sol || 0, b = +c.pump_bmr_sol || 0;
-    if (!on) { if (el) el.remove(); return; }
+    bmRealSolNote(c, on, a, b);
     if (!el) { el = document.createElement("div"); el.className = "bmsolnote small"; el.dataset.novoAte = "2026-12-12"; row.after(el); }
+    if (!on) {     // 0.32.535: com a REAL copiando a FICTÍCIA, este valor vale para as duas
+      const h0 = "Vale para a <b>FICTÍCIA e para a REAL</b> (a REAL está copiando as regras da FICTÍCIA).";
+      if (el.dataset.h !== h0) { el.dataset.h = h0; el.innerHTML = h0; el.classList.remove("dif"); el.classList.add("both"); }
+      return;
+    }
+    el.classList.remove("both");
     const html = (a !== b ? "⚠️ <b>A REAL não usa este valor.</b> " : "") + 'Com "REAL usa regras próprias" ligado, a REAL entra com <b>' + s4(b) + " SOL</b> (aba REAL → Valor por entrada (REAL))" +
       (c.pump_bm_real ? "" : ' <span class="muted">· a REAL do BOOST está desligada</span>') + ". " +
       (a !== b ? '<button type="button" class="btn sm primary" data-bmsol="same">Usar ' + s4(a) + " SOL também na REAL</button> " : "") +
       '<button type="button" class="btn sm" data-bmsol="go">Ver o valor da REAL</button>';
     if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.classList.toggle("dif", a !== b); }
   }
+  // 0.32.535 (pedido do dono, 29/11: "coloquei 0,06 na REAL e entra 0,11; deixar explicado"): nota embaixo do Valor por entrada (REAL)
+  function bmRealSolNote(c, on, a, b) {
+    const inp = document.querySelector(".bmreal #bmi_pump_bmr_sol"), row = inp && inp.closest(".bmrow"); if (!row) return;
+    let el = row.nextElementSibling && row.nextElementSibling.classList.contains("bmrsolnote") ? row.nextElementSibling : null;
+    if (!el) { el = document.createElement("div"); el.className = "bmrsolnote small"; row.after(el); }
+    const h = on ? "✅ <b>Vale para a REAL:</b> cada entrada da REAL do BOOST vai com " + s4(b) + " SOL."
+      : "⚠️ <b>Não vale agora:</b> a REAL entra com <b>" + s4(a) + " SOL</b> (valor da FICTÍCIA), porque \"REAL usa regras próprias\" está desligado.";
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.classList.toggle("ok", on); }
+  }
+  // 0.32.535: (1) frase de quem manda na REAL, acima das regras; (2) aba REAL apagada, com aviso e botão, quando não vale
+  function bmRulesExplain() {
+    const c = cfg() || {}, on = !!c.pump_bmr_on, note = $("bmRSNote"); if (!note) return;
+    const v = (p) => s4(+c[p + "sol"] || 0) + " SOL", st = (p) => (c[p + "stop_pct"] != null ? "stop " + f(+c[p + "stop_pct"], 0) + "%" : "");
+    const h = on ? '<span class="bmwho own">A REAL usa as <b>próprias regras</b>: entra com <b>' + v("pump_bmr_") + "</b>" + (st("pump_bmr_") ? ", " + st("pump_bmr_") : "") + ". A FICTÍCIA continua com " + v("pump_bm_") + ".</span>"
+      : '<span class="bmwho">A REAL está usando as regras da <b>FICTÍCIA</b>: entra com <b>' + v("pump_bm_") + "</b>" + (st("pump_bm_") ? ", " + st("pump_bm_") : "") + ". A aba REAL não vale agora.</span>";
+    if (note.dataset.h !== h) { note.dataset.h = h; note.innerHTML = h; }
+    const tab = document.querySelector('#bmRS [data-bmrs="real"]');
+    if (tab) { const t = on ? "Regras da REAL" : "Regras da REAL (não valem agora)"; if (tab.lastChild && tab.lastChild.nodeType === 3) { if (tab.lastChild.textContent !== t) tab.lastChild.textContent = t; } }
+    const r = document.querySelector('.card[data-bmt="regras"]:not(#bmSyCard) .bmreal'); if (!r) return;
+    r.classList.toggle("bmoff", !on);
+    let box = r.querySelector(":scope > .bmoffbox");
+    if (!on && !box) { box = document.createElement("div"); box.className = "bmoffbox"; box.innerHTML = "<b>Estas regras não valem agora.</b> A REAL está copiando a FICTÍCIA. Dá para preparar os valores aqui, mas eles só contam com \"REAL usa regras próprias\" ligado. " + '<button type="button" class="btn sm primary" data-bmuseown="1">Usar regras próprias na REAL</button>'; r.prepend(box); }
+    if (on && box) box.remove();
+  }
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-bmuseown]")) return;
+    e.preventDefault();
+    const t = document.querySelector('[data-toggle="pump_bmr_on"]'); if (t) t.click();     // mesmo caminho do botão (pede a confirmação dele)
+  });
   function bmGoRealSol() {
     bmRealShow("real");
     const i = document.querySelector(".bmreal #bmi_pump_bmr_sol");
@@ -1668,9 +1704,7 @@
     const card = document.querySelector('.card[data-bmt="regras"]:not(#bmSyCard)'); if (!card) return;
     const o = card.querySelector(".bmrules:not(.bmreal)"), r = card.querySelector(".bmreal");
     if (o) o.hidden = BMRS === "real"; if (r) r.hidden = BMRS !== "real";
-    const on = !!(cfg() || {}).pump_bmr_on;
-    $("bmRSNote").innerHTML = BMRS === "real" ? "Você está vendo as regras da <b>REAL</b>." + (on ? "" : ' <span class="down">Desligadas: ligue "REAL usa regras próprias" para valerem.</span>')
-      : "Você está vendo as regras da <b>FICTÍCIA</b>." + (on ? " A REAL usa as regras dela (aba REAL)." : " A REAL usa estas mesmas regras.");
+    bmRulesExplain();
   }
   function bmCopy(dir) {
     const c = cfg() || {}, body = {};

@@ -1526,4 +1526,15 @@ tr.apig.open .apich{transform:rotate(90deg)}
 @media (prefers-reduced-motion:reduce){.bmrealst.bad{animation:none}}
 @media (max-width:1100px){.bmctl{grid-template-columns:1fr 1fr}.bmp-on{grid-column:1/-1}}
 @media (max-width:560px){.bmctl{grid-template-columns:1fr}}
+/* 0.32.535: quem manda na REAL do BOOST (frase), aba REAL apagada quando não vale e notas no valor por entrada */
+.bmrsel #bmRSNote .bmwho{display:block;padding:8px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.55);background:rgba(245,158,11,.10);color:#fde68a;font-size:14px;line-height:1.55}
+.bmrsel #bmRSNote .bmwho.own{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.10);color:#bbf7d0}
+.bmrsel #bmRSNote .bmwho b{color:#fff}
+.bmreal.bmoff>:not(.bmoffbox){opacity:.45;filter:grayscale(.6)}
+.bmreal.bmoff>:not(.bmoffbox):focus-within{opacity:1;filter:none}
+.bmoffbox{grid-column:1/-1;margin:0 0 10px;padding:10px 12px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,.12);line-height:1.6}
+.bmoffbox .btn{margin-top:6px}
+.bmsolnote.both{border:1px dashed var(--line,#2a2f3a);background:transparent}
+.bmrsolnote{margin:2px 0 8px;padding:6px 10px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,.08);line-height:1.5}
+.bmrsolnote.ok{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.08)}
 

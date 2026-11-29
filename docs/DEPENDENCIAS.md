@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-29**; revisão documental **2.0**.
-Aplicação: **0.32.534 · 2026-11-29 · BOOST: topo em blocos e aviso fixo quando falta ligar a chave geral da REAL**.
-Referência Git na emissão: `8dc48f5473112d5f063fdf2ecfba768e0d5caa59`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.535 · 2026-11-29 · BOOST: Regras explicam quem manda na REAL, aba REAL apagada quando não vale e Comparar depois dos números**.
+Referência Git na emissão: `dedd78499ffb0b634f544c3279b4aec290275d3c`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

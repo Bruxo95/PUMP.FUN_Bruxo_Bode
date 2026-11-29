@@ -3425,6 +3425,11 @@
    "versao": "0.32.534",
    "inicio": "2026-11-29T01:20:00+00:00",
    "titulo": "BOOST: topo em blocos e aviso fixo quando falta ligar a chave geral da REAL"
+  },
+  {
+   "versao": "0.32.535",
+   "inicio": "2026-11-29T02:10:00+00:00",
+   "titulo": "BOOST: Regras explicam quem manda na REAL, aba REAL apagada quando não vale e Comparar depois dos números"
   }
  ]
 }
