@@ -2694,7 +2694,8 @@
     if (rede == null || !inv) return "";
     const pp = x.s.price_in && x.r.price_in ? (x.r.price_in / x.s.price_in - 1) * 100 : null;   // % que a REAL pagou a mais
     const ritmo = pp != null && atraso > 0 ? pp / atraso : null;                              // % de preço por segundo nesta moeda
-    const MELHOR = 650, fmt = (v) => (v >= 1000 ? f(v / 1000, 2) + " s" : Math.round(v) + " ms"), sol = (v) => s4(v) + " SOL" + (usdp ? " ($" + f(v * usdp, 2) + ")" : "");
+    const MELHOR = 650, fmt = (v) => f(v / 1000, 2) + " s · " + Math.round(v).toLocaleString("pt-BR") + " ms", sol = (v) => s4(v) + " SOL" + (usdp ? " ($" + f(v * usdp, 2) + ")" : "");
+    const CH = { "Como foi": ["–", ""], "Prioridade 0,0005 SOL": ["média", "warn"], "Prioridade 0,001 SOL": ["maior", "up"], "Envio rápido (Jito/Helius Sender)": ["a maior", "up"] };
     const opt = (nome, taxa, gorj, nota) => {
       const extra = Math.max(0, taxa - prio) + gorj, ida = (taxa + gorj) * 2;                // compra + venda
       const novo = taxa > prio || gorj ? Math.min(rede, MELHOR) : rede;   // só o MELHOR caso; quanto melhora de verdade, o tempo medido depois dirá
@@ -2703,33 +2704,41 @@
       return "<tr><td>" + nome + (nota ? "<small>" + nota + "</small>" : "") + "</td><td class=\"mono\">" + (taxa ? s4(taxa) : "–") + (gorj ? " + gorjeta " + s4(gorj) : "") + "</td>" +
         '<td class="mono">' + (extra ? "+" + sol(extra * 2) + "<small>por trade (compra + venda)</small>" : '<span class="muted">o de hoje</span>') + "</td>" +
         '<td class="mono">' + fmt(novo) + (novo < rede ? "<small>melhor caso · até " + fmt(rede - novo) + " mais rápido</small>" : "<small>medido</small>") + "</td>" +
+        '<td class="' + ((CH[nome] || [])[1] || "") + '">' + ((CH[nome] || ["–"])[0]) + "</td>" +
         '<td class="mono ' + vale + '">' + (ganhoSol != null && novo < rede ? "≈ " + s4(ganhoSol) + " SOL<small>" + f(ganhoPct, 1) + "% de preço · " + (vale === "up" ? "compensaria" : "não compensaria") + "</small>" : '<span class="muted">–</span>') + "</td></tr>";
     };
     return '<div class="fxsim"><b>Simulação nesta compra: e se pagasse mais para entrar mais rápido?</b>' +
       '<p class="small muted">A rede levou <b>' + fmt(rede) + "</b>. Hoje a taxa de prioridade é <b>" + s4(prio) + " SOL</b> por transação" + (ritmo != null ? "; nesta moeda o preço subia cerca de <b>" + f(ritmo, 1) + "% por segundo</b> (a REAL pagou " + (pp >= 0 ? "+" : "") + f(pp, 1) + "% a mais em " + f(atraso, 0) + " s)" : "") + ".</p>" +
-      '<div class="tbl-wrap"><table class="daytbl nocard fxsimt"><thead><tr><th>Opção</th><th>Taxa por transação</th><th>Custo a mais</th><th>Rede (melhor caso)</th><th>Economia no preço (melhor caso)</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap"><table class="daytbl nocard fxsimt"><thead><tr><th>Opção</th><th>Taxa por transação</th><th>Custo a mais</th><th>Rede (melhor caso)</th><th>Chance de chegar perto do piso</th><th>Economia no preço (melhor caso)</th></tr></thead><tbody>' +
       opt("Como foi", prio, 0, "") + opt("Prioridade 0,0005 SOL", Math.max(prio, 0.0005), 0, "5× a de hoje") + opt("Prioridade 0,001 SOL", Math.max(prio, 0.001), 0, "10× a de hoje") +
       opt("Envio rápido (Jito/Helius Sender)", prio, 0.001, "ainda não existe no robô: precisa ser feito") + "</tbody></table></div>" +
-      '<p class="small muted">Estimativas no MELHOR caso: a Solana não garante o bloco; o mais rápido possível é entrar no bloco seguinte (~0,4 s) + a conferência (~0,25 s), e pagar mais não garante chegar lá. Quanto melhora de verdade aparece nos tempos medidos depois de mudar. "Compensaria" quando a economia no preço desta compra passa do custo a mais. Mudar a taxa: Carteiras → REAL → Só na REAL → Proteções e envio.</p></div>';
+      '<p class="small muted">Estimativas no MELHOR caso: ~650 ms é o PISO (bloco seguinte ~0,4 s + conferência ~0,25 s) e vale igual para as três opções — elas não somam nem descem abaixo disso. O que muda entre elas é a CHANCE de chegar perto do piso (mais taxa = mais chance). O ganho vale em cada compra, mas é no máximo a diferença entre o tempo medido e o piso. Quanto melhora de verdade aparece nos tempos medidos depois de mudar. "Compensaria" quando a economia no preço desta compra passa do custo a mais. Mudar a taxa: Carteiras → REAL → Só na REAL → Proteções e envio.</p></div>';
   }
   function fxSteps(x, atraso) {
     const L = x.r.lat || {}, T = x.r.buy_tries || [], S = L.srv || {}, ms = (v) => (v == null ? null : +v);
     const fmt = (v) => (v == null ? "–" : v >= 1000 ? f(v / 1000, 2) + " s" : Math.round(v) + " ms");
+    const fmt2 = (v) => (v == null ? "–" : f(v / 1000, 2) + " s · " + Math.round(v).toLocaleString("pt-BR") + " ms");   // 0.32.541: segundos e ms
     const steps = [];
-    const add = (nome, v, o) => { if (v != null) steps.push([nome, v, o]); };
-    add("Decisão do BOOST → pedido na fila do servidor", ms(L.fila_ms), "o BOOST decidiu e a compra entrou na fila da carteira REAL");
+    const add = (nome, v, o, tip) => { if (v != null) steps.push([nome, v, o, tip || ""]); };
+    add("Decisão do BOOST → pedido na fila do servidor", ms(L.fila_ms), "o BOOST decidiu e a compra entrou na fila da carteira REAL",
+      ms(L.fila_ms) >= 200 ? "Como melhorar: esta é a parte do servidor. Se a CPU estava ocupada, mais processamento ou menos tarefas no mesmo servidor tiram até <b>" + fmt2(ms(L.fila_ms)) + "</b>." : "");
     if (L.armada) add("Compra armada (já montada antes)", ms(L.armada_idade_ms), "a transação estava pronta havia esse tempo; não precisou montar na hora");
-    add("Montar a transação na PumpPortal", ms(L.pumpportal_ms), "pedido HTTP à PumpPortal, que devolve a transação pronta");
+    // 0.32.541 (pedido do dono, 29/11): em cada etapa lenta, o que melhoraria e quanto daria para ganhar (estimativa)
+    const tipMontar = (v) => L.armada ? "" : "Como melhorar: <b>compra armada</b> (BOOST → Regras → Compra REAL armada) pula esta etapa → ganho de até <b>" + fmt2(v) + "</b>. " +
+      "Montar a transação no próprio servidor, sem a PumpPortal (precisa ser feito): estimativa de 200–500 ms a menos. Mais memória ou CPU <b>não ajuda</b> aqui: é espera de resposta pela internet.";
+    add("Montar a transação na PumpPortal", ms(L.pumpportal_ms), "pedido HTTP à PumpPortal, que devolve a transação pronta", ms(L.pumpportal_ms) >= 300 ? tipMontar(ms(L.pumpportal_ms)) : "");
     add("Cotar na Jupiter", ms(L.jup_cotar_ms), "preço da troca pela Jupiter");
-    add("Montar a transação na Jupiter", ms(L.jup_montar_ms), "a Jupiter devolve a transação pronta");
+    add("Montar a transação na Jupiter", ms(L.jup_montar_ms), "a Jupiter devolve a transação pronta", ms(L.jup_montar_ms) >= 300 ? tipMontar(ms(L.jup_montar_ms)) : "");
     add("Conferir o saldo da carteira", ms(L.saldo_ms), "corre junto com a montagem; só espera se ela terminar antes");
-    add("Simular antes de assinar (segurança)", ms(L.simular_ms), "só quando a transação precisa de simulação");
+    add("Simular antes de assinar (segurança)", ms(L.simular_ms), "só quando a transação precisa de simulação", ms(L.simular_ms) >= 300 ? "É uma trava de segurança (confere a transação antes de assinar): tirar não é recomendado." : "");
     add("Enviar ao RPC da Solana", ms(L.enviar_ms), "o servidor entrega a transação assinada à rede");
-    add("A rede incluir no bloco e confirmar", ms(L.rede_ms), "tempo da Solana (blocos de ~0,4 s) + a conferência do servidor a cada 0,25 s");
+    const tipRede = (v) => v > 650 ? "Como melhorar: taxa de prioridade maior ou envio rápido (Jito/Helius Sender) → ganho de <b>até " + fmt2(v - 650) + "</b> (o piso é ~650 ms: bloco seguinte + conferência; o ganho real depende da rede). Servidor maior, memória ou CPU <b>não ajudam</b>: quem decide é a Solana." : "Já está perto do piso (~650 ms): não há muito a ganhar.";
+    add("A rede incluir no bloco e confirmar", ms(L.rede_ms), "tempo da Solana (blocos de ~0,4 s) + a conferência do servidor a cada 0,25 s", ms(L.rede_ms) != null ? tipRede(ms(L.rede_ms)) : "");
     if (L.rede_ms == null) add("Enviar + rede confirmar", ms(L.confirmar_ms), "envio e confirmação juntos (compra anterior à 0.32.538)");
     if (T.length > 1) add("Tentativas por outras rotas", ms(L.tentativas_ms), T.length + " tentativas: " + T.map((t) => t.via + " " + fmt(t.ms) + (t.erro ? " (" + t.erro + ")" : "")).join(" → "));
     const tot = ms(L.total_ms), max = Math.max(1, ...steps.map((z) => z[1]));
-    const rows = steps.map((z) => '<div class="fxst"><span>' + esc(z[0]) + "<small>" + esc(z[2]) + '</small></span><span class="fxsb"><i style="width:' + Math.max(2, z[1] / max * 100) + '%"></i></span><b>' + fmt(z[1]) + "</b></div>").join("");
+    const rows = steps.map((z) => '<div class="fxst"><span>' + esc(z[0]) + "<small>" + esc(z[2]) + '</small></span><span class="fxsb"><i style="width:' + Math.max(2, z[1] / max * 100) + '%"></i></span><b>' + fmt2(z[1]) + "</b>" +
+      (z[3] ? '<div class="fxtip">' + z[3] + "</div>" : "") + "</div>").join("");
     const srv = S.mem_proc_mb != null || S.carga_1m != null ? '<div class="fxsrv"><b>Servidor na hora</b>' +
       (S.mem_proc_mb != null ? "<span>programa: <b>" + f(S.mem_proc_mb, 0) + " MB</b>" + (S.mem_pico_mb != null ? " · pico desde que subiu: " + f(S.mem_pico_mb, 0) + " MB" : "") + "</span>" : "") +
       (S.mem_usada_pct != null ? "<span>memória da máquina: <b>" + f(S.mem_usada_pct, 0) + "% em uso</b> de " + f((S.mem_total_mb || 0) / 1024, 1) + " GB</span>" : "") +
