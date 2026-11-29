@@ -75,11 +75,6 @@ html[data-layout="a"] :is(#bmTabs,#hTabs,#walTabs,#admTabs){display:flex!importa
 html[data-layout="a"] :is(#bmTabs,#hTabs,#walTabs,#admTabs)>button{flex:none;display:inline-flex;align-items:center;gap:8px;width:auto;height:auto;min-height:38px;padding:0 15px;border:0;border-radius:11px;background:transparent;box-shadow:none;color:var(--muted);font-weight:700;font-size:13px;white-space:nowrap;clip-path:none}
 html[data-layout="a"] :is(#bmTabs,#hTabs,#walTabs,#admTabs)>button.on{background:var(--soft);color:var(--sim)}
 
-/* BOOST e posições em 2 colunas, como na maquete */
-html[data-layout="a"] .a-cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px}
-html[data-layout="a"] .a-col{display:flex;flex-direction:column;gap:14px;min-width:0}
-html[data-layout="a"] .a-col>.card{margin:0;width:100%}
-html[data-layout="a"] .a-cols.ctoff{display:none!important}
 html[data-layout="a"] .a-pos :is(.posbar,.posabas,#posK,#posKC,#posKCt,#posAbaT,.tablewrap,.origleg,.card){display:none!important}
 html[data-layout="a"] .a-pos .poscards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
 html[data-layout="a"] .view[data-view="historico"]>.a-pos{margin-bottom:14px}
@@ -93,7 +88,6 @@ html[data-layout="a"] #aSheetL button.on{background:var(--pri);color:#fff}
 html[data-layout="a"] [hidden]{display:none!important}
 html[data-layout="a"] #bmTabs[hidden]{display:flex!important}
 
-@media (max-width:1180px){html[data-layout="a"] .a-cols{grid-template-columns:minmax(0,1fr)}}
 
 /* celular: 4 menus embaixo, partes no topo da página, sem menu lateral */
 @media (max-width:860px){
@@ -105,13 +99,6 @@ html[data-layout="a"] #bmTabs[hidden]{display:flex!important}
   html[data-layout="a"] #tabbar a.so-a.on{background:var(--soft);color:var(--sim)}
   html[data-layout="a"] #tabbar a.so-a.on svg{color:var(--sim)}
   html[data-layout="a"] .tb-left h1{font-size:19px}
-  /* no celular o BOOST vira uma fila só: ligar, saldo, comprado agora e últimos trades */
-  html[data-layout="a"] .a-cols{display:flex;flex-direction:column}
-  html[data-layout="a"] .a-col{display:contents}
-  html[data-layout="a"] .a-cols .a-liga{order:1}
-  html[data-layout="a"] .a-cols #bmWal{order:2}
-  html[data-layout="a"] .a-cols .a-pos{order:3}
-  html[data-layout="a"] .a-cols .a-ult{order:4}
 }
 
 /* ajustes vistos na prévia (29/11) */
@@ -119,9 +106,6 @@ html[data-layout="a"] .card.novo{background-color:var(--card);padding:18px}
 html[data-layout="a"] .kpi.novo{background-color:var(--card);padding:14px 16px}
 html[data-layout="a"] .btn.novo:not(.primary,.tgl,.on){background-color:#fff}
 html[data-layout="a"] #foot{display:none}
-html[data-layout="a"] .a-col .bmctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
-html[data-layout="a"] .a-col .bmctl>*{min-width:0;width:auto;margin:0}
-html[data-layout="a"] .a-col .bmctl .btn{max-width:100%;white-space:normal;height:auto;min-height:34px}
 @media (min-width:861px){html[data-layout="a"] .shell{background:linear-gradient(90deg,#fff 255px,var(--line) 255px,var(--line) 256px,var(--bg) 256px)}}
 @media (max-width:860px){
   html[data-layout="a"] .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;height:auto}
@@ -147,7 +131,6 @@ html[data-layout="a"] .a-liga .jtsw{display:flex;justify-content:space-between;a
 html[data-layout="a"] .a-liga .jtsw>span{font-size:14px;font-weight:700}
 html[data-layout="a"] .a-liga[data-mode="sim"] :is(.jtsw:has([data-toggle="pump_bm_real"]),#bmRealSt){display:none}
 html[data-layout="a"] .a-aviso{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--warn-bg);color:#6e4300;border-radius:14px;padding:10px 14px;margin-top:10px;font-size:13px;font-weight:600}
-html[data-layout="a"] #bmWal :is(#bmWalS,.bmper){display:none!important}
 html[data-layout="a"] .a-pos #posSub{display:none}
 html[data-layout="a"] .a-pos .poscards{display:flex;flex-direction:column;gap:10px}
 html[data-layout="a"] .a-p{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 14px;align-items:center;background:var(--bg);border-radius:14px;padding:12px 14px}
@@ -176,7 +159,6 @@ html[data-layout="a"] .a-liga>header>div:first-child{display:none}
 html[data-layout="a"] .a-liga :is(.bmctl,.bmp-on){margin:0;width:100%}
 html[data-layout="a"] .a-liga:has(#bmRealW:not([hidden])) #bmRealSt{display:none}
 html[data-layout="a"] .a-liga[data-mode="sim"] #bmRealW{display:none}
-html[data-layout="a"] #bmWalK .kpi.a-fora{display:none!important}
 html[data-layout="a"] .a-regras :is(.bmrules,.bmsec,.bmsec-b,.bmrow){width:100%;max-width:none;align-self:stretch;align-items:stretch;border-left:0!important}
 html[data-layout="a"] .a-regras .bmrow{align-items:center;justify-content:space-between}
 html[data-layout="a"] .a-prot .bmp-pan .bmp-t{display:none}
@@ -217,3 +199,7 @@ html[data-layout="a"] .view[data-view="carteiras"]{max-width:900px}
 html[data-layout="a"] .view[data-view="carteiras"] :is([data-cfsh],#rHintTgl,#rwAmtCard,.a-wal .hint){display:none!important}
 html[data-layout="a"] .view[data-view="carteiras"] .card{margin-bottom:14px}
 html[data-layout="a"] .absum>[data-mtag]{display:none}
+/* Ao vivo em uma coluna só, na largura toda (pedido do dono, 29/11) */
+html[data-layout="a"] .view[data-view="boost"]>:is(.a-liga,#bmWal,.a-ult){width:100%;margin:0 0 14px}
+html[data-layout="a"] #bmWal .bmper{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+html[data-layout="a"] .a-liga .novo{padding-left:0}

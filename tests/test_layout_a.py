@@ -26,8 +26,15 @@ def test_light_layout_has_only_the_four_requested_menus():
         assert escondido in LAVANDA
 
 
-def test_light_layout_never_hides_an_open_position():
-    assert "const V = LA ? P : posView(P);" in JS and "if (LA && VIEW === laPosView()) renderPositions();" in JS
+def test_light_live_screen_is_wallet_then_last_trades():
+    # pedido do dono (29/11): carteira inteira com os dois botões embaixo, sem "Comprado agora", e os últimos trades abaixo
+    assert '$("bmTabs").after(status, wal, ult);' in JS
+    assert "#bmWal :is(#bmWalS,.bmper)" not in LAVANDA
+    assert 'laPosView() !== "boost" && VIEW === laPosView()) renderPositions();' in JS
+
+
+def test_light_layout_without_boost_still_shows_open_positions():
+    assert "const V = LA ? P : posView(P);" in JS and "else hist.prepend(pos);" in JS
 
 
 def test_light_stylesheet_has_no_dark_surfaces():

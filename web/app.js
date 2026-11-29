@@ -4652,7 +4652,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const tela = (v) => document.querySelector('section.view[data-view="' + v + '"]');
     const pos = $("posCards").closest(".card"), hist = tela("historico"), adm = tela("admin");
     pos.classList.add("a-pos"); pos.dataset.nosanf = "1"; pos.querySelector("header h2").childNodes[0].textContent = "Comprado agora ";
-    if (laPosView() === "boost") laSetupBoost(pos); else hist.prepend(pos);
+    if (laPosView() === "boost") laSetupBoost(); else hist.prepend(pos);
     hist.prepend($("hTabs"));
     adm.prepend($("admTabs"));
     laSetupCarteiras(tela("carteiras"));
@@ -4681,8 +4681,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     ["wKpisS", "wKpis"].forEach((id) => { if ($(id)) new MutationObserver(enxuga).observe($(id), { childList: true }); });
   }
   // BOOST simples (pedido do dono, 29/11: "o BOOST bem simples, o complicado numa aba de configuração"): "Ao vivo" responde se
-  // está ligado, quanto ganhou e o que está comprado; "Configuração" fica com o essencial. O resto continua no visual clássico.
-  function laSetupBoost(pos) {
+  // está ligado, quanto ganhou e os últimos trades; "Configuração" fica com o essencial. O resto continua no visual clássico.
+  function laSetupBoost() {
     const el = (tag, cls, html) => { const x = document.createElement(tag); x.className = cls; if (html) x.innerHTML = html; return x; };
     const status = $("bmStatusC"), wal = $("bmWal"), regras = $("bmRSBar").closest(".card"), next = $("bmNext");
     $("bmActC").classList.add("a-fora"); $("bmT").closest(".card").classList.add("a-fora");
@@ -4697,12 +4697,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     status.querySelectorAll(".a-aviso").forEach((x) => { x.hidden = true; });
     const ult = el("div", "card a-ult", '<header><div><h2>Últimos trades</h2></div><div class="sp"></div><button type="button" class="btn sm" data-aver="1">Ver todos</button></header><div id="aUlt"></div>');
     ult.dataset.bmt = "tokens"; ult.dataset.nosanf = "1";
-    const cols = el("div", "a-cols"), esq = el("div", "a-col"), dir = el("div", "a-col");
-    cols.dataset.bmt = "tokens"; wal.dataset.bmt = "tokens"; pos.dataset.bmt = "tokens";
-    esq.append(status, pos, ult); dir.append(wal); cols.append(esq, dir); $("bmTabs").after(cols);
-    // o saldo mostra só o essencial: o quadro "Resultado da carteira" (todas as telas) fica no clássico; os números são redesenhados
-    const enxuga = () => $("bmWalK").querySelectorAll(".kpi").forEach((k) => k.classList.toggle("a-fora", /Resultado da carteira/.test(k.textContent)));
-    new MutationObserver(enxuga).observe($("bmWalK"), { childList: true });
+    // 0.32 · pedido do dono (29/11): a carteira ocupa a tela toda "como era antigamente" (com Histórico dos períodos e FICTÍCIA ×
+    // REAL embaixo), sem o quadro "Comprado agora"; os últimos trades vêm abaixo, também na largura toda
+    wal.dataset.bmt = "tokens";
+    $("bmTabs").after(status, wal, ult);
     // Configuração: as regras essenciais, a proteção (horário da REAL e modo pânico) e os próximos trades
     const prot = el("div", "card a-prot", '<header><div><h2>Proteção</h2><div class="sub">horário da REAL e modo pânico</div></div></header><div class="bmctl"></div>');
     prot.dataset.bmt = "regras"; prot.dataset.nosanf = "1";
@@ -5512,7 +5510,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     else if (VIEW === "aprendizado" && (Date.now() - AP_AT > 60000 || AP_MODE !== realMode())) loadLearning();
     else if (VIEW === "radar") loadRadar(false);
     else if (VIEW === "explorar") { renderAutoState(); loadAutoTrades(false); }
-    if (LA && VIEW === laPosView()) renderPositions();
+    if (LA && laPosView() !== "boost" && VIEW === laPosView()) renderPositions();   // posições no A: só para quem não tem o BOOST
     if (LA && VIEW === "boost") laBoost();
     laAviso();
   }
