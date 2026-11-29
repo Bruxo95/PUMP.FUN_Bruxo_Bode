@@ -70,8 +70,8 @@
     </nav>
     <div class="sp"></div>
     <svg class="so-a a-sky" viewBox="0 0 240 90" aria-hidden="true"><g class="p1"><path d="M8 44h22v30H8zM32 26h16v48H32zM52 50h26v24H52zM92 74V40l6-30 6 30v34zM112 48h30v26h-30zM150 74V46a16 16 0 0 1 32 0v28zM164 22h4v10h-4zM188 38h20v36h-20zM212 54h22v20h-22z"/></g><path class="p2" d="M0 78h240M10 90q25-20 50 0q25-20 50 0q25-20 50 0q25-20 50 0q20-16 30-6"/><circle class="p3" cx="205" cy="14" r="9"/></svg>
-    <button type="button" class="btn sm lay-go so-classico" data-layout-set="a">✨ Experimentar o visual claro</button>
-    <button type="button" class="btn sm lay-go so-a" data-layout-set="classico">Voltar ao visual clássico</button>
+    <button type="button" class="btn sm lay-go so-classico" data-layout-set="a">✨ Experimentar o tema Lavanda</button>
+    <button type="button" class="btn sm lay-go so-a" data-layout-set="classico">Voltar ao tema Clássico</button>
     <button type="button" class="sysbox" id="sysBox" aria-haspopup="dialog" title="Ver o status completo do sistema"><span class="dot" id="sysDot"></span><div><b id="sysT">Monitor…</b><small id="sysS">conectando</small></div></button>
     <div class="ver" id="ver"></div>
   </aside>
@@ -113,8 +113,12 @@
     <div class="menu" id="menu" hidden>
       <div class="who"><b id="mName"></b><small id="mMail"></small><small id="mRole"></small></div>
       <button data-goto="config">Configurações e chaves</button>
-      <button type="button" class="so-classico" data-layout-set="a">Mudar para o visual claro</button>
-      <button type="button" class="so-a" data-layout-set="classico">Voltar ao visual clássico (escuro)</button>
+      <!-- pedido do dono (29/11): escolher o tema pelo nome no menu da conta; a escolha fica neste navegador (web/layout.js) -->
+      <div class="temas" role="radiogroup" aria-label="Tema">
+        <span class="temas-t">Tema</span>
+        <button type="button" class="tema" role="radio" aria-checked="false" data-layout-set="classico"><i class="am am-c" aria-hidden="true"></i><span><b>Clássico</b><small>escuro, com todos os menus</small></span><em aria-hidden="true">✓</em></button>
+        <button type="button" class="tema" role="radio" aria-checked="false" data-layout-set="a" data-novo-ate="2026-12-13"><i class="am am-l" aria-hidden="true"></i><span><b>Lavanda</b><small>claro e simples</small></span><em aria-hidden="true">✓</em></button>
+      </div>
       <button id="logoutB">Sair</button>
     </div>
 

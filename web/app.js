@@ -4675,7 +4675,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const so = $("realOnlyCard");
     if (so) { so.querySelector("header h2").textContent = "Proteções da REAL"; some(so.querySelector("header .sub")); so.querySelectorAll("details.rgrp").forEach((d) => { if (/^Espelho/.test(d.querySelector("summary").textContent.trim())) some(d); }); }
     sec.querySelectorAll('.card[data-ct="copia"]').forEach((c) => { if (!/^[BC]\./.test(titulo(c))) some(c); });
-    const nota = document.createElement("p"); nota.className = "a-nota muted"; nota.textContent = "Aqui ficam só os ajustes essenciais. Os outros continuam valendo e são ajustados no visual clássico.";
+    const nota = document.createElement("p"); nota.className = "a-nota muted"; nota.textContent = "Aqui ficam só os ajustes essenciais. Os outros continuam valendo e são ajustados no tema Clássico.";
     $("walTabs").after(nota);
     const enxuga = () => ["wKpisS", "wKpis"].forEach((id) => { if ($(id)) $(id).querySelectorAll(".kpi").forEach((k) => k.classList.toggle("a-fora", /USDC|Compras possíveis/.test(k.textContent))); });
     ["wKpisS", "wKpis"].forEach((id) => { if ($(id)) new MutationObserver(enxuga).observe($(id), { childList: true }); });
@@ -4709,7 +4709,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     prot.dataset.bmt = "regras"; prot.dataset.nosanf = "1";
     prot.lastElementChild.append(status.querySelector(".bmsched"), status.querySelector(".bmp-pan"));
     regras.classList.add("a-regras"); regras.dataset.nosanf = "1"; regras.querySelector("header h2").textContent = "Configuração";
-    regras.querySelector("header .sub").textContent = "o essencial · os outros ajustes ficam no visual clássico e continuam valendo";
+    regras.querySelector("header .sub").textContent = "o essencial · os outros ajustes ficam no tema Clássico e continuam valendo";
     const lado = el("div", "a-cfg"); lado.dataset.bmt = "regras"; regras.before(lado); lado.append(regras, prot);   // 0.32 (dono, 29/11): um quadro ao lado do outro
     next.dataset.bmt = "regras"; lado.after(next);
     const l = document.querySelector('#navBoostSub [data-bmgo="tokens"]'); if (l) l.textContent = "Ao vivo";
@@ -4786,7 +4786,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       v = MOVED[v];
       try { history.replaceState(null, "", "#" + v); } catch (e) { /* */ }
     }
-    if (LA && !laMenus().includes(v)) { if (v && v !== "visao") toast("Essa tela só existe no visual clássico (menu da sua foto)."); v = laMenus()[0]; try { history.replaceState(null, "", "#" + v); } catch (e) { /* */ } }
+    if (LA && !laMenus().includes(v)) { if (v && v !== "visao") toast("Essa tela só existe no tema Clássico (troque no menu da sua foto)."); v = laMenus()[0]; try { history.replaceState(null, "", "#" + v); } catch (e) { /* */ } }
     VIEW = TITLES[v] ? v : "visao";
     // Administração e o menu "Usar ou descartar" (0.17.3, pedido do dono em 2026-10-25) são só do admin
     if (["admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "igual", "comparar", "basegeral", "abas", "logs", "calls", "bruxo"].includes(VIEW) && !(ME && ME.role === "admin")) VIEW = "visao";

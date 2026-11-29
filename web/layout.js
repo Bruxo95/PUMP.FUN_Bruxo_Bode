@@ -11,9 +11,14 @@
     const b = e.target.closest && e.target.closest("[data-layout-set]");
     if (!b) return;
     e.preventDefault();
+    if (b.dataset.layoutSet === L) { const m = document.getElementById("menu"); if (m) m.hidden = true; return; }   // já é o tema em uso
     try { localStorage.setItem("pf_layout", b.dataset.layoutSet); } catch (er) { return; }
     location.hash = b.dataset.layoutSet === "a" ? "#boost" : "#visao";
     location.reload();
+  });
+  // marca no menu da conta o tema em uso (este arquivo carrega no <head>: espera a página existir)
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".temas [data-layout-set]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.layoutSet === L)));
   });
   if (L !== "a") return;
 

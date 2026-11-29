@@ -73,3 +73,10 @@ def test_open_real_buy_is_always_visible_with_a_sell_button():
     assert 'const R = (D.positions || []).filter((p) => !!p.real);' in JS
     assert 'document.querySelector(".a-agora").hidden = !R.length;' in JS
     assert 'btn("Vender", "close", { id: p.id, real: 1, frac: 1 }' in JS
+
+
+def test_theme_is_chosen_by_name_in_the_account_menu():
+    menu = HTML[HTML.index('id="menu"'):HTML.index('id="logoutB"')]
+    assert "<b>Clássico</b>" in menu and "<b>Lavanda</b>" in menu
+    assert menu.count('role="radio"') == 2 and 'data-layout-set="classico"' in menu and 'data-layout-set="a"' in menu
+    assert "if (b.dataset.layoutSet === L)" in LAYOUT                      # tocar no tema em uso não recarrega a página
