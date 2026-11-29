@@ -132,6 +132,7 @@ USER_KEYS: dict[str, tuple] = {
     "pump_bm_require_safety": (bool, True, 0, 1),
     "pump_bm_max_top10": (float, 30.0, 0.0, 100.0),       # 0.32.466: 30 (checklist do dono: 25–30%); também vale no corte das carteiras
     "pump_bm_cut_on": (bool, True, 0, 1),                 # 0.32.466: corte pela análise das carteiras (checklist do dono)
+    "pump_bm_sybil_required": (bool, True, 0, 1),         # 0.32.564 (dono, caso inu): só entra com a análise das carteiras pronta
     "pump_bm_cut_bundle_pct": (float, 15.0, 0.0, 100.0),  # …bundle (comprou no bloco do lançamento) acima de X% = fora (0 = não usa)
     "pump_bm_cut_sniper_pct": (float, 10.0, 0.0, 100.0),  # …snipers (até ~10 s do lançamento) ainda segurando acima de X%
     "pump_bm_cut_funder_pct": (float, 20.0, 0.0, 100.0),  # …carteiras com a mesma origem do dinheiro juntas acima de X%
@@ -483,7 +484,7 @@ USER_KEYS: dict[str, tuple] = {
 # com o prefixo pump_bmr_. Só valem com "REAL usa regras próprias" (pump_bmr_on) ligado. Tela: BOOST → Regras → REAL.
 BM_REAL_RULES = ("sol", "max_open", "step_on", "step_mode", "step_mix3", "step_mix4", "step_mix5", "step_mix6", "step_mix7", "step_mix8",
                  "step_pct3", "step_pct4", "step_pct5", "step_pct6", "step_pct7", "step_pct8", "enter_max_pct", "mig_age_max_min", "mig_age_min_min", "mig_vol_usd", "new_vol_usd", "new_age_max_min", "exit_pct", "watch_s", "min_trend_pct", "max_dd_pct", "min_buy_ratio", "min_buys",
-                 "block_repeat", "block_scam", "vip_skip_repeat", "require_safety", "max_top10", "cut_on", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct",
+                 "block_repeat", "block_scam", "vip_skip_repeat", "require_safety", "max_top10", "cut_on", "sybil_required", "cut_bundle_pct", "cut_sniper_pct", "cut_funder_pct",
                  "cut_micro_pct", "no_stop", "stop_pct", "trail_start",
                  "trail_dist", "partial_on", "partial_at", "partial_frac", "ext_on", "ext_grow_pct", "ext_stop_pct", "ext_max_min",
                  "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s",

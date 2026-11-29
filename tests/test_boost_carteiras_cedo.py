@@ -86,21 +86,32 @@ def test_trava_barra_alto_e_compra_com_analise_incompleta(tmp_path):
     assert pos and "faltaram 4" in str(pos[0].get("auto") or pos[0].get("entrou_porque") or "")
 
 
-def test_sem_resposta_no_prazo_compra_assim_mesmo(tmp_path):
+def _sem_resposta(tmp_path, required):
     from app.hub import PumpHub
     from tests.test_espelho_real import _pf
     pf = _pf(tmp_path)
     pf.role = "admin"
     now = time.time()
     pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "name": "GTA VI", "pool": "pumpswap"}
-    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_ext_on=False, pump_bm_sg_after=False, pump_bm_sybil_block=True)).items():
+    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_ext_on=False, pump_bm_sg_after=False, pump_bm_sybil_block=True,
+                         pump_bm_sybil_required=required)).items():
         setattr(pf.cfg, k, v)
     bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
     b = pronto(bm, M, now - 60, now)
     hub = types.SimpleNamespace(bm=bm, system_keys={"alchemy_api_key": "k" * 20})
     b["sybil_want"], b["sybil_dl"] = now - 15, now - 1
     run(PumpHub._bm_user(hub, "u1", pf, now))
-    assert b["users"]["u1"]["estado"] == "entrou"
+    return b["users"]["u1"]
+
+
+def test_sem_resposta_no_prazo_espera_a_analise(tmp_path):
+    """0.32.564 (dono, caso inu): sem a análise das carteiras o token não entra — continua esperando."""
+    u = _sem_resposta(tmp_path, True)
+    assert u["estado"] == "esperar" and "sem a análise não entra" in u["motivo"]
+
+
+def test_sem_resposta_no_prazo_compra_assim_mesmo_se_desligado(tmp_path):
+    assert _sem_resposta(tmp_path, False)["estado"] == "entrou"
 
 
 def test_hub_marca_a_analise_cedo():

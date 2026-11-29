@@ -2031,6 +2031,12 @@ class PumpHub:
                         if now < dl:
                             u.update(estado="esperar", motivo=why + f" · conferindo as carteiras (Alchemy) antes de entrar, faltam {dl - now:.0f} s", t=now)
                             continue
+                        if getattr(c, "pump_bm_sybil_required", True):
+                            # 0.32.564 (pedido do dono, caso inu 29/11 20:01: entrou "sem a análise das carteiras a tempo" e a análise,
+                            # que chegou logo depois, mostrava bundle de 99,4%): o token passa por TODAS as etapas — sem a análise não
+                            # entra; continua esperando e, se o BOOST passar do limite de entrada, fica fora ("faltou: ...")
+                            u.update(estado="esperar", motivo=why + " · conferindo as carteiras (Alchemy) — passou do prazo; sem a análise não entra", t=now)
+                            continue
                         why += " · sem a análise das carteiras a tempo"
                     elif sy.get("nivel") == "alto" and block:
                         u.update(estado="fora", motivo="carteiras: alerta ALTO — " + str(sy.get("motivo") or ""), t=now)
