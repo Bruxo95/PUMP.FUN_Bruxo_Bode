@@ -81,8 +81,10 @@ def montar():
         if request.url.path == "/previa/login.js":
             return Response(stub, media_type="application/javascript")
         resp = await call_next(request)
-        if request.url.path == "/app" and resp.status_code == 200:          # troca o login do Google pelo da prévia
+        if request.url.path in ("/app", "/sala") and resp.status_code == 200:   # troca o login do Google pelo da prévia
             body = b"".join([c async for c in resp.body_iterator]).decode("utf-8")
+            if '<script src="https://cdn.jsdelivr.net/npm/@supabase' not in body:
+                return HTMLResponse(body, headers={k: v for k, v in resp.headers.items() if k.lower() not in ("content-length", "content-type")})
             a = body.index('<script src="https://cdn.jsdelivr.net/npm/@supabase')
             b = body.index("</script>", a) + len("</script>")
             body = body[:a] + '<script src="/previa/login.js"></script>' + body[b:]

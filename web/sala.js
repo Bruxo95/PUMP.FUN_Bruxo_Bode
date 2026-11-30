@@ -1072,6 +1072,9 @@
   const symL = (x) => (HOOD && !FOREX && /^0x[0-9a-fA-F]{40}$/.test(x.mint || "") ? '<a class="tkl" href="https://dexscreener.com/robinhood/' + encodeURIComponent(x.mint) + '" target="_blank" rel="noopener" title="' + tr("abrir o gráfico na DexScreener", "open the chart on DexScreener") + '">' + sym(x) + "</a>" : !HOOD && x.mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x.mint) ? '<a class="tkl" href="https://pump.fun/coin/' + encodeURIComponent(x.mint) + '" target="_blank" rel="noopener" title="' + tr("abrir o gráfico na pump.fun", "open the chart on pump.fun") + '">' + sym(x) + "</a>" : sym(x));
   const symTxt = (x) => String(x.symbol || (x.mint || "").slice(0, 6)).toUpperCase();
   const pct = (v) => (v == null ? "–" : (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%");
+  // 0.32.581 (pedido do dono, 30/11): valor APLICADO (sem o aluguel da conta do token, que volta) e quanto virou SEM taxas (com *)
+  const aplV = (t) => (t.valor_aplicado != null ? +t.valor_aplicado : Math.max(0, (+t.sol_in || 0) - (+t.aluguel_sol || +t.conta_devolvida_sol || 0)));
+  const groV = (t) => (t.gross_sol != null ? +t.gross_sol : t.fees_sol != null ? (+t.pnl_sol || 0) + +t.fees_sol : null);
   const sol = (v) => (v == null ? "–" : PRIV() ? "•••" : FOREX ? fxUsd(v) : (v > 0 ? "+" : "") + Number(v).toFixed(DEC2) + " " + U);
   // 0.32.368: no Forex o valor vai curto ("-$5.00", "+$14.9") para caber na coluna da Sala
   function fxUsd(v) { const a = Math.abs(+v || 0); return (v > 0 ? "+" : v < 0 ? "-" : "") + "$" + a.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : 2); }
@@ -1384,12 +1387,12 @@
     $("hisN").textContent = S.trades.length ? "(" + S.trades.length + ")" : "";
     const hm = (s) => { const t = tms(s); return t ? hms(t, { hour: "2-digit", minute: "2-digit" }) : "–"; };
     hb.innerHTML = !HS.length ? '<div class="empty">' + tr("nenhuma posição fechada ainda", "no closed positions yet") + "</div>" :
-      '<div class="ph h6"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Saiu", "Out") + "</span><span>" + tr("Entrou", "In") + "</span><span>" + tr("Saída", "Exit") + "</span><span>" + tr("Lucro", "Profit") + "</span><span>%</span></div>" +
-      HS.map((t) => { const ins = +t.sol_in || 0, out = ins + (+t.pnl_sol || 0), lu = +t.pnl_sol || 0;
+      '<div class="ph h6"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Saiu", "Out") + "</span><span>" + tr("Entrou", "In") + "</span><span title=\"" + tr("* sem taxas (só pelo preço); Lucro e % já com todas as taxas", "* before fees (price only); Profit and % after all fees") + "\">" + tr("Saída*", "Exit*") + "</span><span>" + tr("Lucro", "Profit") + "</span><span>%</span></div>" +
+      HS.map((t) => { const g = groV(t), ins = g == null ? +t.sol_in || 0 : aplV(t), out = g == null ? ins + (+t.pnl_sol || 0) : ins + g, lu = +t.pnl_sol || 0;
         // 0.32.498 (pedido do dono): lucro na mesma moeda escolhida (US$, SOL ou ETH), com o sinal
         const luTxt = PRIV() ? "•••" : (lu > 0 ? "+" : lu < 0 ? "−" : "") + $v(Math.abs(lu));
         return '<div class="pr h6" title="' + esc((EN() ? motivo(t.motivo) : (t.motivo || "")) + tr(" · entrou ", " · in ") + hms(tms(t.opened_at) || 0, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + tr(", saiu ", ", out ") + hm(t.closed_at)) + '"><span>' + symL(t) + '</span><span class="hr">' + hm(t.closed_at) +
-          "</span><span>" + (ins ? $v(ins) : "–") + '</span><span class="' + cls(t.pnl_sol) + '">' + (ins ? $v(out) : sol(t.pnl_sol)) + '</span><span class="' + cls(lu) + '">' + luTxt + '</span><span class="pc ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span></div>" + withBm(mcLineT(t), t); }).join("");
+          "</span><span>" + (ins ? $v(ins) : "–") + '</span><span class="' + cls(t.pnl_sol) + '">' + (ins ? $v(out) + (g == null ? "" : "*") : sol(t.pnl_sol)) + '</span><span class="' + cls(lu) + '">' + luTxt + '</span><span class="pc ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span></div>" + withBm(mcLineT(t), t); }).join("");
     const items = S.trades.slice(0, 8).map((t) => ({ t: tms(t.closed_at), h: '<span class="' + cls(t.pnl_sol) + '">' + icon((t.pnl_sol || 0) > 0 ? "trophy" : "skull", 1) + "SELL " + sym(t) + " " + pct(t.pnl_pct) + " (" + sol(t.pnl_sol) + ")</span>" }))
       .concat(P.slice(0, 8).map((p) => ({ t: tms(p.opened_at), h: '<span class="up">' + icon("coin", 1) + "BUY " + sym(p) + (PRIV() ? "" : " " + Number(p.sol_in || 0).toFixed(DEC) + " " + U) + "</span>" })))
       .sort((a, b) => b.t - a.t).slice(0, 12);

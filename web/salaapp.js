@@ -21,6 +21,9 @@
   const pct = (v) => (v == null ? "–" : (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%");
   const usdOf = (v) => { const r = +(S().wallet || {}).sol_usd || 0; return SA().forex ? null : r ? v * r : null; };
   const usd = (v, sign) => { if (v == null) return "–"; const a = Math.abs(v); return (sign ? (v > 0 ? "+" : v < 0 ? "-" : "") : v < 0 ? "-" : "") + "$" + a.toFixed(a >= 100 ? 0 : 2); };
+  // 0.32.581 (pedido do dono, 30/11): valor APLICADO (sem o aluguel da conta do token, que volta) e quanto virou SEM taxas (com *)
+  const aplV = (t) => (t.valor_aplicado != null ? +t.valor_aplicado : Math.max(0, (+t.sol_in || 0) - (+t.aluguel_sol || +t.conta_devolvida_sol || 0)));
+  const groV = (t) => (t.gross_sol != null ? +t.gross_sol : t.fees_sol != null ? (+t.pnl_sol || 0) + +t.fees_sol : null);
   const amt = (v, sign) => {                                         // valor na moeda da rede + dólar embaixo
     if (v == null) return "–";
     if (SA().forex) return usd(v, sign);
@@ -138,23 +141,23 @@
     const sig = R.length + "|" + (R[0] ? SA().tid(R[0]) : "") + "|" + JSON.stringify(HF) + "|" + s.real + "|" + ((s.wallet || {}).periodos ? 1 : 0);
     if (!force && SIG.hi === sig) return; SIG.hi = sig;
     let pnl = 0, inv = 0, win = 0, best = null, worst = null;
-    R.forEach((t) => { const v = +t.pnl_sol || 0; pnl += v; inv += +t.sol_in || 0; if (v > 0) win++;
+    R.forEach((t) => { const v = +t.pnl_sol || 0; pnl += v; inv += groV(t) == null ? +t.sol_in || 0 : aplV(t); if (v > 0) win++;
       if (best == null || (t.pnl_pct || 0) > best) best = t.pnl_pct || 0; if (worst == null || (t.pnl_pct || 0) < worst) worst = t.pnl_pct || 0; });
     const head = chips("hp", PER.map((p) => [p[0], p[1]]), HF.p) + chips("hr", [["todas", "TODAS"], ["ganhou", "GANHOU"], ["perdeu", "PERDEU"]], HF.r) +
       '<input class="saq" id="saQ" type="search" placeholder="buscar moeda ou aba…" aria-label="Buscar moeda ou aba" value="' + esc(HF.q) + '">' +
       '<div class="sakpis in">' + kpi("TRADES", R.length) + kpi("RESULTADO", amt(pnl, true), cls(pnl)) +
-      kpi("ACERTO", R.length ? Math.round(win / R.length * 100) + "%" : "–") + kpi("% SOBRE INVESTIDO", pct(inv ? pnl / inv * 100 : null), cls(pnl)) +
+      kpi("ACERTO", R.length ? Math.round(win / R.length * 100) + "%" : "–") + kpi("% SOBRE APLICADO", pct(inv ? pnl / inv * 100 : null), cls(pnl)) +
       kpi("MELHOR", pct(best), cls(best)) + kpi("PIOR", pct(worst), cls(worst)) + "</div>";
     let html = "", day = "";
     R.slice(0, HF.n).forEach((t) => {
       const ct = tms(t.closed_at), dl = dayLab(ct);
       if (dl !== day) { day = dl; html += '<div class="saday pf">' + dl + "</div>"; }
       const id = "t" + SA().tid(t); DET[id] = { k: "trade", x: t };
-      const ins = +t.sol_in || 0;
+      const g = groV(t), ins = g == null ? +t.sol_in || 0 : aplV(t);
       html += '<button type="button" class="sacard ' + cls(t.pnl_sol) + '" data-sadet="' + esc(id) + '"><span class="sct"><b>' + sy(t) + "</b>" +
         (t.aba ? '<em class="saab">' + esc(t.aba) + "</em>" : "") + '</span><span class="scp ' + cls(t.pnl_pct) + '">' + pct(t.pnl_pct) + "</span>" +
         '<span class="scl">' + hms(tms(t.opened_at)) + " → " + hm(ct) + (t.motivo ? " · " + esc(String(t.motivo).slice(0, 60)) : "") + "</span>" +
-        '<span class="scv">' + (ins ? amt(ins) + " · " : "") + '<span class="' + cls(t.pnl_sol) + '">' + amt(+t.pnl_sol || 0, true) + "</span></span>" + bmTag(t) + "</button>";
+        '<span class="scv">' + (ins ? amt(ins) + (g == null ? "" : " → " + amt(ins + g) + "*") + " · " : "") + '<span class="' + cls(t.pnl_sol) + '">' + amt(+t.pnl_sol || 0, true) + "</span></span>" + bmTag(t) + "</button>";
     });
     if (!R.length) html = '<p class="saempty">Nenhum trade fechado com esse filtro.</p>';
     else if (R.length > HF.n) html += '<button type="button" class="sabtn pf" data-samore>MOSTRAR MAIS (' + (R.length - HF.n) + ")</button>";
@@ -217,7 +220,10 @@
     $("saShT").textContent = (pos ? "ABERTA · " : "FECHADA · ") + (x.symbol || mint.slice(0, 6) || "?");
     $("saShB").innerHTML = '<div class="sabig ' + cls(pp) + '">' + pct(pp) + "<small>" + amt(pl, true) + "</small></div>" +
       row("Carteira", x.real ? "REAL" : "FICTÍCIA") + (x.aba ? row("Aba", esc(x.aba)) : "") + (bmTag(x, true) ? row("BOOST", bmTag(x, true)) : "") +
-      row("Investido", amt(ins)) + row(pos ? "Vale agora" : "Voltou", amt(ins + pl)) +
+      (!pos && groV(x) != null ? row("Aplicado", amt(aplV(x))) + row("Sem taxas*", amt(aplV(x) + groV(x)) + " <small>* só pelo preço</small>") +
+        row("Taxas pagas", x.fees_sol == null ? "–" : amt(+x.fees_sol)) + row("Resultado final (com taxas)", amt(pl, true)) +
+        row("Saiu → voltou da carteira", amt(ins) + " → " + amt(ins + pl)) :
+        row("Investido", amt(ins)) + row(pos ? "Vale agora" : "Voltou", amt(ins + pl))) +
       row("Entrou", tms(x.opened_at) ? new Date(tms(x.opened_at)).toLocaleString("pt-BR") : "–") +
       (pos ? row("Aberta há", dur((Date.now() - tms(x.opened_at)) / 1000)) :
         row("Saiu", new Date(tms(x.closed_at)).toLocaleString("pt-BR")) + row("Durou", dur((tms(x.closed_at) - tms(x.opened_at)) / 1000))) +
