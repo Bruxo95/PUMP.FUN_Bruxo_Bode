@@ -651,7 +651,7 @@ class SharedMonitor:
                 tx = None
             if tx is None and self.hub.system_keys.get("alchemy_api_key"):
                 try:
-                    tx = await self.hub.alchemy_rpc().call("getTransaction", [sig, {"encoding": "json", "maxSupportedTransactionVersion": 0,
+                    tx = await self.hub.alchemy_rpc().call("getTransaction", [sig, {"encoding": "json", "maxSupportedTransactionVersion": 1,
                                                                                   "commitment": "confirmed"}])
                 except Exception:
                     tx = None

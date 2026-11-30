@@ -28,6 +28,7 @@ Limites honestos
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 
 SYSTEM_PROGRAM = "11111111111111111111111111111111"
@@ -107,6 +108,14 @@ class Rpc:
                         await self.sleep(1.0 * (2 ** tent))         # 1, 2, 4, 8 s
                         continue
                     raise RpcError("Alchemy: limite de pedidos (429) mesmo esperando · " + self.last_429)
+                if err and "Transaction version" in str(err.get("message")) and tent == 0:
+                    # 0.32.574 (dono, 30/11: erro "Transaction version (1) is not supported"): a Solana passou a ter transações
+                    # versão 1 (SIMD-0385); o pedido sai com maxSupportedTransactionVersion 1 e, se ainda pedir mais, tenta de novo
+                    m = re.search(r"version \((\d+)\)", str(err.get("message")))
+                    for p in params:
+                        if isinstance(p, dict) and "maxSupportedTransactionVersion" in p and m:
+                            p["maxSupportedTransactionVersion"] = max(int(p["maxSupportedTransactionVersion"]), int(m.group(1)))
+                    continue
                 if err:
                     raise RpcError(f"Alchemy {method}: {str(err.get('message'))[:120]}")
                 self.gap = max(MIN_GAP_S, self.gap * 0.97)
@@ -296,7 +305,7 @@ async def _funder(rpc: Rpc, wallet: str, now: float) -> dict:
         return {"old": True}
     if not first:
         return {}
-    tx = await rpc.call("getTransaction", [first["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+    tx = await rpc.call("getTransaction", [first["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1,
                                                                "commitment": "confirmed"}])
     bt = first.get("blockTime") or (tx or {}).get("blockTime")
     return {"funder": funder_of(tx, wallet), "age_s": (now - bt) if bt else None}
@@ -314,8 +323,17 @@ async def _until(coros: list, deadline: float, clock) -> list:
     if not coros:
         return []
     tasks = [asyncio.ensure_future(c) for c in coros]
+    for t in tasks:
+        # 0.32.574: se a análise for cancelada no meio (token descartado), o erro de um pedido não vira "Task exception was
+        # never retrieved" no log
+        t.add_done_callback(lambda x: x.cancelled() or x.exception())
     wait = max(0.0, deadline - clock())
-    done, pend = await asyncio.wait(tasks, timeout=None if wait == float("inf") else wait)
+    try:
+        done, pend = await asyncio.wait(tasks, timeout=None if wait == float("inf") else wait)
+    except asyncio.CancelledError:
+        for t in tasks:
+            t.cancel()
+        raise
     for t in pend:
         t.cancel()
     out = []
@@ -409,7 +427,7 @@ async def stage_a(rpc: Rpc, mint: str, creator: str | None, top_n: int = 15, now
     ordem = sorted(rows, key=lambda r: -r["pct"])
     nf = len(ordem[:FAST_FUNDERS])
     jobs = ([kinds()] + [_first(rpc, r["ata"]) for r in ordem] + [_funder(rpc, r["wallet"], now) for r in ordem[:FAST_FUNDERS]]
-            + [rpc.call("getTransaction", [sg, {"encoding": "json", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
+            + [rpc.call("getTransaction", [sg, {"encoding": "json", "maxSupportedTransactionVersion": 1, "commitment": "confirmed"}])
                for sg in msigs])
     res = await _until(jobs, deadline, clock)
     st["micro"] = micro([sol_of(x) if isinstance(x, dict) else None for x in res[1 + len(ordem) + nf:]])
