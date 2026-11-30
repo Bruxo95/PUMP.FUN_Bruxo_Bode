@@ -90,3 +90,8 @@ def test_mobile_menu_opens_with_one_tap():
     # pedido do dono (30/11): um toque na barra de baixo troca de tela e já mostra as partes; a barra continua tocável
     assert "else abrirDepois = v;" in LAYOUT and "if (atual() === v) abrir(v);" in LAYOUT
     assert "s.style.bottom = barra;" in LAYOUT
+
+
+def test_notification_count_is_readable():
+    # pedido do dono (30/11): o número das notificações em verde escuro
+    assert '.ntf .ntfc{display:inline-block' in LAVANDA and "background:#0f6b45;color:#fff" in LAVANDA

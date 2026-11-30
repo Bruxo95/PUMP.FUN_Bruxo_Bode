@@ -196,3 +196,6 @@ html[data-layout="a"] .a-regras .bmrules.bmorg{grid-template-columns:minmax(0,1f
 html[data-layout="a"] .a-regras .bmsec{background:var(--card)}
 html[data-layout="a"] .a-regras .bmsec>summary{min-height:52px}
 @media (max-width:1180px){html[data-layout="a"] .a-cfg{grid-template-columns:minmax(0,1fr)}}
+/* número das notificações (dono, 30/11: branco não dá para ver): verde escuro. A classe .ntfc também é a do cartão da lista, por isso o .ntf na frente */
+html[data-layout="a"] .ntf .ntfc{display:inline-block;min-width:22px;height:20px;line-height:20px;padding:0 6px;margin:0 0 0 8px;border:0;border-radius:99px;background:#0f6b45;color:#fff;font-size:11.5px;font-weight:800;text-align:center}
+@media (max-width:860px){html[data-layout="a"] .ntf .ntfc{position:absolute;top:-4px;right:-4px;margin:0}}
