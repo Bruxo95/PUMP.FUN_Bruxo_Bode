@@ -113,3 +113,19 @@ def test_positivo_negativo_conta_pelo_preco_pago():
     q = {"trader_px": 4.94e-7, "price_in": 6.5e-7}                         # sem preço pago (fictícia comum): como antes
     PumpFun._sign_note(q, 5.5e-7, 100.0)
     assert q["sinal"]["up"] is True
+
+
+def test_limite_corrigido_pela_diferenca_entre_pool_e_jupiter():
+    """0.32.575 (dono, 30/11, NAT): a Jupiter cotava 24–26% acima do preço do pool (que o BOOST lê) no mesmo instante; o limite
+    de 20% recusava sempre. A armada tem as duas leituras juntas e a razão entre elas corrige o limite."""
+    pf = PumpFun.__new__(PumpFun)
+    pr = real()
+    pf.real = pr
+    pr._armed_map()[M] = {"raw": "x", "px": 1.25e-6, "px_sample": 1.0e-6, "t": time.time(), "amt": 0.05, "pool": "jupiter"}
+    assert abs(pf._bm_px_gap(M) - 1.25) < 1e-9
+    pr._armed_map().pop(M)
+    assert abs(pf._bm_px_gap(M) - 1.25) < 1e-9                        # guardada para as novas tentativas
+    pr._armed_map()[M] = {"raw": "x", "px": 0.9e-6, "px_sample": 1.0e-6, "t": time.time(), "amt": 0.05, "pool": "jupiter"}
+    assert pf._bm_px_gap(M) == 1.0                                     # nunca abaixo de 1×
+    src = open("app/pumpfun.py", encoding="utf-8").read()
+    assert 'cap_kw = {"max_px": mx * gap' in src and 'pr["px_sample"]' in src

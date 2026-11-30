@@ -3625,6 +3625,11 @@
    "versao": "0.32.574",
    "inicio": "2026-11-30T12:25:51+00:00",
    "titulo": "Análise das carteiras: transações versão 1 da Solana"
+  },
+  {
+   "versao": "0.32.575",
+   "inicio": "2026-11-30T16:33:45+00:00",
+   "titulo": "BOOST: limite de preço da REAL na mesma régua da Jupiter"
   }
  ]
 }

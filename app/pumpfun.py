@@ -2265,6 +2265,18 @@ class PumpFun:
 
     BM_RETRY_RE = ("limite", "6001", "slippage", "preço já")
 
+    def _bm_px_gap(self, mint: str) -> float:
+        """0.32.575 (dono, 30/11 17:31: "por que falha se está até 20%?"): o preço que o BOOST lê (saldos do pool na blockchain) e
+        o preço que a Jupiter cobra na compra não são a mesma conta — na NAT a Jupiter cotava 24–26% acima mesmo com o preço do
+        pool igual ao da decisão, e o limite de 20% recusava sempre. A compra armada tem as duas leituras no mesmo instante
+        (cotação da Jupiter e preço do pool); a razão entre elas corrige o limite para a mesma régua da Jupiter. Fica guardada
+        para as novas tentativas. Só sobe o limite (nunca abaixo de 1×) e no máximo 2×."""
+        gaps = self.__dict__.setdefault("_px_gap", {})
+        a = ((getattr(self.real, "_armed_map", None) and self.real._armed_map()) or {}).get(mint) if getattr(self, "real", None) else None
+        if a and float(a.get("px") or 0) > 0 and float(a.get("px_sample") or 0) > 0:
+            gaps[mint] = max(1.0, min(2.0, float(a["px"]) / float(a["px_sample"])))
+        return float(gaps.get(mint) or 1.0)
+
     def _bm_retry_keep(self, mint: str, it: dict) -> bool:
         """0.32.571 (pedido do dono, 30/11 12:23: "se passar o valor vai ficar tentando entrar no valor de entrada"): a compra REAL
         do BOOST recusada por PREÇO (limite da decisão ou slippage) não desiste — fica guardada e o BOOST tenta de novo quando o
@@ -5718,7 +5730,8 @@ class PumpFun:
                     miss(f"preço já {(now_px / mx * (1 + pct_lim / 100) - 1) * 100:.0f}% acima do que o BOOST viu ao decidir "
                          f"(limite +{pct_lim:g}%)")
                     return
-                cap_kw = {"max_px": mx, "cap_pct": (mx / now_px - 1) * 100 if now_px > 0 else pct_lim}
+                gap = self._bm_px_gap(mint)
+                cap_kw = {"max_px": mx * gap, "cap_pct": (mx / now_px - 1) * 100 if now_px > 0 else pct_lim}
             try:
                 tk_ = self.tokens.get(mint) or {}
                 hints = getattr(self.real, "pool_hint", None)
@@ -6482,6 +6495,8 @@ class PumpReal:
                 if js.get("out"):                        # 0.32.564: o mínimo de tokens que a armada aceita (cotação − slippage)
                     pr["min_out"] = int(int(js["out"]) * (10000 - max(jslip, int(base * 100))) / 10000)
                     pr["px"] = amt / (int(js["out"]) / 1e6)  # 0.32.569: preço da montagem (SOL por token)
+                    # 0.32.575: o preço que o BOOST lia (pool) no mesmo instante — a diferença entre os dois calibra o limite
+                    pr["px_sample"] = float((self.__dict__.get("_arm_px") or {}).get(mint) or 0)
                     pr["slip_pct"] = max(jslip, int(base * 100)) / 100
             else:
                 pr = await self._prepare({"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool})

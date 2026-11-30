@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-30**; revisão documental **2.0**.
-Aplicação: **0.32.574 · 2026-11-30 · Análise das carteiras: transações versão 1 da Solana**.
-Referência Git na emissão: `534f8ff719b27aada98d08da4685f3fe6a43b6d5`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.575 · 2026-11-30 · BOOST: limite de preço da REAL na mesma régua da Jupiter**.
+Referência Git na emissão: `23840274b28d289c3d0435b4dfd0c9561716dd4f`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado
