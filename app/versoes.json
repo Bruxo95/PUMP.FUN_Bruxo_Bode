@@ -3600,6 +3600,11 @@
    "versao": "0.32.569",
    "inicio": "2026-11-30T06:13:31+00:00",
    "titulo": "BOOST: compra armada refeita quando o preço anda; REAL pode sair pelos stops dela"
+  },
+  {
+   "versao": "0.32.570",
+   "inicio": "2026-11-30T08:59:52+00:00",
+   "titulo": "Conta do dono: REAL do BOOST entra junto e sai pelos stops dela"
   }
  ]
 }

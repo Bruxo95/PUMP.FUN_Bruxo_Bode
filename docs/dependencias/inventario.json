@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-30",
     "timezone": "Europe/Dublin",
-    "repository_reference": "5bef3f26f0a2e891b0903b1fdba205f246d4e042",
-    "application_version": "0.32.569 · 2026-11-30 · BOOST: compra armada refeita quando o preço anda; REAL pode sair pelos stops dela",
+    "repository_reference": "243211aaac85331a08088a2738dbad05b8bda910",
+    "application_version": "0.32.570 · 2026-11-30 · Conta do dono: REAL do BOOST entra junto e sai pelos stops dela",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "5d05d2c1c9d8a32e9d9ce02ed8ae4c46c93c2f8961734401ce8b0bd7b3764ee9",
+      "app/version.py": "66c20506695d7752e4e2422869c5ee98a4e559160ca7c5a545c0def4b8a67739",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "a0025d066fc0e8b9b099a987e179e726f01497f03b27e7513283fd91359b7b1c"
+  "pdf_sha256": "ce765f84de8a36818c60a4f80d2859cf7592d1d604a540f8446ea84540c2071d"
 }
