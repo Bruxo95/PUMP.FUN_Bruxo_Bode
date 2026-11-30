@@ -186,6 +186,10 @@ arquivo não pesar em toda sessão. Para saber como algo funciona: `grep` pelo n
   coluna de hora; só dados públicos vão para o arquivo (lá não tem RLS). Ver `docs/ARQUITETURA.md` §2.1.
 - **REAL:** opção nova de REAL começa OFF; nenhuma entrega liga a REAL de ninguém. Aba nova que compra na REAL = linha em
   `REAL_PLACES`, em `ABAS_TR`, origem em `GATE_ORIGINS` e `ABA_ORIGEM`; chave nova que decide se vai para a REAL entra no bloco Espelho.
+- **Preço × taxas (regra do dono, 2026-11-30, caso Cinna):** taxas, aluguel e rede nunca entram no preço nem no % usados para
+  decidir compra, venda e stops. Preço de entrada = preço de mercado (`px_pago` na REAL, `trader_px` na fictícia; o aluguel da
+  conta do token — `aluguel_sol`, 0,0015 SOL — volta no fechamento); no BOOST o % é `_chg_pct` (só preço) e o preço é o do pool
+  (`_bm_px`, saldos + `virtual_quote_reserves`), a mesma régua da entrada. Taxas só entram no resultado em SOL.
 - **BOOST:** extras nunca mexem em `boostmig.py` nem fazem o `bm_tick` esperar banco/rede; opção nova fora do BOOST não pode
   bloquear o BOOST; opção nova do BOOST = linha em `BM_SECS`; opção pessoal (valor por entrada) = entrar em `PERSONAL`.
 - **Solana:** padrão novo de opção = etapa nova em `settings.AJUSTES`; posição mexida em `_check_stops` precisa de `_save_pos`;

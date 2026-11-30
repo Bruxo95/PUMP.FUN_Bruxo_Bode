@@ -1085,8 +1085,9 @@ class BoostMig:
     async def _pool_prices(self, now: float) -> None:
         """0.32.483: preço de todos os pools da observação numa consulta só à blockchain (saldo de token e de SOL do pool), a cada
         1,5 s. É o preço do pool (sem a taxa e sem o impacto de 0,01 SOL da cotação da Jupiter), e chega desde o primeiro segundo."""
-        obs = [m for m, b in self.items.items() if b.get("vaults") and self.progress(b, now) <= OBS_MAX_PCT and self.q_ok(b, now)
-               and now - float(b.get("pool_t") or 0) >= POOL_EVERY_S]
+        keep = getattr(self, "keep", None) or set()     # 0.32.578: tokens com posição do BOOST aberta (stops no preço do pool)
+        obs = [m for m, b in self.items.items() if b.get("vaults") and ((self.progress(b, now) <= OBS_MAX_PCT and self.q_ok(b, now))
+               or m in keep) and now - float(b.get("pool_t") or 0) >= POOL_EVERY_S]
         if not obs:
             return
         keys = []

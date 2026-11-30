@@ -3640,6 +3640,11 @@
    "versao": "0.32.577",
    "inicio": "2026-11-30T20:05:02+00:00",
    "titulo": "REAL: aluguel da conta do token fora do preço de entrada"
+  },
+  {
+   "versao": "0.32.578",
+   "inicio": "2026-11-30T20:15:01+00:00",
+   "titulo": "BOOST: % e stops só pelo preço do pool, sem taxas"
   }
  ]
 }

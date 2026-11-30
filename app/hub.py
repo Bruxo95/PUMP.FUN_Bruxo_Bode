@@ -1861,7 +1861,10 @@ class PumpHub:
         boostmig.apply_cfg(self.bm_cfg())                 # 0.32.375: regras do DEV scam/VIP (último admin que mudou)
         bm.lab = getattr(self, "lab", None)                # 0.32.446: nome do token pela Base da pump.fun
         bm.novo_cfg = self.bm_novo_cfg()
-        bm.enter_max = self.bm_enter_max()                # 0.32.447: janela de 1 s antes do limite de entrada                  # 0.32.432: tokens novos (curva)
+        bm.enter_max = self.bm_enter_max()                # 0.32.447: janela de 1 s antes do limite de entrada
+        # 0.32.578: o preço do pool continua sendo lido enquanto alguém tiver posição do BOOST aberta no token (mesma régua da
+        # entrada para os stops) — memória, sem banco
+        bm.keep = {p["mint"] for e in list(self.engines.values()) for p in e.positions() if p.get("origem") == "boostmig"}                  # 0.32.432: tokens novos (curva)
         bm.q = {"novos": consultas.on("pump_q_boost_novos"), "ativo": consultas.on("pump_q_boost_ativo"),
                 "migrou": consultas.on("pump_q_boost_migrou"), "fluxo": consultas.on("pump_q_boost_fluxo")}   # 0.32.435 / 0.32.458
         await bm.tick(now)
@@ -2105,7 +2108,7 @@ class PumpHub:
                     continue
                 novo = b.get("kind") == "novo"                   # 0.32.432: token novo ainda na curva (não é PumpSwap)
                 tk = pf.tokens.setdefault(m, {"created_t": now})
-                tk.update(price=sm[-1][1], last_t=sm[-1][0], price_src="cotação Jupiter (compra de 0,01 SOL)")
+                tk.update(price=sm[-1][1], last_t=sm[-1][0], price_src=str(b.get("px_src") or "BOOST"))   # 0.32.578: a fonte de verdade (pool na blockchain)
                 if novo:
                     tk["bm_curva"] = True
                 else:

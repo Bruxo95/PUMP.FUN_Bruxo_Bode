@@ -1830,8 +1830,7 @@ class PumpFun:
         # fictícia saiu em +20,8% e a real caiu até o stop de −40%).
         def _chg(q):
             pxn = px or q.get("price_now") or q["price_in"]
-            left_cost = self._cost(q) * (q["tokens_left"] / q["tokens"])
-            return (self._exit_value(q, pxn) / left_cost - 1) * 100 if left_cost else 0.0
+            return self._chg_pct(q, pxn)
         hold_on = getattr(self.cfg, "pump_hold_until_profit", True)
         lim = float(self._c("pump_hold_min_profit_pct", 0.0))
         lead = next((q for q in mine if not q.get("real")), None)
@@ -1923,6 +1922,36 @@ class PumpFun:
     def _slip_pct(self, real: bool = False) -> float:
         v = float(self._c("pump_extra_slip_pct", 3.0))
         return 3.0 if real and v == float(USER_KEYS["pump_extra_slip_pct"][1]) and v < 3.0 else v
+
+    BM_PX_FRESH_S = 5.0
+
+    def _bm_px(self, p: dict, px: float | None) -> float | None:
+        """0.32.578 (dono, 30/11 21:12: "taxas, aluguel etc. não podem interferir no preço nem no %; verifique todo o BOOST"): a
+        posição do BOOST usa o MESMO preço da entrada — o do pool na blockchain (saldos + virtual_quote, lido pelo BOOST a cada
+        1,5 s). Os outros leitores (trade da PumpPortal = preço médio com impacto, DexScreener atrasada, cotação de venda da
+        Jupiter) só entram se o do pool estiver velho (mais de 5 s)."""
+        if p.get("origem") != "boostmig":
+            return px
+        tk = self.tokens.get(p["mint"]) or {}
+        if tk.get("bm_px") and time.time() - float(tk.get("bm_px_t") or 0) <= self.BM_PX_FRESH_S:
+            return float(tk["bm_px"])
+        return px
+
+    @staticmethod
+    def _px_entry(p: dict) -> float:
+        """0.32.578: preço de MERCADO da entrada (sem taxa nenhuma): o que a REAL pagou (px_pago) ou o preço da decisão
+        (trader_px) na fictícia; só cai no price_in (com taxas) se nenhum dos dois existir."""
+        return float(p.get("px_pago") or 0) or float(p.get("trader_px") or 0) or float(p.get("price_in") or 0)
+
+    def _chg_pct(self, p: dict, px: float) -> float:
+        """% da posição usado nos stops, no stop móvel, no melhor/pior momento e no painel.
+        BOOST (0.32.578): só PREÇO — preço de agora ÷ preço de mercado da entrada (taxas, aluguel e rede ficam fora; o
+        resultado em SOL, na carteira, continua com elas). Outras abas: como antes (líquido, já com as taxas de saída)."""
+        if p.get("origem") == "boostmig":
+            e = self._px_entry(p)
+            return (px / e - 1) * 100 if e > 0 and px else 0.0
+        left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"]) if p.get("tokens") else 0
+        return (self._exit_value(p, px) / left_cost - 1) * 100 if left_cost else 0.0
 
     @staticmethod
     def _cost(p: dict) -> float:
@@ -2479,7 +2508,9 @@ class PumpFun:
         if px and self.sg_sombra.abertas:                   # 0.32.332: o que teria acontecido sem o stop de ganho
             self.sg_sombra.preco(mint, px, t)
         self._note_suspect_price(mint, px)
+        px_all = px
         for p in sorted([p for p in self.positions() if p["mint"] == mint], key=lambda q: not q.get("real")):   # 0.32.160: real primeiro
+            px = self._bm_px(p, px_all)                    # 0.32.578: BOOST = preço do pool (o mesmo da entrada)
             if px:
                 self._sign_note(p, px, t)                  # 0.32.423: tempo no positivo × negativo (REAL e fictícia)
                 if p.get("bm_tneg") and not p.get("bm_tneg_why"):
@@ -2490,7 +2521,7 @@ class PumpFun:
                 if px and p.get("tokens") and not p.get("selling"):
                     left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"])
                     if left_cost:
-                        chg = (self._exit_value(p, px) / left_cost - 1) * 100
+                        chg = self._chg_pct(p, px)
                         p["price_now"], p["chg_pct"] = px, round(chg, 2)
                         p["best_pct"] = round(max(chg, p.get("best_pct", chg)), 2)
                         p["worst_pct"] = round(min(chg, p.get("worst_pct", chg)), 2)
@@ -2532,7 +2563,7 @@ class PumpFun:
             p["price_now"] = px
             left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"])
             val = self._exit_value(p, px)
-            chg = (val / left_cost - 1) * 100 if left_cost else 0
+            chg = self._chg_pct(p, px) if left_cost else 0
             prev = p.get("_chk")                           # 0.32.61: leitura anterior (para explicar stop que passou do limite)
             p["_chk"] = (t, round(chg, 2), float((self.tokens.get(mint) or {}).get("last_t") or t))
             p["chg_pct"] = round(chg, 2)
@@ -5732,7 +5763,10 @@ class PumpFun:
             cap_kw = {}
             mx = float((it.get("pos_cfg") or {}).get("bm_max_px") or 0) if bm_buy else 0.0
             if mx > 0 and self.is_pump(mint):
-                now_px = float((self.tokens.get(mint) or {}).get("price") or 0)
+                tk0 = self.tokens.get(mint) or {}
+                # 0.32.578: a conferência usa a mesma régua do limite (preço do pool lido pelo BOOST), não o último preço de outra fonte
+                now_px = float(tk0.get("bm_px") if tk0.get("bm_px") and time.time() - float(tk0.get("bm_px_t") or 0) <= self.BM_PX_FRESH_S
+                               else tk0.get("price") or 0)
                 pct_lim = float((it.get("pos_cfg") or {}).get("bm_max_px_pct") or 0)
                 if now_px > mx:
                     miss(f"preço já {(now_px / mx * (1 + pct_lim / 100) - 1) * 100:.0f}% acima do que o BOOST viu ao decidir "
@@ -6090,12 +6124,12 @@ class PumpFun:
                              "act": self.activity_view(w),
                              "source": "manual" if w in man else "leaderboard" if lbr else "ranking"})
         for p in (pos := self.positions()):
-            px = (self.tokens.get(p["mint"]) or {}).get("price")
+            px = self._bm_px(p, (self.tokens.get(p["mint"]) or {}).get("price"))   # 0.32.578: BOOST = preço do pool
             if px:
                 p["price_now"] = px
                 left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"]) if p.get("tokens") else 0
                 val = self._exit_value(p, px)
-                p["chg_pct"] = round((val / left_cost - 1) * 100, 2) if left_cost else None
+                p["chg_pct"] = round(self._chg_pct(p, px), 2) if left_cost else None
                 p["value_sol"] = round(val, 6)
                 p["price_at"] = (self.tokens.get(p["mint"]) or {}).get("last_t")
                 # 0.32.28 (pedido do dono: "o ganho real do momento"): o que já vendeu + o que vale agora − o que investiu
