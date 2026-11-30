@@ -3645,6 +3645,11 @@
    "versao": "0.32.578",
    "inicio": "2026-11-30T20:15:01+00:00",
    "titulo": "BOOST: % e stops só pelo preço do pool, sem taxas"
+  },
+  {
+   "versao": "0.32.579",
+   "inicio": "2026-11-30T20:45:33+00:00",
+   "titulo": "BOOST: preço de entrada da REAL pelo pool na confirmação"
   }
  ]
 }

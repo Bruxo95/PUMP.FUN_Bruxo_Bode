@@ -1925,6 +1925,11 @@ class PumpFun:
 
     BM_PX_FRESH_S = 5.0
 
+    @staticmethod
+    def _pct_lbl(p: dict) -> str:
+        """0.32.579: o % do BOOST é só preço (0.32.578); nas outras abas, líquido (com as taxas de saída)."""
+        return "pelo preço" if p.get("origem") == "boostmig" else "líquido"
+
     def _bm_px(self, p: dict, px: float | None) -> float | None:
         """0.32.578 (dono, 30/11 21:12: "taxas, aluguel etc. não podem interferir no preço nem no %; verifique todo o BOOST"): a
         posição do BOOST usa o MESMO preço da entrada — o do pool na blockchain (saldos + virtual_quote, lido pelo BOOST a cada
@@ -2033,7 +2038,8 @@ class PumpFun:
             pnl = p["proceeds"] - p["sol_in"]
             tr = {"opened_at": p["opened_at"], "closed_at": now_iso(), "wallet": p["wallet"], "mint": p["mint"],
                   "symbol": p["symbol"], "sol_in": p["sol_in"], "sol_out": round(p["proceeds"], 6),
-                  "pnl_sol": round(pnl, 6), "pnl_pct": round(pnl / p["sol_in"] * 100, 2), "price_in": p["price_in"],
+                  "pnl_sol": round(pnl, 6), "pnl_pct": round(pnl / (self._cost(p) or p["sol_in"]) * 100, 2), "price_in": p["price_in"],
+                  "px_pago": p.get("px_pago"), "aluguel_sol": p.get("aluguel_sol"),   # 0.32.579: preço de mercado da entrada e aluguel
                   "sim_entry_px": (p.get("sim_entry") or {}).get("price_in") or p["price_in"],
                   "price_out": price_out, "fees_sol": round(p["fees_sol"], 6), "reason": why,
                   "fee_parts": {k: round(v, 6) for k, v in (p.get("fee_parts") or {}).items()},
@@ -2582,7 +2588,7 @@ class PumpFun:
             if ts_on and t - p.get("open_t", t) >= float(self._c("pump_timestop_s", 180)):
                 gain = float(self._c("pump_timestop_gain_pct", 0))
                 if float(p.get("best_pct", chg)) < gain:
-                    out.append(self._sell(p, 1.0, px, f"stop por tempo: {float(self._c('pump_timestop_s', 180)):.0f} s sem passar de {gain:+.0f}% ({chg:+.1f}% líquido)", t))
+                    out.append(self._sell(p, 1.0, px, f"stop por tempo: {float(self._c('pump_timestop_s', 180)):.0f} s sem passar de {gain:+.0f}% ({chg:+.1f}% {self._pct_lbl(p)})", t))
                     continue
             if p.get("eq"):                                # 0.32.4: Copiar igual sai só quando a carteira vende
                 eqs = float(self._c("pump_eq_stop_pct", 0) or 0)
@@ -2619,21 +2625,21 @@ class PumpFun:
             if cx and self.is_pump(mint) and not self.graduated(mint):
                 prog = self.curve_progress((self.tokens.get(mint) or {}).get("mcap_sol"))
             if cx and prog is not None and prog >= cx:
-                out.append(self._sell(p, 1.0, px, f"saiu antes da graduação (curva em {prog:.0f}%, {chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"saiu antes da graduação (curva em {prog:.0f}%, {chg:+.1f}% {self._pct_lbl(p)})", t))
                 continue
             smart = self.smart_exit(p, t, force=p.get("smart") is True)
             if smart:
-                out.append(self._sell(p, 1.0, px, f"{smart} ({chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"{smart} ({chg:+.1f}% {self._pct_lbl(p)})", t))
                 continue
             # 0.32.332 (pedido do dono, 13/11/2026: "ganhou 10% saiu fora"): stop de ganho autônomo. O nível de cada aba vem do
             # histórico (stopganho.decidir); antes do alvo antigo, da venda em partes e do stop móvel, que só ligava em +25%.
             sgn = self.sg_level(p)
             if sgn is not None and chg >= sgn:
-                out.append(self._sell(p, 1.0, px, f"{stopganho.MOTIVO}: +{sgn:g}% ({chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"{stopganho.MOTIVO}: +{sgn:g}% ({chg:+.1f}% {self._pct_lbl(p)})", t))
                 continue
             # Saltos diretos ao alvo/Boost encerram a automática inteira, sem começar por uma parcial.
             if own_auto and p.get("boost_tp") and chg >= float(p["boost_tp"]) and self.boost_info(mint).get("active"):
-                out.append(self._sell(p, 1.0, px, f"boost ON: alvo +{float(p['boost_tp']):.0f}% ({chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"boost ON: alvo +{float(p['boost_tp']):.0f}% ({chg:+.1f}% {self._pct_lbl(p)})", t))
                 continue
             if own_auto and tp and chg >= tp:
                 out.append(self._sell(p, 1.0, px, f"alvo (+{tp:.0f}%)", t))
@@ -2654,16 +2660,16 @@ class PumpFun:
                 out.append(self._sell(p, frac, px, f"2º alvo: realizou {float(self._c('pump_tp2_frac_pct', 25)):.0f}% da posição em {chg:+.1f}% líquido", t))
                 continue
             if trail_on and p.get("trail_peak") is not None and chg <= p["trail_exit"]:
-                out.append(self._sell(p, 1.0, px, f"stop móvel (pico {p['trail_peak']:+.1f}% → saiu em {chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"stop móvel (pico {p['trail_peak']:+.1f}% → saiu em {chg:+.1f}% {self._pct_lbl(p)})", t))
             elif (p.get("be_after") and not p.get("off_stop") and float(p.get("best_pct") or 0) >= float(p["be_after"])
                   and chg <= 0):                           # 0.32.96 (Jev Trade): depois de +X% o stop vira 0% (empate)
                 out.append(self._sell(p, 1.0, px, f"empate: passou de +{float(p['be_after']):.0f}% e voltou a {chg:+.1f}%", t))
             elif p.get("hold_profit") and chg > float(self._c("pump_hold_min_profit_pct", 0.0)):
-                out.append(self._sell(p, 1.0, px, f"segurou até ficar positivo ({chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"segurou até ficar positivo ({chg:+.1f}% {self._pct_lbl(p)})", t))
             elif chg <= -stop and not p.get("off_stop") and not no_stop:
                 out.append(self._sell(p, 1.0, px, f"stop de perda (−{stop:.0f}%)" + self._stop_gap(prev, chg, stop, t, mint), t))
             elif p.get("boost_tp") and chg >= float(p["boost_tp"]) and self.boost_info(mint).get("active"):
-                out.append(self._sell(p, 1.0, px, f"boost ON: alvo +{float(p['boost_tp']):.0f}% ({chg:+.1f}% líquido)", t))
+                out.append(self._sell(p, 1.0, px, f"boost ON: alvo +{float(p['boost_tp']):.0f}% ({chg:+.1f}% {self._pct_lbl(p)})", t))
             elif tp and chg >= tp:
                 out.append(self._sell(p, 1.0, px, f"alvo (+{tp:.0f}%)", t))
             else:
@@ -5823,6 +5829,12 @@ class PumpFun:
             swap = max(0.0, spent - rent - fr["prio"]) / (1 + fr["venue"] + fr["portal"])
             if toks and swap > 0:
                 p["px_pago"] = swap / toks                # 0.32.564: preço de mercado que a REAL pagou (sem taxas)
+            tkf = self.tokens.get(mint) or {}
+            if bm_buy and tkf.get("bm_px") and abs(float(tkf.get("bm_px_t") or 0) - t_in) <= self.BM_PX_FRESH_S:
+                # 0.32.579 (dono, CATEPAW 30/11 21:42: "+14% no stop e −3,8% no resultado"): a conta acima depende da taxa de rede
+                # ESTIMADA (0,0002 SOL); numa compra de 0,001 SOL esse chute mudava o preço em 15%. No BOOST o preço de mercado
+                # da entrada é o do pool na hora em que a compra confirmou (a mesma régua dos stops)
+                p["px_pago"] = float(tkf["bm_px"])
             self._addfee(p, platform=swap * fr["venue"], portal=swap * fr["portal"], network=fr["prio"])
             p["fees_sol"] = sum((p.get("fee_parts") or {}).values())
             p.update(it.get("pos_cfg") or {})              # compra do botão: stop/alvo próprios (0.26.0)
@@ -5953,7 +5965,8 @@ class PumpFun:
             pnl = p["proceeds"] - p["sol_in"]          # diferença REAL de SOL na carteira: já com todas as taxas
             tr = {"opened_at": p["opened_at"], "closed_at": now_iso(), "wallet": p["wallet"], "mint": p["mint"],
                   "symbol": p["symbol"], "sol_in": p["sol_in"], "sol_out": round(p["proceeds"], 6),
-                  "pnl_sol": round(pnl, 6), "pnl_pct": round(pnl / p["sol_in"] * 100, 2), "price_in": p["price_in"],
+                  "pnl_sol": round(pnl, 6), "pnl_pct": round(pnl / (self._cost(p) or p["sol_in"]) * 100, 2), "price_in": p["price_in"],
+                  "px_pago": p.get("px_pago"), "aluguel_sol": p.get("aluguel_sol"),   # 0.32.579: preço de mercado da entrada e aluguel
                   "price_out": p.get("price_now"), "fees_sol": round(p["fees_sol"], 6), "reason": why,
                   "fee_parts": {k: round(v, 6) for k, v in (p.get("fee_parts") or {}).items()},
                   "gross_sol": round(pnl + p["fees_sol"], 6), "venue": p.get("venue_in"),
@@ -6133,8 +6146,12 @@ class PumpFun:
                 p["value_sol"] = round(val, 6)
                 p["price_at"] = (self.tokens.get(p["mint"]) or {}).get("last_t")
                 # 0.32.28 (pedido do dono: "o ganho real do momento"): o que já vendeu + o que vale agora − o que investiu
-                p["pnl_now_sol"] = round(float(p.get("proceeds") or 0) + val - p["sol_in"], 6)
-                p["pnl_now_pct"] = round(p["pnl_now_sol"] / p["sol_in"] * 100, 2) if p["sol_in"] else None
+                # 0.32.579 (dono, CATEPAW: "entrou com −65%"): o aluguel da conta do token volta no fechamento — soma no
+                # valor de agora e fica fora da base do %, senão a compra de 0,0011 SOL "nasce" em −60%
+                al = float(p.get("aluguel_sol") or 0)
+                p["pnl_now_sol"] = round(float(p.get("proceeds") or 0) + val + al - p["sol_in"], 6)
+                base = self._cost(p)
+                p["pnl_now_pct"] = round(p["pnl_now_sol"] / base * 100, 2) if base else None
             p["api"] = self.api_used(p)                    # 0.32.220: gasto das APIs com esta moeda até agora
             tkp = self.tokens.get(p["mint"]) or {}
             # 0.31.69 (sugestão do Bruxo): tempo máximo desta posição e de onde ele vem, para a coluna "Tempo de saída"

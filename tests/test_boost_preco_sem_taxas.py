@@ -39,3 +39,18 @@ def test_boost_usa_o_preco_do_pool_se_estiver_fresco():
 def test_regra_no_claude_md():
     txt = open("CLAUDE.md", encoding="utf-8").read()
     assert "taxas, aluguel e rede nunca entram no preço" in txt
+
+
+def test_preco_de_mercado_da_real_do_boost_e_o_do_pool_na_confirmacao():
+    """0.32.579 (CATEPAW): o preço de entrada da REAL do BOOST não depende mais da taxa de rede estimada."""
+    src = open("app/pumpfun.py", encoding="utf-8").read()
+    assert 'p["px_pago"] = float(tkf["bm_px"])' in src and '"px_pago": p.get("px_pago"), "aluguel_sol"' in src
+    assert PumpFun._pct_lbl({"origem": "boostmig"}) == "pelo preço" and PumpFun._pct_lbl({}) == "líquido"
+
+
+def test_resultado_de_agora_nao_nasce_negativo_pelo_aluguel():
+    """0.32.579 (dono, CATEPAW 30/11: "entrou com −65% na hora da compra"): o aluguel volta no fechamento; fica fora da base
+    do % e conta no valor de agora."""
+    src = open("app/pumpfun.py", encoding="utf-8").read()
+    assert 'val + al - p["sol_in"]' in src and 'p["pnl_now_sol"] / base * 100' in src
+    assert src.count('"pnl_pct": round(pnl / (self._cost(p) or p["sol_in"]) * 100, 2)') == 2
