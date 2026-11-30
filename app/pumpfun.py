@@ -1954,8 +1954,10 @@ class PumpFun:
         tw = [] if from_real else self.real_twins(p)
         # 0.32.400 (dono, HELI 20/11 23:58: "a real tem que entrar primeiro… e sair quando for para sair"): no BOOST com a REAL
         # seguindo a fictícia, a REAL vende primeiro e a fictícia acompanha no preço que a REAL conseguiu (como a cópia exata)
-        bm_pair = p.get("origem") == "boostmig" and not p.get("real") and any(not r.get("bm_own") and r.get("sim_id") == p["id"] for r in tw)
-        exact = (self.exact_on() or bm_pair) and not from_real
+        # 0.32.568 (pedido do dono, 30/11: "a fictícia é a nossa estratégia"): no BOOST a REAL continua vendendo primeiro, mas a
+        # fictícia sai NA HORA, no preço dela — não espera a venda REAL nem copia o preço que a REAL conseguiu
+        bm_fic = p.get("origem") == "boostmig" and not p.get("real")
+        exact = self.exact_on() and not from_real and not bm_fic
         for rp in tw:                                    # 0.31.47/0.32.156: a venda real sai primeiro
             if rp.get("selling") or rp.get("_paired_sell_t") == t:
                 continue
@@ -1965,7 +1967,7 @@ class PumpFun:
                 rp["tp1_done"] = True                    # a parte da real sai junto e não repete depois pelo preço dela
             if full:
                 self._real_sell(rp, 1.0, f"espelho do fictício: {why}" if rp.get("sim_id") == p["id"] else f"junto com a fictícia: {why}")
-            elif exact or why.startswith("venda em partes"):
+            elif exact or bm_fic or why.startswith("venda em partes"):
                 self._real_sell(rp, frac, f"junto com a fictícia: {why}")
         if exact and tw:
             # 0.32.160 (pedido do dono: "a real sempre prioridade antes em todas as ações"): na cópia exata a fictícia NÃO sai
@@ -2062,6 +2064,8 @@ class PumpFun:
         """Fictícia com a compra REAL do espelho ainda saindo (real ligada): a real tem prioridade (0.31.47)."""
         if p.get("real") or not getattr(self.cfg, "pump_real_mirror", True) or not getattr(self.cfg, "pump_real_enabled", False):
             return False
+        if p.get("origem") == "boostmig":                # 0.32.568: a fictícia do BOOST nunca espera a REAL
+            return False
         if p["mint"] not in self._real_buying:
             return False
         return not any(x.get("real") and x.get("sim_id") == p["id"] for x in self.positions())
@@ -2072,6 +2076,8 @@ class PumpFun:
         sim = next((x for x in self.positions() if x["id"] == real.get("sim_id") and not x.get("real")), None)
         if not sim or sim.get("sells") or not sim.get("tokens") or not real.get("tokens"):
             return
+        if sim.get("origem") == "boostmig" or real.get("origem") == "boostmig":
+            return                                       # 0.32.568: a fictícia do BOOST fica com a entrada dela
         sim_eff, real_eff = sim["sol_in"] / sim["tokens"], real["sol_in"] / real["tokens"]
         k = real_eff / sim_eff if sim_eff else 0
         if not k or (not 0.2 <= k <= 5 and not self.exact_on()):   # leitura estranha da real: não mexe na fictícia
@@ -2231,6 +2237,25 @@ class PumpFun:
         real = getattr(self, "real", None)
         if real is not None and hasattr(real, "disarm"):
             real.disarm(mint)
+
+    def _bm_link_sim(self, rp: dict) -> bool:
+        """0.32.568 (pedido do dono, 30/11: "a fictícia é a nossa estratégia; ela não espera a REAL"): no BOOST a fictícia entra na
+        hora da decisão, no preço dela, e a REAL só se liga a ela para SAIR junto — o preço e a hora da fictícia não mudam (a
+        diferença entre as duas mede o atraso e o preço a mais da REAL). Se a fictícia já fechou enquanto a REAL comprava, a
+        REAL vende logo. Devolve True se mandou vender."""
+        if rp.get("bm_own") or rp.get("sim_id") is not None:
+            return False
+        sim = next((x for x in self.positions() if x["mint"] == rp["mint"] and not x.get("real") and x.get("origem") == "boostmig"), None)
+        if sim:
+            rp["sim_id"] = sim["id"]
+            self._save_pos(rp)
+            return False
+        t0 = datetime.fromtimestamp(float(rp.get("open_t") or time.time()) - 600, timezone.utc).isoformat()
+        if any(not t.get("real") and t.get("mint") == rp["mint"] and t.get("origem") == "boostmig"
+               and str(t.get("closed_at") or "") >= t0 for t in self.trades(50)):
+            self._real_sell(rp, 1.0, "espelho: a fictícia do BOOST já tinha saído enquanto a compra REAL confirmava")
+            return True
+        return False
 
     def _bm_open_sim(self, mint: str) -> None:
         """0.32.400 (pedido do dono: "a real tem que entrar primeiro"): no BOOST com a REAL ligada a compra REAL sai primeiro; quando
@@ -5694,6 +5719,7 @@ class PumpFun:
             bought = True
             if bm_buy:
                 self.bm_real_note[mint] = {"estado": "entrou", "motivo": f"REAL comprou {spent:.4f} SOL", "t": time.time()}
+                self._bm_link_sim(p)                       # 0.32.568: só para sair junto; a fictícia não muda
             if it.get("sim_id") is not None:
                 self._align_to_real(p)
             if it.get("sim_id") is not None and not any(x["id"] == it["sim_id"] for x in self.positions()):
@@ -5857,8 +5883,8 @@ class PumpFun:
     def _sim_follow(self, rp: dict, frac: float, got: float, sold: float, why: str, full: bool) -> None:
         """0.32.160 (cópia exata): depois de cada venda REAL confirmada, a fictícia par vende a mesma parte no preço que a real
         conseguiu (mesmo resultado em SOL). A real decide e executa primeiro; a fictícia só acompanha."""
-        if rp.get("sim_id") is None or not (self.exact_on() or (rp.get("origem") == "boostmig" and not rp.get("bm_own"))):
-            return                                       # 0.32.400: no BOOST a fictícia sempre acompanha a REAL
+        if rp.get("sim_id") is None or not self.exact_on() or rp.get("origem") == "boostmig":
+            return                                       # 0.32.568: no BOOST a fictícia não acompanha a REAL (sai sozinha)
         sim = next((x for x in self.positions() if x["id"] == rp["sim_id"] and not x.get("real")), None)
         if not sim or not sim.get("tokens_left"):
             return

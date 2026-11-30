@@ -2107,16 +2107,12 @@ class PumpHub:
                     except Exception:
                         pass
                 if real and not own:
-                    # 0.32.400 (pedido do dono: "a real tem que entrar primeiro"): a REAL compra primeiro; a fictícia entra quando
-                    # a REAL terminar (com a mesma entrada dela). Se a REAL nem foi enviada, a fictícia entra agora.
-                    if rr.startswith("enviando") and hasattr(pf, "bm_sim_after"):
-                        pf.bm_sim_after[m] = {"auto": auto, "amt_sol": amt, "pos_rules": rules, "t": now}
-                        sim = "comprou (depois da REAL)"
-                        later = True
-                    else:
-                        r2 = pf.manual_buy(m, t=now, auto=auto, origem="boostmig", target="sim", amt_sol=amt, pos_rules=rules)
-                        sim = str(r2.get("sim") or "")
-                        r = {**r2, "real": rr}
+                    # 0.32.568 (pedido do dono, 30/11: "a fictícia é a nossa estratégia; mesmo com a REAL ligada ela não espera a
+                    # REAL"): a compra REAL sai primeiro (tarefa já criada) e a fictícia entra AGORA, no preço da decisão — nunca
+                    # mais espera a REAL nem copia o preço dela (0.32.400 fazia isso e escondia o atraso e o preço a mais da REAL)
+                    r2 = pf.manual_buy(m, t=now, auto=auto, origem="boostmig", target="sim", amt_sol=amt, pos_rules=rules)
+                    sim = str(r2.get("sim") or "")
+                    r = {**r2, "real": rr}
                 if real and leg == "sim" and not own and hasattr(pf, "bm_real_note"):
                     # 0.32.398: a coluna "Você" mostra também o que aconteceu com a REAL (enviada, recusada e por quê)
                     pf.bm_real_note[m] = ({"estado": "esperar", "motivo": "compra REAL enviada, aguardando confirmar", "t": now}

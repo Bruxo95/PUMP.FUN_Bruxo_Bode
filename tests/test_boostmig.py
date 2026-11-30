@@ -531,10 +531,11 @@ def test_boost_ignora_as_regras_de_fora(tmp_path):
     assert pf.smart_exit(f, now + 4000) is None                # dev vendeu / parado não vendem o BOOST
 
 
-def test_real_entra_primeiro_e_sai_primeiro(tmp_path):
-    """0.32.400 (dono, HELI 20/11 23:58: "a real tem que entrar primeiro… entra e sai quando for para sair"): no BOOST a compra
-    REAL sai primeiro e a fictícia entra quando ela termina, com a entrada da REAL; na saída a REAL vende primeiro e a
-    fictícia acompanha no preço que a REAL conseguiu."""
+def test_ficticia_nao_espera_a_real(tmp_path):
+    """0.32.568 (pedido do dono, 30/11: "a fictícia é a nossa estratégia; mesmo com a REAL ligada a fictícia não espera a REAL";
+    antes, 0.32.400, ela esperava e copiava o preço da REAL e escondia o atraso): a compra REAL sai primeiro e a fictícia entra
+    na MESMA volta, no preço da decisão; quando a REAL confirma, só se liga à fictícia para sair junto (preço e hora da fictícia
+    não mudam). Na saída a REAL vende primeiro e a fictícia sai na hora, no preço dela."""
     pf = _pf(tmp_path)
     pf.role = "admin"
     now = time.time()
@@ -547,12 +548,14 @@ def test_real_entra_primeiro_e_sai_primeiro(tmp_path):
     b = pronto(bm, M, now - 60, now)
     run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
     assert b["users"]["u1"]["estado"] == "entrou"
-    assert not [p for p in pf.positions() if p["mint"] == M]           # a fictícia ainda não entrou: espera a REAL
+    sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]      # a fictícia entrou na hora
+    px0, t0 = sp["price_in"], sp["open_t"]
+    assert not pf.bm_sim_after
     it = pf._rq.get_nowait()[1]
 
     class Real:
         async def buy(self, mint, amt, other=False):
-            return {"ok": True, "sol_spent": 0.05, "tokens": 0.04, "signature": "sig"}   # REAL pagou 1,25 (a observação estava em 1,05)
+            return {"ok": True, "sol_spent": 0.05, "tokens": 0.04, "signature": "sig"}   # REAL pagou bem mais caro
 
         def today_loss(self, trades):
             return 0.0
@@ -560,20 +563,45 @@ def test_real_entra_primeiro_e_sai_primeiro(tmp_path):
     run(pf._real_buy_run(it))
     rp = [p for p in pf.positions() if p["mint"] == M and p.get("real")][0]
     sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]
-    assert rp["sim_id"] == sp["id"] and sp.get("entrou_com_a_real") and sp["open_t"] == rp["open_t"]
-    assert abs(sp["price_in"] / rp["price_in"] - 1) < 0.2               # a fictícia ficou com a entrada da REAL
+    assert rp["sim_id"] == sp["id"] and not sp.get("entrou_com_a_real")
+    assert sp["price_in"] == px0 and sp["open_t"] == t0                   # a fictícia NÃO copiou a REAL
     vendas = []
     pf._real_sell = lambda p, frac, why: vendas.append((p["id"], frac, why)) or True
-    pf.tokens[M].update(price=0.5, last_t=now + 5)                     # caiu: stop de 20%
+    pf.tokens[M].update(price=0.5e-6, last_t=now + 5)                  # caiu: stop de 20%
     pf._check_stops(M, now + 5)
     assert vendas and vendas[0][0] == rp["id"]                         # a REAL vende primeiro…
-    sp = [p for p in pf.positions() if p["id"] == sp["id"]][0]
-    assert sp.get("exit_follow")                                       # …e a fictícia espera a venda REAL
-    pf._sim_follow(rp, 1.0, 0.024, 0.04, "stop", True)                 # REAL vendeu: a fictícia sai no preço dela
-    assert not [p for p in pf.positions() if p["id"] == sp["id"]]
+    assert not [p for p in pf.positions() if p["id"] == sp["id"]]      # …e a fictícia já saiu, no preço dela
     tr = [t for t in pf.trades(10) if t.get("mint") == M and not t.get("real")][0]
-    assert abs(tr["sol_out"] - 0.024) < 0.003
-    assert tr.get("sinal") is not None                                  # 0.32.423: tempo no positivo × negativo no trade
+    assert tr.get("sinal") is not None
+
+
+def test_real_que_confirma_depois_da_ficticia_sair_vende_logo(tmp_path):
+    """0.32.568: a fictícia pode sair enquanto a REAL ainda confirma; a REAL não fica sozinha — vende logo."""
+    pf = _pf(tmp_path)
+    pf.role = "admin"
+    now = time.time()
+    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "pool": "pumpswap"}
+    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_real=True, pump_real_mirror=False, pump_auto_real=False)).items():
+        setattr(pf.cfg, k, v)
+    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
+    pronto(bm, M, now - 60, now)
+    run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
+    it = pf._rq.get_nowait()[1]
+    sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]
+    pf._sell(sp, 1.0, 1.2e-6, "teste", now + 1)
+    assert not [p for p in pf.positions() if p["mint"] == M]
+
+    class Real:
+        async def buy(self, mint, amt, other=False):
+            return {"ok": True, "sol_spent": 0.05, "tokens": 50000, "signature": "sig"}
+
+        def today_loss(self, trades):
+            return 0.0
+    pf.real = Real()
+    vendas = []
+    pf._real_sell = lambda p, frac, why: vendas.append(why) or True
+    run(pf._real_buy_run(it))
+    assert vendas and "já tinha saído" in vendas[0]
 
 
 def test_sem_execucao_real_a_ficticia_entra_na_hora(tmp_path):
