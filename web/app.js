@@ -5090,7 +5090,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     m = String(m || "");
     const sym = (m.match(/\] compra (\S+)/) || [])[1] || "o token", p = m.match(/(?:cota[çc][ãa]o|pre[çc]o j[áa]) ([0-9]+)%/i);
     return "A REAL não comprou " + sym + " porque o preço já estava " + (p ? p[1] + "% " : "") + "acima do limite" +
-      (/limite/i.test(m) ? " da decisão do BOOST" : " (slippage)") + "." + (/tentar de novo|tentando/i.test(m) ? " Vai tentar de novo quando o preço voltar ao limite (até 50% do BOOST)." : "");
+      (/limite/i.test(m) ? " da decisão do BOOST" : " (slippage)") + "." + (/tentar de novo|tentando/i.test(m) ? " Vai tentar de novo se o preço voltar ao da 1ª tentativa ou abaixo, com as compras subindo (até 25% do BOOST)." : "");
   }
   function classify(m) {
     m = String(m || "");

@@ -2266,9 +2266,9 @@ class PumpFun:
     BM_RETRY_RE = ("limite", "6001", "slippage", "preço já")
 
     def _bm_retry_keep(self, mint: str, it: dict) -> bool:
-        """0.32.572 (pedido do dono, 30/11 12:23: "se passar o valor vai ficar tentando entrar no valor de entrada até os 50% do
-        BOOST"): a compra REAL do BOOST recusada por PREÇO (limite da decisão ou slippage) não desiste — fica guardada e o BOOST
-        tenta de novo quando o preço voltar até o limite, até 50% do BOOST e enquanto as compras do token estiverem subindo
+        """0.32.571 (pedido do dono, 30/11 12:23: "se passar o valor vai ficar tentando entrar no valor de entrada"): a compra REAL
+        do BOOST recusada por PREÇO (limite da decisão ou slippage) não desiste — fica guardada e o BOOST tenta de novo quando o
+        preço voltar ao da 1ª tentativa ou abaixo (0.32.573), até 25% do BOOST e enquanto as compras do token estiverem subindo
         (`PumpHub._bm_retry_tick`). Conta as tentativas ok e não ok. Devolve True se ficou para tentar de novo."""
         rules = it.get("pos_cfg") or {}
         why = str((self.bm_real_note.get(mint) or {}).get("motivo") or "")
@@ -2278,7 +2278,7 @@ class PumpFun:
         rt["n_no"] += 1
         rt["last_t"], rt["why"] = time.time(), why
         self.bm_real_note[mint] = {"estado": "esperar", "t": time.time(),
-                                   "motivo": f"tentando de novo até 50% do BOOST · {rt['n_no']} tentativa(s): 0 ok, {rt['n_no']} não ok · {why}"}
+                                   "motivo": f"tentando de novo até 25% do BOOST · {rt['n_no']} tentativa(s): 0 ok, {rt['n_no']} não ok · {why}"}
         return True
 
     def bm_retry_stop(self, mint: str, why: str) -> None:

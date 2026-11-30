@@ -633,7 +633,7 @@ def test_real_segue_a_ficticia_desligado_sai_pelos_stops_dela(tmp_path):
     assert vendas and vendas[0][0] == rp["id"]
 
 
-def test_real_recusada_por_preco_tenta_de_novo_ate_50_por_cento(tmp_path):
+def test_real_recusada_por_preco_tenta_de_novo_ate_25_por_cento(tmp_path):
     """0.32.572 (pedido do dono, 30/11 12:23/12:24): a REAL recusada pelo limite de preço fica tentando entrar no valor de entrada
     até 50% do BOOST, conta as tentativas ok e não ok e para se as compras do token pararem de subir."""
     pf = _pf(tmp_path)
@@ -665,12 +665,12 @@ def test_real_recusada_por_preco_tenta_de_novo_ate_50_por_cento(tmp_path):
     run(pf._real_buy_run(it))
     assert M in pf.bm_retry and not [p for p in pf.positions() if p["mint"] == M]      # não desistiu e a fictícia espera
     assert "1 tentativa(s): 0 ok, 1 não ok" in pf.bm_real_note[M]["motivo"]
-    mx = it["pos_cfg"]["bm_max_px"]
-    b["samples"].append([now + 3, mx * 1.2])                           # preço acima do limite: espera
+    mx = it["pos_cfg"]["bm_dec_px"]                                    # 0.32.573: preço da 1ª tentativa (decisão)
+    b["samples"].append([now + 3, mx * 1.02])                          # 2% acima da 1ª tentativa (dentro do limite): ainda espera
     b["buys_m5"] = 110
     PumpHub._bm_retry_tick(hub, pf, now + 3)
-    assert "esperando o preço voltar" in pf.bm_real_note[M]["motivo"] and pf._rq.empty()
-    b["samples"].append([now + 6, mx * 0.99])                          # voltou até o limite: tenta de novo
+    assert "esperando o preço voltar ao da 1ª tentativa" in pf.bm_real_note[M]["motivo"] and pf._rq.empty()
+    b["samples"].append([now + 6, mx])                                 # voltou ao preço da 1ª tentativa: tenta de novo
     b["buys_m5"] = 120
     PumpHub._bm_retry_tick(hub, pf, now + 6)
     run(pf._real_buy_run(pf._rq.get_nowait()[1]))
@@ -697,5 +697,5 @@ def test_tentativas_param_quando_as_compras_param_de_subir_ou_no_meio_do_boost(t
     assert M not in pf.bm_retry and "pararam de subir" in pf.bm_real_note[M]["motivo"]
     assert "2 tentativa(s): 0 ok, 2 não ok" in pf.bm_real_note[M]["motivo"] and pf.bm_sim_note[M].startswith("não entrou")
     pf.bm_retry[M] = {"it": {"pos_cfg": {"bm_max_px": 1e-6}}, "n_no": 1, "t0": now, "hist": []}
-    PumpHub._bm_retry_tick(hub, pf, b["t0"] + 0.51 * 300)              # passou de 50% do BOOST
-    assert M not in pf.bm_retry and "50%" in pf.bm_real_note[M]["motivo"]
+    PumpHub._bm_retry_tick(hub, pf, b["t0"] + 0.26 * 300)              # 0.32.573: passou de 25% do BOOST
+    assert M not in pf.bm_retry and "25%" in pf.bm_real_note[M]["motivo"]

@@ -1971,7 +1971,7 @@ class PumpHub:
         except Exception as e:                          # nunca para o BOOST
             log.warning("boost (compra armada): %s", str(e)[:160])
 
-    BM_RETRY_MAX_PROG = 50.0          # 0.32.572: tenta de novo até 50% do BOOST
+    BM_RETRY_MAX_PROG = 25.0          # 0.32.571: tenta de novo até 50% do BOOST; 0.32.573 (dono): até 25%
     BM_RETRY_RISE_S = 10.0            # compras do token comparadas com 10 s antes
     BM_RETRY_GAP_S = 2.0              # no mínimo 2 s entre duas tentativas
 
@@ -1999,14 +1999,16 @@ class PumpHub:
             if m in pf._real_buying or now - float(rt.get("last_t") or 0) < PumpHub.BM_RETRY_GAP_S:
                 continue
             sm = b.get("samples") or []
-            mx = float((rt["it"].get("pos_cfg") or {}).get("bm_max_px") or 0)
+            pc = rt["it"].get("pos_cfg") or {}
+            # 0.32.573 (pedido do dono, 30/11 12:56): só reenvia com o preço IGUAL ou ABAIXO do da 1ª tentativa (o preço da decisão)
+            ref = float(pc.get("bm_dec_px") or 0) or float(pc.get("bm_max_px") or 0)
             px = float(sm[-1][1]) if sm else 0.0
-            if not mx or not px:
+            if not ref or not px:
                 continue
-            if px > mx:
+            if px > ref:
                 pf.bm_real_note[m] = {"estado": "esperar", "t": now, "motivo": (
-                    f"esperando o preço voltar até o limite (agora +{(px / mx - 1) * 100:.0f}% acima) · {rt['n_no']} tentativa(s): "
-                    f"0 ok, {rt['n_no']} não ok · tenta até {PumpHub.BM_RETRY_MAX_PROG:.0f}% do BOOST")}
+                    f"esperando o preço voltar ao da 1ª tentativa (agora +{(px / ref - 1) * 100:.0f}% acima) · {rt['n_no']} tentativa(s): "
+                    f"0 ok, {rt['n_no']} não ok · tenta até {PumpHub.BM_RETRY_MAX_PROG:.0f}% do BOOST, com as compras subindo")}
                 continue
             pf.bm_retry_send(m)
 
