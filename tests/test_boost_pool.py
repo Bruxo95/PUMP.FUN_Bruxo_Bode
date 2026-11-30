@@ -54,7 +54,7 @@ def test_preco_do_pool_vira_leitura_da_observacao_sem_jupiter():
     run(bm._pool_find(now))
     assert b["vaults"]["base"] == VB
     run(bm._pool_prices(now + 1))
-    assert calls == [[VB, VQ]] and b["px_src"] == "pool (blockchain)"
+    assert calls == [[VB, VQ, POOL]] and b["px_src"] == "pool (blockchain)"   # 0.32.576: + a conta do pool (virtual_quote)
     assert abs(b["samples"][-1][1] - 90 / 200_000_000) < 1e-15
     run(bm._pool_prices(now + 1.5))                       # antes de 1,5 s não consulta de novo
     assert len(calls) == 1

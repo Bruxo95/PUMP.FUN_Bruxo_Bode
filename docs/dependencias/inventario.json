@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-11-30",
     "timezone": "Europe/Dublin",
-    "repository_reference": "23840274b28d289c3d0435b4dfd0c9561716dd4f",
-    "application_version": "0.32.575 · 2026-11-30 · BOOST: limite de preço da REAL na mesma régua da Jupiter",
+    "repository_reference": "ece300ce7c7cc713aaf8c053246001b4d57d0485",
+    "application_version": "0.32.576 · 2026-11-30 · BOOST: preço do pool com o virtual_quote_reserves da PumpSwap",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "f7f96caaa965d96783f296c44c2cf351d9a3fbf174891481d39e503d14cc2bdb",
+      "app/version.py": "bafba277ad68a90f822c04ebeedb586cec3eb882639b5e71ca88538a29c4e9b6",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "39dd92330cbcecfffcaef1f97d84cae198de1502f26568500641b5ce35a85cbd"
+  "pdf_sha256": "b5822ae4c99ba02690bc712d7e05742c4638572a013f43858fefa994619c2f8c"
 }

@@ -141,6 +141,22 @@ def vaults_from_tx(tx: dict | None, mint: str) -> dict | None:
     return {"pool": owner, "base": ba, "quote": qa, "bd": bd, "qd": qd, "px": (qamt / 10 ** qd) / (bamt / 10 ** bd)}
 
 
+POOL_VQ_OFF = 245      # PumpSwap `Pool`: 8 (discriminador) + 1 + 2 + 6×32 + 8 + 32 + 1 + 1 → virtual_quote_reserves (i128)
+
+
+def pool_virtual_quote(acc: dict | None) -> int:
+    """0.32.576 (dono, 30/11: "preço fora 25%"): a PumpSwap cobra pelo saldo de SOL do pool MAIS o `virtual_quote_reserves`
+    da conta do pool (i128 com sinal: positivo em pool com boost, negativo com taxa guardada no pool — docs da pump.fun,
+    NEGATIVE_VIRTUAL_QUOTE_RESERVES e VIRTUAL_QUOTE_RESERVES_FEE_ADJUSTMENT). Conta antiga (mais curta) = 0."""
+    try:
+        raw = base64.b64decode(((acc or {}).get("data") or [""])[0])
+        if len(raw) < POOL_VQ_OFF + 16:
+            return 0
+        return int.from_bytes(raw[POOL_VQ_OFF:POOL_VQ_OFF + 16], "little", signed=True)
+    except Exception:
+        return 0
+
+
 def vault_amount(acc: dict | None) -> int | None:
     """Saldo de uma conta de token (getMultipleAccounts em base64): u64 nos bytes 64..72."""
     try:
@@ -1074,19 +1090,25 @@ class BoostMig:
         if not obs:
             return
         keys = []
-        for m in obs[:50]:
+        obs = obs[:33]                                   # 3 contas por token (até 99 numa consulta)
+        for m in obs:
             v = self.items[m]["vaults"]
-            keys += [v["base"], v["quote"]]
+            keys += [v["base"], v["quote"], v.get("pool") or v["quote"]]
         vals = await self._rpc(keys, "base64")
         if not vals:
             self.st["pool_falhou"] = self.st.get("pool_falhou", 0) + 1
             return
-        for i, m in enumerate(obs[:50]):
+        for i, m in enumerate(obs):
             b, v = self.items[m], self.items[m]["vaults"]
-            ba, qa = vault_amount(vals[2 * i] if 2 * i < len(vals) else None), vault_amount(vals[2 * i + 1] if 2 * i + 1 < len(vals) else None)
+            g = (lambda j: vals[j] if j < len(vals) else None)
+            ba, qa = vault_amount(g(3 * i)), vault_amount(g(3 * i + 1))
             if not ba or not qa:
                 continue
-            px = (qa / 10 ** v["qd"]) / (ba / 10 ** v["bd"])
+            # 0.32.576: preço = (saldo de SOL do pool + virtual_quote_reserves) ÷ saldo de token — a mesma conta que a PumpSwap faz
+            vq = pool_virtual_quote(g(3 * i + 2)) if v.get("pool") else 0
+            qe = qa + vq if qa + vq > 0 else qa
+            b["pool_vq"] = vq
+            px = (qe / 10 ** v["qd"]) / (ba / 10 ** v["bd"])
             b["pool_t"] = now
             # 0.32.543 (pedido do dono, HAKIMI 29/11: "regra de volume para os migrados"): volume em SOL lido do próprio pool — a soma
             # das mudanças do saldo de SOL do pool entre uma leitura e outra (a cada 1,5 s). Compra põe SOL no pool, venda tira; compra e
