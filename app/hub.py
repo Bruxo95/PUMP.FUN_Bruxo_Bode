@@ -1971,6 +1971,45 @@ class PumpHub:
         except Exception as e:                          # nunca para o BOOST
             log.warning("boost (compra armada): %s", str(e)[:160])
 
+    BM_RETRY_MAX_PROG = 50.0          # 0.32.572: tenta de novo até 50% do BOOST
+    BM_RETRY_RISE_S = 10.0            # compras do token comparadas com 10 s antes
+    BM_RETRY_GAP_S = 2.0              # no mínimo 2 s entre duas tentativas
+
+    def _bm_retry_tick(self, pf: PumpFun, now: float) -> None:
+        """0.32.572 (pedido do dono, 30/11 12:23/12:24): a compra REAL recusada por preço tenta de novo quando o preço voltar até
+        o limite da decisão, até 50% do BOOST e só enquanto as compras do token estiverem subindo (senão para). Sem rede."""
+        bm = self.bm
+        for m, rt in list((pf.bm_retry or {}).items()):
+            b = bm.items.get(m)
+            if not b:
+                pf.bm_retry_stop(m, "o token saiu do BOOST")
+                continue
+            prog = bm.progress(b, now)
+            if prog >= PumpHub.BM_RETRY_MAX_PROG:
+                pf.bm_retry_stop(m, f"o BOOST passou de {PumpHub.BM_RETRY_MAX_PROG:.0f}%")
+                continue
+            buys = int(b.get("buys_m5") or 0)
+            hist = rt.setdefault("hist", [])
+            hist.append((now, buys))
+            del hist[:-60]
+            old = [x for x in hist if x[0] <= now - PumpHub.BM_RETRY_RISE_S]
+            if old and buys <= old[-1][1]:
+                pf.bm_retry_stop(m, f"as compras do token pararam de subir ({old[-1][1]} → {buys} em 5 min)")
+                continue
+            if m in pf._real_buying or now - float(rt.get("last_t") or 0) < PumpHub.BM_RETRY_GAP_S:
+                continue
+            sm = b.get("samples") or []
+            mx = float((rt["it"].get("pos_cfg") or {}).get("bm_max_px") or 0)
+            px = float(sm[-1][1]) if sm else 0.0
+            if not mx or not px:
+                continue
+            if px > mx:
+                pf.bm_real_note[m] = {"estado": "esperar", "t": now, "motivo": (
+                    f"esperando o preço voltar até o limite (agora +{(px / mx - 1) * 100:.0f}% acima) · {rt['n_no']} tentativa(s): "
+                    f"0 ok, {rt['n_no']} não ok · tenta até {PumpHub.BM_RETRY_MAX_PROG:.0f}% do BOOST")}
+                continue
+            pf.bm_retry_send(m)
+
     async def _bm_user(self, uid: str, pf: PumpFun, now: float) -> None:
         from .boostmig import RealCfg
         bm = self.bm
@@ -1984,6 +2023,8 @@ class PumpHub:
         legs = ([("real", RealCfg(pf.cfg))] if own else []) + [("sim", pf.cfg)]
         if getattr(pf, "bm_real_note", None):
             pf.bm_real_note = {k: v for k, v in pf.bm_real_note.items() if now - float(v.get("t") or now) < 86400}
+        if getattr(pf, "bm_retry", None):
+            PumpHub._bm_retry_tick(self, pf, now)
         for m, b in list(bm.items.items()):
             uu = b.setdefault("users", {}).setdefault(uid, {})
             if real and hasattr(pf, "bm_arm"):
@@ -2108,12 +2149,17 @@ class PumpHub:
                     except Exception:
                         pass
                 if real and not own:
-                    # 0.32.568 (pedido do dono, 30/11: "a fictícia é a nossa estratégia; mesmo com a REAL ligada ela não espera a
-                    # REAL"): a compra REAL sai primeiro (tarefa já criada) e a fictícia entra AGORA, no preço da decisão — nunca
-                    # mais espera a REAL nem copia o preço dela (0.32.400 fazia isso e escondia o atraso e o preço a mais da REAL)
-                    r2 = pf.manual_buy(m, t=now, auto=auto, origem="boostmig", target="sim", amt_sol=amt, pos_rules=rules)
-                    sim = str(r2.get("sim") or "")
-                    r = {**r2, "real": rr}
+                    # 0.32.571 (pedido do dono, 30/11 12:19: "volte para entrar só quando a REAL entrar"): a REAL compra primeiro e
+                    # a fictícia só entra quando a REAL COMPRAR, com a mesma entrada dela; se a REAL não comprar (limite de preço,
+                    # falha), a fictícia também não entra. Se a REAL nem foi enviada, a fictícia entra agora (como na 0.32.400).
+                    if rr.startswith("enviando") and hasattr(pf, "bm_sim_after"):
+                        pf.bm_sim_after[m] = {"auto": auto, "amt_sol": amt, "pos_rules": rules, "t": now}
+                        sim = "entra quando a REAL comprar"
+                        later = True
+                    else:
+                        r2 = pf.manual_buy(m, t=now, auto=auto, origem="boostmig", target="sim", amt_sol=amt, pos_rules=rules)
+                        sim = str(r2.get("sim") or "")
+                        r = {**r2, "real": rr}
                 if real and leg == "sim" and not own and hasattr(pf, "bm_real_note"):
                     # 0.32.398: a coluna "Você" mostra também o que aconteceu com a REAL (enviada, recusada e por quê)
                     pf.bm_real_note[m] = ({"estado": "esperar", "motivo": "compra REAL enviada, aguardando confirmar", "t": now}
@@ -2577,6 +2623,9 @@ class PumpHub:
                 v["sua"] = {"estado": "entrou", "motivo": "entrou (do histórico salvo)"}
             if m in in_real and not (v.get("sua_real") or {}).get("estado"):
                 v["sua_real"] = {"estado": "entrou", "motivo": "REAL entrou (do histórico salvo)"}
+            sn = str((getattr(pf, "bm_sim_note", None) or {}).get(m) or "")
+            if sn.startswith("não entrou") and (v.get("sua") or {}).get("estado") == "entrou" and m not in in_sim:
+                v["sua"] = {**v["sua"], "estado": "fora", "motivo": sn}     # 0.32.571: a REAL não comprou → a fictícia também não
             if not (v.get("sua_real") or {}).get("estado") and v["sua"].get("estado") and real_off:
                 # 0.32.566 (dono, 29/11 22:00: PINKJAK e DOUBT "ENTROU" no cartão, mas a REAL não comprou): o cartão dizia só o que a
                 # FICTÍCIA fez; com o BOOST real desligado agora diz que a REAL ficou de fora e por quê

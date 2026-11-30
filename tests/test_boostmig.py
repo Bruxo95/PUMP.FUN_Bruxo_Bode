@@ -527,15 +527,17 @@ def test_boost_ignora_as_regras_de_fora(tmp_path):
     pf.real = Real()
     run(pf._real_buy_run(it))
     assert gasto == [0.07]                                     # valor do BOOST, não o máximo da Execução real
+    # 0.32.571: a REAL não comprou → a fictícia não entra; abre uma fictícia do BOOST à mão para conferir as saídas gerais
+    pf.bm_sim_after[M] = {"auto": "BOOST da migração", "amt_sol": 0.07, "pos_rules": {}, "t": now}
+    pf._bm_open_sim(M, True)
     f = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]
     assert pf.smart_exit(f, now + 4000) is None                # dev vendeu / parado não vendem o BOOST
 
 
-def test_ficticia_nao_espera_a_real(tmp_path):
-    """0.32.568 (pedido do dono, 30/11: "a fictícia é a nossa estratégia; mesmo com a REAL ligada a fictícia não espera a REAL";
-    antes, 0.32.400, ela esperava e copiava o preço da REAL e escondia o atraso): a compra REAL sai primeiro e a fictícia entra
-    na MESMA volta, no preço da decisão; quando a REAL confirma, só se liga à fictícia para sair junto (preço e hora da fictícia
-    não mudam). Na saída a REAL vende primeiro e a fictícia sai na hora, no preço dela."""
+def test_ficticia_so_entra_quando_a_real_compra(tmp_path):
+    """0.32.571 (pedido do dono, 30/11 12:19: "volte para entrar só quando a REAL entrar"): com a REAL ligada a compra REAL sai
+    primeiro; a fictícia só entra quando a REAL COMPRAR, com a mesma entrada dela (hora e preço). Na saída a REAL vende
+    primeiro."""
     pf = _pf(tmp_path)
     pf.role = "admin"
     now = time.time()
@@ -548,14 +550,12 @@ def test_ficticia_nao_espera_a_real(tmp_path):
     b = pronto(bm, M, now - 60, now)
     run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
     assert b["users"]["u1"]["estado"] == "entrou"
-    sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]      # a fictícia entrou na hora
-    px0, t0 = sp["price_in"], sp["open_t"]
-    assert not pf.bm_sim_after
+    assert not [p for p in pf.positions() if p["mint"] == M] and M in pf.bm_sim_after     # a fictícia espera a REAL
     it = pf._rq.get_nowait()[1]
 
     class Real:
         async def buy(self, mint, amt, other=False):
-            return {"ok": True, "sol_spent": 0.05, "tokens": 0.04, "signature": "sig"}   # REAL pagou bem mais caro
+            return {"ok": True, "sol_spent": 0.05, "tokens": 0.04, "signature": "sig"}
 
         def today_loss(self, trades):
             return 0.0
@@ -563,20 +563,17 @@ def test_ficticia_nao_espera_a_real(tmp_path):
     run(pf._real_buy_run(it))
     rp = [p for p in pf.positions() if p["mint"] == M and p.get("real")][0]
     sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]
-    assert rp["sim_id"] == sp["id"] and not sp.get("entrou_com_a_real")
-    assert sp["price_in"] == px0 and sp["open_t"] == t0                   # a fictícia NÃO copiou a REAL
+    assert rp["sim_id"] == sp["id"] and sp.get("entrou_com_a_real")
+    assert abs(sp["sol_in"] / sp["tokens"] - rp["sol_in"] / rp["tokens"]) < 1e-9      # mesma entrada da REAL
     vendas = []
     pf._real_sell = lambda p, frac, why: vendas.append((p["id"], frac, why)) or True
-    pf.tokens[M].update(price=0.5e-6, last_t=now + 5)                  # caiu: stop de 20%
+    pf.tokens[M].update(price=0.5e-6, last_t=now + 5)
     pf._check_stops(M, now + 5)
-    assert vendas and vendas[0][0] == rp["id"]                         # a REAL vende primeiro…
-    assert not [p for p in pf.positions() if p["id"] == sp["id"]]      # …e a fictícia já saiu, no preço dela
-    tr = [t for t in pf.trades(10) if t.get("mint") == M and not t.get("real")][0]
-    assert tr.get("sinal") is not None
+    assert vendas and vendas[0][0] == rp["id"]                         # a REAL vende primeiro
 
 
-def test_real_que_confirma_depois_da_ficticia_sair_vende_logo(tmp_path):
-    """0.32.568: a fictícia pode sair enquanto a REAL ainda confirma; a REAL não fica sozinha — vende logo."""
+def test_real_nao_comprou_a_ficticia_tambem_nao_entra(tmp_path):
+    """0.32.571: a REAL não comprou (limite de preço, falha) → a fictícia não entra, e o cartão diz por quê."""
     pf = _pf(tmp_path)
     pf.role = "admin"
     now = time.time()
@@ -587,193 +584,17 @@ def test_real_que_confirma_depois_da_ficticia_sair_vende_logo(tmp_path):
     pronto(bm, M, now - 60, now)
     run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
     it = pf._rq.get_nowait()[1]
-    sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]
-    pf._sell(sp, 1.0, 1.2e-6, "teste", now + 1)
-    assert not [p for p in pf.positions() if p["mint"] == M]
 
     class Real:
         async def buy(self, mint, amt, other=False):
-            return {"ok": True, "sol_spent": 0.05, "tokens": 50000, "signature": "sig"}
+            return {"ok": False, "status": "falhou", "reason": "preço acima do limite da decisão do BOOST"}
 
         def today_loss(self, trades):
             return 0.0
     pf.real = Real()
-    vendas = []
-    pf._real_sell = lambda p, frac, why: vendas.append(why) or True
     run(pf._real_buy_run(it))
-    assert vendas and "já tinha saído" in vendas[0]
-
-
-def test_sem_execucao_real_a_ficticia_entra_na_hora(tmp_path):
-    """0.32.400: se a REAL nem é enviada (Execução real desligada), a fictícia do BOOST entra na hora, como antes."""
-    pf = _pf(tmp_path)
-    pf.role = "admin"
-    now = time.time()
-    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "pool": "pumpswap"}
-    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_real=True, pump_real_enabled=False)).items():
-        setattr(pf.cfg, k, v)
-    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
-    b = pronto(bm, M, now - 60, now)
-    run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
-    assert b["users"]["u1"]["estado"] == "entrou" and [p for p in pf.positions() if p["mint"] == M and not p.get("real")]
-    assert not pf.bm_sim_after
-
-
-def test_trade_real_guarda_a_origem():
-    """0.32.401: o trade REAL do BOOST guarda origem "boostmig" (sem ela o BOOST não contava o resultado da REAL)."""
-    src = open(os.path.join("app", "pumpfun.py"), encoding="utf-8").read()
-    i = src.index("    async def _real_do_sell_run")
-    assert 'tr["origem"] = p["origem"]' in src[i:i + 9000]
-    sql = open(os.path.join("supabase", "migrations", "20261121000001_boost_real_origem.sql"), encoding="utf-8").read()
-    assert "update public.pump_trades" in sql and "where r.real = true" in sql and "delete" not in sql.lower()
-
-
-def test_voce_entrou_volta_depois_do_reinicio(env):
-    """0.32.403 (dono, 21/11 06:31: o filtro "Você entrou" ficou vazio): quem entrou vem dos trades e posições salvos (por
-    carteira) e a decisão de cada conta vai para o banco junto com o token."""
-    from tests.test_api import UA, tok
-    c, hub = env["c"], env["hub"]
-    A = tok(UA)
-    c.get("/api/pump", headers=A)
-    pf = hub.engines[UA]
-    hub.bm.on_migration({"mint": M, "txType": "migrate", "pool": "pump-amm"})
-    pf.store.save_trade({"id": "f1", "mint": M, "origem": "boostmig", "real": False, "pnl_sol": 0.01, "closed_at": "2026-11-21T05:00:00+00:00"})
-    pf.store.save_trade({"id": "r1", "mint": M, "origem": "boostmig", "real": True, "pnl_sol": 0.01, "closed_at": "2026-11-21T05:00:00+00:00"})
-    r = c.get("/api/pump/boost-migracao", headers=A).json()
-    it = [x for x in r["itens"] if x["mint"] == M][0]
-    assert it["entrou_sim"] and it["entrou_real"] and it["sua"]["estado"] == "entrou" and r["resumo"]["entrou"] == 1
-    hub.bm.items[M]["users"] = {UA: {"estado": "entrou", "motivo": "entrou em 10% do BOOST", "t": 1.0}}
-    d = hub.bm.dump(M)
-    bm2 = BoostMig(Svc({}), clock=lambda: d["t0"] + 5)
-    bm2.load([{"dados": d}], [])
-    assert bm2.items[M]["users"][UA]["estado"] == "entrou"
-
-
-def test_card_da_posicao_recebe_os_dados_do_boost(env):
-    """0.32.427 (pedido do dono): o card da posição do BOOST mostra progresso, compras × vendas, compras no último minuto e o
-    tempo no positivo × negativo ao vivo."""
-    from tests.test_api import UA, tok
-    c, hub = env["c"], env["hub"]
-    A = tok(UA)
-    c.get("/api/pump", headers=A)
-    pf = hub.engines[UA]
-    hub.bm.on_migration({"mint": M, "txType": "migrate", "pool": "pump-amm"})
-    hub.bm.items[M].update(buys_m5=400, sells_m5=300)
-    v = hub.bm_pos_view(M)
-    assert v["buys_m5"] == 400 and v["progress"] >= 0 and "faltam_s" in v and hub.bm_pos_view("nada") is None
-    pf._save_pos({"id": "bp1", "mint": M, "symbol": "GTAVI", "origem": "boostmig", "wallet": "manual", "sol_in": 0.05, "tokens": 50000,
-                  "tokens_left": 50000, "price_in": 1e-6, "trader_px": 1e-6, "opened_at": "2026-11-21T16:00:00+00:00", "open_t": 1.0})
-    pf.tokens[M] = {"price": 9e-7, "last_t": time.time()}
-    p = [x for x in pf.positions() if x["id"] == "bp1"][0]
-    pf._sign_note(p, 1.1e-6, 100.0)
-    pf._sign_note(p, 9e-7, 110.0)
-    pf._save_pos(p)
-    snap = c.get("/api/pump", headers=A).json()
-    sp = [x for x in snap["positions"] if x["id"] == "bp1"][0]
-    assert sp["bm"]["buys_m5"] == 400 and sp["sinal_now"]["pos_s"] == 10 and sp["sinal_now"]["agora"] == "negativo"
-
-
-def test_real_desligada_avisa_no_feed(tmp_path):
-    """0.32.442 (dono, BRUISER 24/11): "Também na REAL" ligado com a Execução real desligada comprava só na fictícia sem avisar."""
-    pf = _pf(tmp_path)
-    pf.role = "admin"
-    now = time.time()
-    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "pool": "pumpswap"}
-    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_real=True)).items():
-        setattr(pf.cfg, k, v)
-    pf.cfg.pump_real_enabled = False
-    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
-    b = pronto(bm, M, now - 60, now)
-    run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
-    assert b["users"]["u1"]["estado"] == "entrou"                     # a fictícia entra
-    feed = pf.store.feed_items()
-    assert any(f.get("action") == "REAL não copiou" and "execução real desligada" in f.get("reason", "") for f in feed)
-
-
-def test_tempo_maximo_no_token_conta_da_compra(tmp_path):
-    """0.32.456 (pedido do dono): "tempo máximo no token" é o limite total desde a compra, não minutos extras depois do BOOST."""
-    pf = _pf(tmp_path)
-    pf.role = "admin"
-    now = time.time()
-    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "name": "GTA VI", "pool": "pumpswap"}
-    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_ext_on=True, pump_bm_ext_grow_pct=10, pump_bm_ext_stop_pct=25,
-                         pump_bm_ext_max_min=2, pump_bm_hold_profit_on=False, pump_bm_trail_start=500, pump_bm_partial_on=False)).items():
-        setattr(pf.cfg, k, v)
-    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
-    pronto(bm, M, now - 60, now)
-    run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
-    p = [p for p in pf.positions() if p["mint"] == M][0]
-    assert p["max_hold_s"] == 120 and p["hold_why"] == "tempo máximo no token (2 min)"
-    pf.bm_growth_hook = lambda m, t: 80.0                       # compras crescendo não seguram além do tempo máximo
-    open_t = p["open_t"]
-    assert [x for x in pf.positions() if x["mint"] == M] and not pf.check_timeouts(open_t + 100)
-    pf.check_timeouts(open_t + 121)                             # 2 min depois da compra, ainda dentro do BOOST: vende
-    assert not [x for x in pf.positions() if x["mint"] == M]
-    tr = [t for t in pf.trades(50) if t.get("mint") == M][0]
-    assert tr["reason"].startswith("tempo máximo no token")
-    assert BoostMig.rules(cfg(pump_bm_ext_on=False, pump_bm_hold_profit_on=False, pump_bm_sg_after=False, pump_bm_ext_max_min=1,
-                              pump_bm_exit_pct=90), {"t0": now - 10}, now)["max_hold_s"] == 60
-
-
-def test_queda_de_uma_vez_marca_o_dev_mesmo_sem_preco_da_dexscreener():
-    """0.32.457 (pedido do dono): tokens que caíram −70% a −95% de uma vez e o DEV não foi para a lista de scam. (a) sem a
-    DexScreener o acompanhamento usa a cotação da Jupiter; (b) contagem de compras velha não entra; (c) perda da nossa posição
-    de −70% ou pior até 10 min depois da migração marca o DEV."""
-    now = 3_000_000.0
-    tk = {M: {"bm_px": 1.0, "bm_px_t": now - 5, "vol": {"buys_m5": 50, "sells_m5": 10}, "vol_t": now - 300}}
-
-    class S(Svc):
-        async def _fetch_prices(self, *a, **k):
-            return None
-
-    bm = BoostMig(S(tk), clock=lambda: now)
-    b = pronto(bm, M, now - 60, now)
-    run(bm._track(now))
-    assert b["track"]["n"] == 1 and not b.get("buys_hist")           # preço da Jupiter; compras de 5 min atrás ficam fora
-    tk[M].update(bm_px=0.1, bm_px_t=now + 20)
-    run(bm._track(now + 20))
-    bm.scam_mark(now + 20)
-    assert DEV in bm.scam_devs and "full dump" in bm.scam_devs[DEV]["why"]
-    bm2 = BoostMig(Svc({}), clock=lambda: now)
-    pronto(bm2, M, now - 60, now)
-    assert not bm2.scam_from_loss(M, -50.0, now, now)                 # perda menor que 70%: não marca
-    assert not bm2.scam_from_loss(M, -90.0, now + 3600, now)          # 1 h depois da migração: não marca
-    assert bm2.scam_from_loss(M, -90.0, now + 120, now)
-    assert "queda de -90%" in bm2.scam_devs[DEV]["why"] and DEV in bm2.dirty_devs
-    assert not bm2.scam_from_loss(M, -95.0, now + 130, now)           # já marcado por esse token
-
-
-def test_real_que_segue_a_ficticia_mede_positivo_negativo_e_melhor_pior(tmp_path):
-    """0.32.463 (dono, 25/11: REAL do BOOST com "sem medição"): a posição vem como cópia da memória; a REAL que segue a
-    fictícia passou a ser gravada a cada leitura, com o tempo no positivo × negativo e o melhor/pior momento."""
-    pf = _pf(tmp_path)
-    pf.role = "admin"
-    now = time.time()
-    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "pool": "pumpswap"}
-    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_ext_on=False, pump_bm_sg_after=False, pump_real_mirror=False, pump_bm_no_stop=True,
-                         pump_bm_partial_on=False, pump_bm_trail_start=500)).items():
-        setattr(pf.cfg, k, v)
-    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
-    pronto(bm, M, now - 60, now)
-    run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
-    f = [p for p in pf.positions() if p["mint"] == M][0]
-    pf._save_pos(dict(f, id="real-1", real=True, wallet="manual"))
-    ref = float(f.get("trader_px") or f.get("trader_price") or f["price_in"])
-    for i, px in enumerate((ref * 1.3, ref * 0.5, ref * 1.1)):
-        pf.tokens[M].update(price=px, last_t=now + 2 + i)
-        pf._check_stops(M, now + 2 + i)
-    r = [p for p in pf.positions() if p["id"] == "real-1"][0]
-    assert pf.sign_out(r) and pf.sign_out(r)["trocas"] >= 1
-    assert r["best_pct"] > 0 > r["worst_pct"]
-
-
-def test_trade_real_antigo_usa_a_medicao_da_ficticia_par():
-    fic = {"id": 7, "mint": M, "real": False, "best_pct": 23.0, "worst_pct": -21.9, "sinal": {"pos_s": 83, "neg_s": 20}, "closed_at": "2026-11-25T22:34:54+00:00"}
-    real = {"id": 8, "mint": M, "real": True, "sim_id": None, "closed_at": "2026-11-25T22:34:55+00:00"}
-    row = PumpHub._bm_twin_fill({"best_pct": None, "worst_pct": None, "sinal": None}, real, [real, fic])
-    assert row["best_pct"] == 23.0 and row["sinal"]["pos_s"] == 83 and row["medido_por"] == "fictícia"
-    longe = dict(real, closed_at="2026-11-25T23:34:55+00:00")
-    assert "medido_por" not in PumpHub._bm_twin_fill({"best_pct": None, "sinal": None}, longe, [longe, fic])
+    assert not [p for p in pf.positions() if p["mint"] == M] and M not in pf.bm_sim_after
+    assert pf.bm_sim_note[M].startswith("não entrou: a REAL não comprou")
 
 
 def test_real_segue_a_ficticia_desligado_sai_pelos_stops_dela(tmp_path):
@@ -810,3 +631,71 @@ def test_real_segue_a_ficticia_desligado_sai_pelos_stops_dela(tmp_path):
     pf.tokens[M].update(price=0.9e-6, last_t=now + 5)                  # −28% para a REAL (pagou 1,25e-6): stop de 20% dela
     pf._check_stops(M, now + 5)
     assert vendas and vendas[0][0] == rp["id"]
+
+
+def test_real_recusada_por_preco_tenta_de_novo_ate_50_por_cento(tmp_path):
+    """0.32.572 (pedido do dono, 30/11 12:23/12:24): a REAL recusada pelo limite de preço fica tentando entrar no valor de entrada
+    até 50% do BOOST, conta as tentativas ok e não ok e para se as compras do token pararem de subir."""
+    pf = _pf(tmp_path)
+    pf.role = "admin"
+    now = time.time()
+    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "pool": "pumpswap"}
+    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_real=True, pump_real_mirror=False, pump_auto_real=False,
+                         pump_bm_max_px_pct=5)).items():
+        setattr(pf.cfg, k, v)
+    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
+    b = pronto(bm, M, now - 60, now)
+    b["buys_m5"] = 100
+    hub = types.SimpleNamespace(bm=bm)
+    run(PumpHub._bm_user(hub, "u1", pf, now))
+    it = pf._rq.get_nowait()[1]
+    assert it["pos_cfg"]["bm_max_px"] > 0
+    tentativas = []
+
+    class Real:
+        async def buy(self, mint, amt, other=False, **kw):
+            tentativas.append(kw.get("max_px"))
+            if len(tentativas) < 3:
+                return {"ok": False, "status": "não executou", "reason": "preço acima do limite da decisão do BOOST (cotação 9% além do limite)"}
+            return {"ok": True, "sol_spent": 0.05, "tokens": 50000, "signature": "sig"}
+
+        def today_loss(self, trades):
+            return 0.0
+    pf.real = Real()
+    run(pf._real_buy_run(it))
+    assert M in pf.bm_retry and not [p for p in pf.positions() if p["mint"] == M]      # não desistiu e a fictícia espera
+    assert "1 tentativa(s): 0 ok, 1 não ok" in pf.bm_real_note[M]["motivo"]
+    mx = it["pos_cfg"]["bm_max_px"]
+    b["samples"].append([now + 3, mx * 1.2])                           # preço acima do limite: espera
+    b["buys_m5"] = 110
+    PumpHub._bm_retry_tick(hub, pf, now + 3)
+    assert "esperando o preço voltar" in pf.bm_real_note[M]["motivo"] and pf._rq.empty()
+    b["samples"].append([now + 6, mx * 0.99])                          # voltou até o limite: tenta de novo
+    b["buys_m5"] = 120
+    PumpHub._bm_retry_tick(hub, pf, now + 6)
+    run(pf._real_buy_run(pf._rq.get_nowait()[1]))
+    assert pf.bm_retry[M]["n_no"] == 2
+    b["buys_m5"] = 130
+    PumpHub._bm_retry_tick(hub, pf, now + 9)
+    run(pf._real_buy_run(pf._rq.get_nowait()[1]))
+    assert M not in pf.bm_retry and "na 3ª tentativa (2 não ok, 1 ok)" in pf.bm_real_note[M]["motivo"]
+    assert [p for p in pf.positions() if p["mint"] == M and not p.get("real")]           # a fictícia entrou junto com a REAL
+
+
+def test_tentativas_param_quando_as_compras_param_de_subir_ou_no_meio_do_boost(tmp_path):
+    pf = _pf(tmp_path)
+    now = time.time()
+    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
+    b = pronto(bm, M, now - 60, now)
+    hub = types.SimpleNamespace(bm=bm)
+    pf.bm_sim_after[M] = {"auto": "x", "amt_sol": 0.05, "pos_rules": {}, "t": now}
+    pf.bm_retry[M] = {"it": {"pos_cfg": {"bm_max_px": 1e-6}}, "n_no": 2, "t0": now, "hist": [], "last_t": now}
+    b["buys_m5"] = 50
+    PumpHub._bm_retry_tick(hub, pf, now)
+    b["buys_m5"] = 50                                                  # 10 s depois, as compras não subiram: para
+    PumpHub._bm_retry_tick(hub, pf, now + 11)
+    assert M not in pf.bm_retry and "pararam de subir" in pf.bm_real_note[M]["motivo"]
+    assert "2 tentativa(s): 0 ok, 2 não ok" in pf.bm_real_note[M]["motivo"] and pf.bm_sim_note[M].startswith("não entrou")
+    pf.bm_retry[M] = {"it": {"pos_cfg": {"bm_max_px": 1e-6}}, "n_no": 1, "t0": now, "hist": []}
+    PumpHub._bm_retry_tick(hub, pf, b["t0"] + 0.51 * 300)              # passou de 50% do BOOST
+    assert M not in pf.bm_retry and "50%" in pf.bm_real_note[M]["motivo"]

@@ -177,6 +177,7 @@ class PumpFun:
         self._real_buying: _Buying = _Buying()
         self.bm_real_note: dict[str, dict] = {}           # 0.32.398: BOOST — o que aconteceu com a compra REAL de cada token
         self.bm_sim_after: dict[str, dict] = {}           # 0.32.400: BOOST — fictícia que entra quando a compra REAL terminar
+        self.bm_retry: dict[str, dict] = {}               # 0.32.572: BOOST — compra REAL recusada por preço que tenta de novo
         self.bm_step: dict[str, dict] = {}                # 0.32.471: BOOST — contagem do "mudar o valor" ({"sim"|"real": estado})
         self.bm_step_dirty = False
         self._pending: dict = {}                     # (trader, token) -> compra aguardando os X s de espera
@@ -2071,14 +2072,14 @@ class PumpFun:
             return False
         return not any(x.get("real") and x.get("sim_id") == p["id"] for x in self.positions())
 
-    def _align_to_real(self, real: dict) -> None:
+    def _align_to_real(self, real: dict, force: bool = False) -> None:
         """0.31.47: a fictícia par passa a ter a MESMA entrada da real (hora e preço efetivo, já com taxas), para as duas
         andarem juntas e saírem pelas mesmas regras no mesmo momento. Só antes de qualquer venda parcial."""
         sim = next((x for x in self.positions() if x["id"] == real.get("sim_id") and not x.get("real")), None)
         if not sim or sim.get("sells") or not sim.get("tokens") or not real.get("tokens"):
             return
-        if sim.get("origem") == "boostmig" or real.get("origem") == "boostmig":
-            return                                       # 0.32.568: a fictícia do BOOST fica com a entrada dela
+        if (sim.get("origem") == "boostmig" or real.get("origem") == "boostmig") and not force:
+            return                                       # 0.32.568: a fictícia do BOOST fica com a entrada dela (0.32.571: menos ao entrar depois da REAL)
         sim_eff, real_eff = sim["sol_in"] / sim["tokens"], real["sol_in"] / real["tokens"]
         k = real_eff / sim_eff if sim_eff else 0
         if not k or (not 0.2 <= k <= 5 and not self.exact_on()):   # leitura estranha da real: não mexe na fictícia
@@ -2262,12 +2263,56 @@ class PumpFun:
             return True
         return False
 
-    def _bm_open_sim(self, mint: str) -> None:
+    BM_RETRY_RE = ("limite", "6001", "slippage", "preço já")
+
+    def _bm_retry_keep(self, mint: str, it: dict) -> bool:
+        """0.32.572 (pedido do dono, 30/11 12:23: "se passar o valor vai ficar tentando entrar no valor de entrada até os 50% do
+        BOOST"): a compra REAL do BOOST recusada por PREÇO (limite da decisão ou slippage) não desiste — fica guardada e o BOOST
+        tenta de novo quando o preço voltar até o limite, até 50% do BOOST e enquanto as compras do token estiverem subindo
+        (`PumpHub._bm_retry_tick`). Conta as tentativas ok e não ok. Devolve True se ficou para tentar de novo."""
+        rules = it.get("pos_cfg") or {}
+        why = str((self.bm_real_note.get(mint) or {}).get("motivo") or "")
+        if not float(rules.get("bm_max_px") or 0) or not any(k in why for k in self.BM_RETRY_RE):
+            return False
+        rt = self.__dict__.setdefault("bm_retry", {}).setdefault(mint, {"it": it, "n_no": 0, "t0": time.time(), "hist": []})
+        rt["n_no"] += 1
+        rt["last_t"], rt["why"] = time.time(), why
+        self.bm_real_note[mint] = {"estado": "esperar", "t": time.time(),
+                                   "motivo": f"tentando de novo até 50% do BOOST · {rt['n_no']} tentativa(s): 0 ok, {rt['n_no']} não ok · {why}"}
+        return True
+
+    def bm_retry_stop(self, mint: str, why: str) -> None:
+        """0.32.572: para de tentar — a REAL não comprou e a fictícia também não entra."""
+        rt = (getattr(self, "bm_retry", None) or {}).pop(mint, None)
+        if not rt:
+            return
+        self.bm_real_note[mint] = {"estado": "fora", "t": time.time(),
+                                   "motivo": f"parou de tentar: {why} · {rt['n_no']} tentativa(s): 0 ok, {rt['n_no']} não ok"}
+        self._bm_open_sim(mint, False)
+
+    def bm_retry_send(self, mint: str) -> bool:
+        """0.32.572: manda a compra REAL guardada de novo (mesmo valor, mesmas regras e o mesmo limite de preço da decisão)."""
+        rt = (getattr(self, "bm_retry", None) or {}).get(mint)
+        if not rt or mint in self._real_buying or not getattr(self.cfg, "pump_real_enabled", False):
+            return False
+        rt["last_t"] = time.time()
+        self._real_buying.add(mint)
+        self.bm_real_note[mint] = {"estado": "esperar", "t": time.time(),
+                                   "motivo": f"tentativa {rt['n_no'] + 1} enviada · até agora: 0 ok, {rt['n_no']} não ok"}
+        self._rq_put(("buy", rt["it"]))
+        return True
+
+    def _bm_open_sim(self, mint: str, bought: bool = True) -> None:
         """0.32.400 (pedido do dono: "a real tem que entrar primeiro"): no BOOST com a REAL ligada a compra REAL sai primeiro; quando
         ela termina (comprou ou não), a fictícia entra. Se a REAL comprou, a fictícia fica com a mesma entrada (hora e preço da
         REAL) e as duas passam a sair juntas, a REAL primeiro."""
         args = (getattr(self, "bm_sim_after", None) or {}).pop(mint, None)
         if not args:
+            return
+        if not bought:
+            # 0.32.571 (pedido do dono, 30/11: "entrar só quando a REAL entrar"): a REAL não comprou → a fictícia também não entra
+            why = str((getattr(self, "bm_real_note", None) or {}).get(mint, {}).get("motivo") or "a compra REAL não saiu")
+            self.bm_sim_note = dict(getattr(self, "bm_sim_note", None) or {}, **{mint: f"não entrou: a REAL não comprou ({why})"})
             return
         try:
             r = self.manual_buy(mint, t=time.time(), auto=args.get("auto") or "BOOST da migração", origem="boostmig", target="sim",
@@ -2281,7 +2326,7 @@ class PumpFun:
         if sim and rp:
             rp["sim_id"] = sim["id"]
             self._save_pos(rp)
-            self._align_to_real(rp)
+            self._align_to_real(rp, force=True)       # 0.32.571: a fictícia fica com a entrada da REAL (hora e preço)
         if not sim:
             self.bm_sim_note = dict(getattr(self, "bm_sim_note", None) or {}, **{mint: str(r.get("sim") or "não abriu")})
 
@@ -5723,8 +5768,11 @@ class PumpFun:
             self._save_pos(p)
             bought = True
             if bm_buy:
-                self.bm_real_note[mint] = {"estado": "entrou", "motivo": f"REAL comprou {spent:.4f} SOL", "t": time.time()}
-                self._bm_link_sim(p)                       # 0.32.568: só para sair junto; a fictícia não muda
+                rt = (getattr(self, "bm_retry", None) or {}).pop(mint, None)
+                self.bm_real_note[mint] = {"estado": "entrou", "t": time.time(), "motivo": f"REAL comprou {spent:.4f} SOL" + (
+                    f" na {rt['n_no'] + 1}ª tentativa ({rt['n_no']} não ok, 1 ok)" if rt else "")}
+                if mint not in (getattr(self, "bm_sim_after", None) or {}):
+                    self._bm_link_sim(p)                   # 0.32.568: só para sair junto; a fictícia não muda
             if it.get("sim_id") is not None:
                 self._align_to_real(p)
             if it.get("sim_id") is not None and not any(x["id"] == it["sim_id"] for x in self.positions()):
@@ -5740,7 +5788,8 @@ class PumpFun:
             if step and not bought:
                 self.bm_step_giveback(step)               # 0.32.471: compra REAL que não saiu não conta
             if bm_buy:
-                self._bm_open_sim(mint)                   # 0.32.400: no BOOST a fictícia entra DEPOIS da REAL
+                if not (not bought and self._bm_retry_keep(mint, it)):
+                    self._bm_open_sim(mint, bool(bought))  # 0.32.400/0.32.571: a fictícia entra DEPOIS da REAL, só se ela comprou
             if it.get("sim_id") is not None:
                 if not any(x.get("real") and x.get("sim_id") == it["sim_id"] for x in self.positions()) and not any(
                         t.get("real") and t.get("sim_id") == it["sim_id"] for t in self.trades(50)):
