@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-11-30**; revisão documental **2.0**.
-Aplicação: **0.32.576 · 2026-11-30 · BOOST: preço do pool com o virtual_quote_reserves da PumpSwap**.
-Referência Git na emissão: `ece300ce7c7cc713aaf8c053246001b4d57d0485`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.577 · 2026-11-30 · REAL: aluguel da conta do token fora do preço de entrada**.
+Referência Git na emissão: `1dd39fa8dbb5170a6be4368f1e4a0548d001f139`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

@@ -3635,6 +3635,11 @@
    "versao": "0.32.576",
    "inicio": "2026-11-30T19:40:25+00:00",
    "titulo": "BOOST: preço do pool com o virtual_quote_reserves da PumpSwap"
+  },
+  {
+   "versao": "0.32.577",
+   "inicio": "2026-11-30T20:05:02+00:00",
+   "titulo": "REAL: aluguel da conta do token fora do preço de entrada"
   }
  ]
 }

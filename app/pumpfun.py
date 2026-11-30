@@ -1830,7 +1830,7 @@ class PumpFun:
         # fictícia saiu em +20,8% e a real caiu até o stop de −40%).
         def _chg(q):
             pxn = px or q.get("price_now") or q["price_in"]
-            left_cost = q["sol_in"] * (q["tokens_left"] / q["tokens"])
+            left_cost = self._cost(q) * (q["tokens_left"] / q["tokens"])
             return (self._exit_value(q, pxn) / left_cost - 1) * 100 if left_cost else 0.0
         hold_on = getattr(self.cfg, "pump_hold_until_profit", True)
         lim = float(self._c("pump_hold_min_profit_pct", 0.0))
@@ -1923,6 +1923,12 @@ class PumpFun:
     def _slip_pct(self, real: bool = False) -> float:
         v = float(self._c("pump_extra_slip_pct", 3.0))
         return 3.0 if real and v == float(USER_KEYS["pump_extra_slip_pct"][1]) and v < 3.0 else v
+
+    @staticmethod
+    def _cost(p: dict) -> float:
+        """0.32.577: custo da posição para o % (stops, melhor/pior momento) — sem o aluguel da conta do token, que volta no
+        fechamento. O resultado final em SOL continua o da carteira."""
+        return max(0.0, float(p.get("sol_in") or 0) - float(p.get("aluguel_sol") or 0))
 
     def _exit_value(self, p: dict, px: float) -> float:
         """Quanto entraria vendendo agora, já com TODAS as taxas de saída (plataforma, PumpPortal, rede, slippage)."""
@@ -2080,7 +2086,8 @@ class PumpFun:
             return
         if (sim.get("origem") == "boostmig" or real.get("origem") == "boostmig") and not force:
             return                                       # 0.32.568: a fictícia do BOOST fica com a entrada dela (0.32.571: menos ao entrar depois da REAL)
-        sim_eff, real_eff = sim["sol_in"] / sim["tokens"], real["sol_in"] / real["tokens"]
+        # 0.32.577: sem o aluguel da conta do token (volta no fechamento) — senão a fictícia herdava um preço 15%–150% maior
+        sim_eff, real_eff = sim["sol_in"] / sim["tokens"], (real["sol_in"] - float(real.get("aluguel_sol") or 0)) / real["tokens"]
         k = real_eff / sim_eff if sim_eff else 0
         if not k or (not 0.2 <= k <= 5 and not self.exact_on()):   # leitura estranha da real: não mexe na fictícia
             return
@@ -2264,6 +2271,7 @@ class PumpFun:
         return False
 
     BM_RETRY_RE = ("limite", "6001", "slippage", "preço já")
+    ATA_RENT_SOL = 0.001509          # 0.32.577: aluguel da conta do token (o valor que volta no fechamento, medido em 423 trades)
 
     def _bm_px_gap(self, mint: str) -> float:
         """0.32.575 (dono, 30/11 17:31: "por que falha se está até 20%?"): o preço que o BOOST lê (saldos do pool na blockchain) e
@@ -2480,7 +2488,7 @@ class PumpFun:
                 # 0.32.463 (dono: "positivo × negativo sem medição" nas REAIS do BOOST): a posição vem como CÓPIA da memória;
                 # sem gravar, o tempo no positivo × negativo, o melhor e o pior momento da REAL se perdiam a cada leitura
                 if px and p.get("tokens") and not p.get("selling"):
-                    left_cost = p["sol_in"] * (p["tokens_left"] / p["tokens"])
+                    left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"])
                     if left_cost:
                         chg = (self._exit_value(p, px) / left_cost - 1) * 100
                         p["price_now"], p["chg_pct"] = px, round(chg, 2)
@@ -2522,7 +2530,7 @@ class PumpFun:
                     p.pop(k_, None)
                 self._save_pos(p)
             p["price_now"] = px
-            left_cost = p["sol_in"] * (p["tokens_left"] / p["tokens"])
+            left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"])
             val = self._exit_value(p, px)
             chg = (val / left_cost - 1) * 100 if left_cost else 0
             prev = p.get("_chk")                           # 0.32.61: leitura anterior (para explicar stop que passou do limite)
@@ -5755,11 +5763,17 @@ class PumpFun:
                 return
             fr = self._fee_rates(mint, True)
             spent, toks = res["sol_spent"], res["tokens"]
+            # 0.32.577 (dono, Cinna 30/11 20:59: "entrou com −65% mas na pump.fun estava positivo"): o SOL gasto inclui o aluguel
+            # da conta do token (0,0015 SOL), que VOLTA quando a posição fecha. Ele entrava no preço de entrada: numa compra de
+            # 0,001 SOL o preço ficava 2,5× maior e a posição já nascia em −60% (o stop vendia num tombo que não existia); em
+            # 0,01 SOL eram +15%. O preço de entrada agora é sem esse aluguel; o resultado em SOL continua o da carteira.
+            rent = self.ATA_RENT_SOL if res.get("conta_nova") and spent > self.ATA_RENT_SOL else 0.0
             # 0.32.525: a hora da posição é a da confirmação na rede, não a do fim da medição da carteira (~1 s depois)
             t_in = min(time.time(), float(res.get("t_conf") or time.time()))
             p = {"opened_at": datetime.fromtimestamp(t_in, timezone.utc).isoformat(timespec="seconds"), "open_t": t_in,
                  "wallet": it["wallet"], "mint": mint, "symbol": sym,
-                 "sol_in": round(spent, 9), "tokens": toks, "tokens_left": toks, "price_in": spent / toks,
+                 "sol_in": round(spent, 9), "tokens": toks, "tokens_left": toks, "price_in": (spent - rent) / toks,
+                 "aluguel_sol": round(rent, 6),
                  "price_now": it.get("trader_price"), "trader_price": it.get("trader_price"),
                  "trader_sol": it.get("trader_sol"), "proceeds": 0.0, "mcap_in": it.get("mcap_in"), "real": True,
                  "venue_in": fr["venue_name"], "signature": res.get("signature"), "fees_sol": 0.0,
@@ -5772,7 +5786,7 @@ class PumpFun:
             # 0.32.449 (dono, Zeus 25/11): a PumpPortal na PumpSwap gasta mais SOL que o pedido (0,126 com 0,1 configurado) e
             # esse excesso entrava como "taxa de rede" (0,025 SOL), embora tenha virado token. A rede é só a da transação; as
             # taxas do pool contam sobre o que de fato foi trocado. O aluguel da conta do token volta no fechamento.
-            swap = max(0.0, spent - fr["prio"]) / (1 + fr["venue"] + fr["portal"])
+            swap = max(0.0, spent - rent - fr["prio"]) / (1 + fr["venue"] + fr["portal"])
             if toks and swap > 0:
                 p["px_pago"] = swap / toks                # 0.32.564: preço de mercado que a REAL pagou (sem taxas)
             self._addfee(p, platform=swap * fr["venue"], portal=swap * fr["portal"], network=fr["prio"])
@@ -6079,7 +6093,7 @@ class PumpFun:
             px = (self.tokens.get(p["mint"]) or {}).get("price")
             if px:
                 p["price_now"] = px
-                left_cost = p["sol_in"] * (p["tokens_left"] / p["tokens"]) if p.get("tokens") else 0
+                left_cost = self._cost(p) * (p["tokens_left"] / p["tokens"]) if p.get("tokens") else 0
                 val = self._exit_value(p, px)
                 p["chg_pct"] = round((val / left_cost - 1) * 100, 2) if left_cost else None
                 p["value_sol"] = round(val, 6)
@@ -7012,7 +7026,8 @@ class PumpReal:
         if len(tries) > 1:
             lat["tentativas_ms"] = round((time.monotonic() - t_buy) * 1000)
         return {"ok": True, "signature": r.get("signature"), "sol_spent": max(0.0, -d if d is not None else sol0 - sol1),
-                "tokens": tok1 - tok0, "lat": lat or None, "tentativas": tries, "t_conf": t_conf}
+                "tokens": tok1 - tok0, "lat": lat or None, "tentativas": tries, "t_conf": t_conf,
+                "conta_nova": bool(tok0 is not None and tok0 <= 0)}   # 0.32.577: criou a conta do token (pagou o aluguel)
 
     async def sell(self, mint: str, frac: float, other: bool = False) -> dict:
         """Venda REAL de `frac` da posição (100% = tudo). Mede o SOL que entrou e quanto token sobrou.

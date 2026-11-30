@@ -129,3 +129,28 @@ def test_limite_corrigido_pela_diferenca_entre_pool_e_jupiter():
     assert pf._bm_px_gap(M) == 1.0                                     # nunca abaixo de 1×
     src = open("app/pumpfun.py", encoding="utf-8").read()
     assert 'cap_kw = {"max_px": mx * gap' in src and 'pr["px_sample"]' in src
+
+
+def test_aluguel_da_conta_do_token_fica_fora_do_preco_de_entrada(tmp_path):
+    """0.32.577 (dono, Cinna 30/11 20:59: compra REAL de 0,001 SOL "nasceu" em −61% e o stop vendeu num tombo que não existia):
+    o aluguel da conta do token (0,0015 SOL, volta no fechamento) não entra no preço de entrada nem no % dos stops."""
+    from tests.test_boostmig import _pf, cfg as _cfg
+    pf = _pf(tmp_path)
+    now = time.time()
+    pf.tokens[M] = {"price": 4.1e-7, "last_t": now, "symbol": "CIN", "pool": "pumpswap"}
+    for k, v in vars(_cfg(pump_real_mirror=False, pump_auto_real=False)).items():
+        setattr(pf.cfg, k, v)
+
+    class Real:
+        async def buy(self, mint, amt, other=False, **kw):
+            return {"ok": True, "sol_spent": 0.002522, "tokens": 2463.0, "signature": "sig", "conta_nova": True}
+
+        def today_loss(self, trades):
+            return 0.0
+    pf.real = Real()
+    it = {"mint": M, "wallet": "w", "symbol": "CIN", "amt_sol": 0.001, "t": now, "trader_price": 4.1e-7, "origem": "manual"}
+    asyncio.run(pf._real_buy_run(it))
+    rp = [p for p in pf.positions() if p["mint"] == M and p.get("real")][0]
+    assert rp["aluguel_sol"] == PumpFun.ATA_RENT_SOL and abs(rp["price_in"] - (0.002522 - 0.001509) / 2463) < 1e-12
+    assert rp["sol_in"] == 0.002522                                    # o SOL gasto de verdade continua guardado
+    assert abs(PumpFun._cost(rp) - 0.001013) < 1e-9
