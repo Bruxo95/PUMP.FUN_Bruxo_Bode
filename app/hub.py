@@ -1966,7 +1966,8 @@ class PumpHub:
                     amt = bmcurfew.panic_amount(amt, int(getattr(c, "pump_bm_panic_pct", 70) or 70))
             except Exception:
                 pass
-            pf.bm_arm(m, float(amt), "auto" if novo else "jupiter")
+            sm = b.get("samples") or []
+            pf.bm_arm(m, float(amt), "auto" if novo else "jupiter", px_now=(sm[-1][1] if sm else None))
         except Exception as e:                          # nunca para o BOOST
             log.warning("boost (compra armada): %s", str(e)[:160])
 

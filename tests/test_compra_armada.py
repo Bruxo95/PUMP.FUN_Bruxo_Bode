@@ -170,7 +170,7 @@ def hub_stub():
 def test_boost_arma_quando_falta_pouco_e_desarma_quando_sai():
     armed, dis = [], []
     cfg = types.SimpleNamespace(pump_real_enabled=True, pump_bm_armada=True, pump_bm_sol=0.07, pump_bm_panic_on=False)
-    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=dis.append)
+    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p, px_now=None: armed.append((m, a, p)), bm_disarm=dis.append)
     legs = [("sim", cfg)]
     h = hub_stub()
     h._bm_arm_check(pf, M, {"kind": "novo"}, {"estado": "esperar", "motivo": "aguardando compras: 50 de 80 nos últimos 5 min"}, legs, False, time.time())
@@ -193,7 +193,7 @@ def test_boost_com_regras_proprias_usa_o_estado_da_real():
     armed = []
     cfg = types.SimpleNamespace(pump_real_enabled=True, pump_bm_armada=True, pump_bm_sol=0.05)
     rc = types.SimpleNamespace(pump_bm_sol=0.12, pump_bm_panic_on=False)
-    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=lambda m: None)
+    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p, px_now=None: armed.append((m, a, p)), bm_disarm=lambda m: None)
     uu = {"estado": "fora", "motivo": "x", "real": {"estado": "esperar", "motivo": "10 maiores com 35% (máximo 30%)"}}
     hub_stub()._bm_arm_check(pf, M, {"kind": "novo"}, uu, [("real", rc), ("sim", cfg)], True, time.time())
     assert armed == [(M, 0.12, "auto")]
@@ -348,9 +348,21 @@ def test_pumpswap_arma_quando_a_analise_das_carteiras_ja_comecou_cedo():
     """0.32.528 (monitor, 28/11 23:25): a análise começa cedo e o token entra sem passar por "conferindo as carteiras"."""
     armed = []
     cfg = types.SimpleNamespace(pump_real_enabled=True, pump_bm_armada=True, pump_bm_sol=0.0625, pump_bm_panic_on=False)
-    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p: armed.append((m, a, p)), bm_disarm=lambda m: None)
+    pf = types.SimpleNamespace(cfg=cfg, bm_arm=lambda m, a, p, px_now=None: armed.append((m, a, p)), bm_disarm=lambda m: None)
     h = hub_stub()
     h._bm_arm_check(pf, M, {"kind": "mig"}, {"estado": "esperar", "motivo": "aguardando compras: 120 de 150 nos últimos 5 min"}, [("sim", cfg)], False, time.time())
     assert armed == []
     h._bm_arm_check(pf, M, {"kind": "mig", "sybil_want": time.time()}, {"estado": "esperar", "motivo": "aguardando compras: 120 de 150 nos últimos 5 min"}, [("sim", cfg)], False, time.time())
     assert armed == [(M, 0.0625, "jupiter")]
+
+
+def test_armada_e_refeita_quando_o_preco_anda_mais_que_metade_da_slippage():
+    """0.32.569 (dono, 30/11): 6 de 9 armadas de 29/11 recusadas por slippage (6001) porque o preço andou desde a montagem."""
+    pr = real()
+    M2 = "Drf1".ljust(40, "1") + "pump"
+    pr._armed_map()[M2] = {"raw": "x", "blockhash": "h", "amt": 0.05, "pool": "jupiter", "t": time.time(), "px": 1e-6, "slip_pct": 8.0}
+    assert pr.armed_fresh(M2)                                          # sem preço de agora: vale o tempo
+    pr.__dict__.setdefault("_arm_px", {})[M2] = 1.03e-6
+    assert pr.armed_fresh(M2)                                          # andou 3% (metade da slippage = 4%)
+    pr._arm_px[M2] = 1.05e-6
+    assert not pr.armed_fresh(M2)                                      # andou 5%: refaz

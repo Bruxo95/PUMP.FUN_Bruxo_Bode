@@ -2050,7 +2050,8 @@ class PumpFun:
         bm = p.get("origem") == "boostmig"
         return [rp for rp in self.positions() if rp.get("real") and rp["mint"] == p["mint"]
                 and ((mirror and rp.get("sim_id") == p["id"])
-                     or (bm and rp.get("origem") == "boostmig" and not rp.get("bm_own"))   # 0.32.387 (0.32.394: menos com regras próprias)
+                     or (bm and rp.get("origem") == "boostmig" and not rp.get("bm_own")      # 0.32.387 (0.32.394: menos com regras próprias)
+                         and getattr(self.cfg, "pump_bm_real_follow", True))   # 0.32.569: "REAL segue a fictícia" desligado = a REAL sai pelos stops dela
                      or (not rp.get("sim_id") and rp.get("wallet") == p.get("wallet") and p.get("wallet") not in (None, "manual")))]
 
     def bm_follows_sim(self, rp: dict) -> bool:
@@ -2171,10 +2172,14 @@ class PumpFun:
                 out[key] = bmstep.view(st, c)
         return out
 
-    def bm_arm(self, mint: str, amt: float, pool: str) -> str:
+    def bm_arm(self, mint: str, amt: float, pool: str, px_now: float | None = None) -> str:
         """0.32.524 (pedido do dono, 28/11: "ir armando a compra"): o BOOST pede para deixar a compra REAL montada enquanto o token
         está quase passando nos filtros. Não envia nada: só monta, confere e assina em segundo plano (PumpReal.arm_buy). Não
         espera nada (o bm_tick segue na hora). Devolve por que não armou, ou "armando"."""
+        real = getattr(self, "real", None)
+        if px_now and real is not None:
+            # 0.32.569: o preço de agora (amostra do BOOST) — a armada é refeita quando o preço andou além da metade da slippage
+            real.__dict__.setdefault("_arm_px", {})[mint] = float(px_now)
         why = self._bm_arm_try(mint, amt, pool)
         if why not in ("armando", "já armada"):
             self.__dict__.setdefault("_bm_arm_why", {})[mint] = (why, time.time())
@@ -6353,7 +6358,16 @@ class PumpReal:
 
     def armed_fresh(self, mint: str) -> bool:
         a = self._armed_map().get(mint)
-        return bool(a) and time.time() - float(a.get("t") or 0) < self.ARM_REFRESH_S
+        if not a or time.time() - float(a.get("t") or 0) >= self.ARM_REFRESH_S:
+            return False
+        # 0.32.569 (dono, 30/11: "a compra armada não melhora isso?"): 6 de 9 armadas de 29/11 foram recusadas por slippage (6001)
+        # porque o preço andou desde a montagem (até 20 s) e a compra caía na rota normal (+0,5 a 1,9 s). Agora a armada é
+        # refeita assim que o preço de agora andar mais que a METADE da slippage dela — continua pronta e dentro do preço.
+        px_a, px_n = float(a.get("px") or 0), float((self.__dict__.get("_arm_px") or {}).get(mint) or 0)
+        if px_a > 0 and px_n > 0 and a.get("slip_pct"):
+            if abs(px_n / px_a - 1) * 100 > float(a["slip_pct"]) / 2:
+                return False
+        return True
 
     def arm_info(self) -> dict:
         """0.32.527: situação da compra armada de cada token (coluna "Compra armada" do BOOST)."""
@@ -6414,6 +6428,8 @@ class PumpReal:
                 pr = {"prepared": True, "raw": js["raw"], "blockhash": js["blockhash"], "simulated": False, "lat": js.get("lat") or {}}
                 if js.get("out"):                        # 0.32.564: o mínimo de tokens que a armada aceita (cotação − slippage)
                     pr["min_out"] = int(int(js["out"]) * (10000 - max(jslip, int(base * 100))) / 10000)
+                    pr["px"] = amt / (int(js["out"]) / 1e6)  # 0.32.569: preço da montagem (SOL por token)
+                    pr["slip_pct"] = max(jslip, int(base * 100)) / 100
             else:
                 pr = await self._prepare({"action": "buy", "mint": mint, "amount": amt, "denominatedInSol": "true", "pool": pool})
             if not pr.get("prepared"):

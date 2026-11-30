@@ -774,3 +774,39 @@ def test_trade_real_antigo_usa_a_medicao_da_ficticia_par():
     assert row["best_pct"] == 23.0 and row["sinal"]["pos_s"] == 83 and row["medido_por"] == "fictícia"
     longe = dict(real, closed_at="2026-11-25T23:34:55+00:00")
     assert "medido_por" not in PumpHub._bm_twin_fill({"best_pct": None, "sinal": None}, longe, [longe, fic])
+
+
+def test_real_segue_a_ficticia_desligado_sai_pelos_stops_dela(tmp_path):
+    """0.32.569 (pedido do dono, 30/11: "a saída da REAL deve ser pelas regras de stop, não exatamente igual à fictícia"): com
+    "REAL segue a fictícia" desligado, a fictícia sair não vende a REAL; a REAL sai pelos stops do BOOST no preço dela."""
+    pf = _pf(tmp_path)
+    pf.role = "admin"
+    now = time.time()
+    pf.tokens[M] = {"price": 1e-6, "last_t": now, "symbol": "GTAVI", "pool": "pumpswap"}
+    for k, v in vars(cfg(pump_bm_on=True, pump_bm_sol=0.05, pump_bm_real=True, pump_real_mirror=False, pump_auto_real=False,
+                         pump_bm_no_stop=False, pump_bm_stop_pct=20, pump_bm_partial_on=False, pump_bm_ext_on=False,
+                         pump_bm_sg_after=False, pump_bm_trail_start=500, pump_bm_real_follow=False)).items():
+        setattr(pf.cfg, k, v)
+    bm = BoostMig(Svc(pf.tokens), clock=lambda: now)
+    pronto(bm, M, now - 60, now)
+    run(PumpHub._bm_user(types.SimpleNamespace(bm=bm), "u1", pf, now))
+    it = pf._rq.get_nowait()[1]
+
+    class Real:
+        async def buy(self, mint, amt, other=False):
+            return {"ok": True, "sol_spent": 0.05, "tokens": 40000, "signature": "sig"}   # REAL pagou 1,25e-6
+
+        def today_loss(self, trades):
+            return 0.0
+    pf.real = Real()
+    run(pf._real_buy_run(it))
+    rp = [p for p in pf.positions() if p["mint"] == M and p.get("real")][0]
+    sp = [p for p in pf.positions() if p["mint"] == M and not p.get("real")][0]
+    assert not pf.bm_follows_sim(rp)
+    vendas = []
+    pf._real_sell = lambda p, frac, why: vendas.append((p["id"], why)) or True
+    pf._sell(sp, 1.0, 1.1e-6, "stop móvel (teste)", now + 2)            # a fictícia saiu: a REAL fica
+    assert not [p for p in pf.positions() if p["id"] == sp["id"]] and not vendas
+    pf.tokens[M].update(price=0.9e-6, last_t=now + 5)                  # −28% para a REAL (pagou 1,25e-6): stop de 20% dela
+    pf._check_stops(M, now + 5)
+    assert vendas and vendas[0][0] == rp["id"]
