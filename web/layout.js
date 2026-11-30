@@ -38,7 +38,7 @@
   function itens(v) {
     return botoes(v).map((b, i) => {
       const x = document.createElement("button");
-      x.type = "button"; x.dataset.apart = v + ":" + i; x.textContent = texto(b) === "?" ? "Como funciona" : texto(b);
+      x.type = "button"; x.dataset.apart = v + ":" + i; x.textContent = texto(b);
       if (b.classList.contains("on")) x.className = "on";
       return x.outerHTML;
     }).join("");

@@ -28,7 +28,7 @@ def test_light_layout_has_only_the_four_requested_menus():
 
 def test_light_live_screen_is_wallet_then_last_trades():
     # pedido do dono (29/11): carteira inteira com os dois botões embaixo, sem "Comprado agora", e os últimos trades abaixo
-    assert '$("bmTabs").after(agora, status, wal, ult);' in JS
+    assert '$("bmTabs").after(agora, next, status, wal, ult);' in JS
     assert "#bmWal :is(#bmWalS,.bmper)" not in LAVANDA
     assert 'laPosView() !== "boost" && VIEW === laPosView()) renderPositions();' in JS
 
@@ -55,9 +55,10 @@ def test_color_rules():
 
 
 def test_light_boost_is_simple_and_keeps_real_money_controls():
-    assert '!["tokens", "regras", "como"].includes(BMT)' in JS            # Ao vivo, Configuração e "?"
+    assert '!["tokens", "regras"].includes(BMT)' in JS                    # só Ao vivo e Configuração (30/11: sem "Como funciona")
+    assert '#navBoostSub [data-bmgo="como"]' in LAVANDA
     assert "LA_ESS" not in JS and ".bmrow:not(" not in LAVANDA               # 30/11: a Configuração tem todas as regras
-    assert "dir.append(prot, ...outros, next); lado.append(regras, dir);" in JS
+    assert "dir.append(prot, ...outros); lado.append(regras, dir);" in JS
     assert 'btn("Vender", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }' in JS     # mesmo caminho, com a confirmação
     assert 'st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;' in JS          # REAL ligada aparece na fictícia
 

@@ -1299,7 +1299,7 @@
   function bmTab(t) {
     if (t) { BMT = t; try { localStorage.setItem("pf_bmt", t); } catch (e) { /* */ } }
     if (!document.querySelector('#bmTabs [data-bmt="' + BMT + '"]')) BMT = "tokens";
-    if (LA && !["tokens", "regras", "como"].includes(BMT)) BMT = "tokens";   // as outras abas são só do clássico
+    if (LA && !["tokens", "regras"].includes(BMT)) BMT = "tokens";   // as outras abas são só do clássico
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => b.classList.toggle("on", b.dataset.bmt === BMT));
     document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => b.classList.toggle("on", b.dataset.bmgo === BMT));   // 0.32.545: submenu do menu lateral
     if (typeof navCrumb === "function" && VIEW === "boost") navCrumb();
@@ -1537,7 +1537,7 @@
     const TL = { tokens: (LA ? "Ao vivo · " : "BOOST · ") + (r.itens || []).filter((x) => (x.progress || 0) < 100 && (((x.sua || {}).estado !== "fora") || (x.sua_real && x.sua_real.estado && x.sua_real.estado !== "fora"))).length + " em análise", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
       dev: "DEV status (" + (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀)" };
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => { if (TL[b.dataset.bmt]) b.textContent = TL[b.dataset.bmt]; });
-    if (LA) { const N = { tokens: "Ao vivo", regras: "Configuração", como: "?" }; document.querySelectorAll("#bmTabs [data-bmt]").forEach((x) => { if (N[x.dataset.bmt]) x.textContent = N[x.dataset.bmt]; }); }
+    if (LA) { const N = { tokens: "Ao vivo", regras: "Configuração" }; document.querySelectorAll("#bmTabs [data-bmt]").forEach((x) => { if (N[x.dataset.bmt]) x.textContent = N[x.dataset.bmt]; }); }
     // 0.32.560 (pedido do dono: a barra de partes do BOOST saiu da tela): o número de cada parte vai para o submenu do menu lateral
     document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => { const m = (TL[b.dataset.bmgo] || "").match(/(\d+)/); const nb = b.querySelector(".nb") || b.appendChild(Object.assign(document.createElement("b"), { className: "nb" })); nb.textContent = m ? m[1] : ""; });
     const F = $("bmF").value || "todos";
@@ -4679,7 +4679,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     ["wKpisS", "wKpis"].forEach((id) => { if ($(id)) new MutationObserver(enxuga).observe($(id), { childList: true }); });
   }
   // BOOST simples (pedido do dono, 29/11: "o BOOST bem simples, o complicado numa aba de configuração"): "Ao vivo" responde se
-  // está ligado, quanto ganhou e os últimos trades; "Configuração" fica com o essencial. O resto continua no visual clássico.
+  // está ligado, quais são os próximos trades, quanto ganhou e os últimos trades; "Configuração" fica com o essencial. O resto continua no visual clássico.
   function laSetupBoost() {
     const el = (tag, cls, html) => { const x = document.createElement(tag); x.className = cls; if (html) x.innerHTML = html; return x; };
     const status = $("bmStatusC"), wal = $("bmWal"), regras = $("bmRSBar").closest(".card"), next = $("bmNext");
@@ -4696,26 +4696,25 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     ult.dataset.bmt = "tokens"; ult.dataset.nosanf = "1";
     // 0.32 · pedido do dono (29/11): a carteira ocupa a tela toda "como era antigamente" (com Histórico dos períodos e FICTÍCIA ×
     // REAL embaixo), sem o quadro "Comprado agora"; os últimos trades vêm abaixo, também na largura toda
-    wal.dataset.bmt = "tokens";
+    wal.dataset.bmt = "tokens"; next.dataset.bmt = "tokens";   // 30/11: "Próximos trades" no topo do Ao vivo
     // aviso que só aparece com compra REAL aberta (pedido do dono, 29/11: "sim, coloca"): é o único lugar do A para vendê-la
     const agora = el("div", "card a-agora", '<header><div><h2>⚠️ Comprado agora (dinheiro de verdade)</h2></div></header><div id="aAgora"></div>');
     agora.dataset.bmt = "tokens"; agora.dataset.nosanf = "1"; agora.hidden = true;
-    $("bmTabs").after(agora, status, wal, ult);
+    $("bmTabs").after(agora, next, status, wal, ult);
     // Configuração: as regras essenciais, a proteção (horário da REAL e modo pânico) e os próximos trades
     const prot = el("div", "card a-prot", '<header><div><h2>Proteção</h2><div class="sub">horário da REAL e modo pânico</div></div></header><div class="bmctl"></div>');
     prot.dataset.bmt = "regras"; prot.dataset.nosanf = "1";
     prot.lastElementChild.append(status.querySelector(".bmsched"), status.querySelector(".bmp-pan"));
     // 0.32.568 (dono, 30/11: "coloca todas, elas são importantes"): a Configuração tem TODAS as regras do BOOST, em blocos que
-    // abrem e fecham, à esquerda; Proteção, carteiras ligadas ao DEV e próximos trades à direita
+    // abrem e fecham, à esquerda; Proteção e carteiras ligadas ao DEV à direita
     const outros = [...document.querySelectorAll('section[data-view="boost"] .card[data-bmt="regras"]')].filter((c) => c !== regras && c !== next);
     regras.classList.add("a-regras"); regras.dataset.nosanf = "1";
-    const lado = el("div", "a-cfg"), dir = el("div", "a-dir"); lado.dataset.bmt = "regras"; next.dataset.bmt = "regras";
-    regras.before(lado); dir.append(prot, ...outros, next); lado.append(regras, dir);
+    const lado = el("div", "a-cfg"), dir = el("div", "a-dir"); lado.dataset.bmt = "regras";
+    regras.before(lado); dir.append(prot, ...outros); lado.append(regras, dir);
     const l = document.querySelector('#navBoostSub [data-bmgo="tokens"]'); if (l) l.textContent = "Ao vivo";
     const r = document.querySelector('#navBoostSub [data-bmgo="regras"]'); if (r) r.textContent = "Configuração";
     $("bmTabs").querySelector('[data-bmt="tokens"]').textContent = "Ao vivo";
     $("bmTabs").querySelector('[data-bmt="regras"]').textContent = "Configuração";
-    const como = $("bmTabs").querySelector('[data-bmt="como"]'); como.textContent = "?"; como.title = "Como funciona"; como.setAttribute("aria-label", "Como funciona");
   }
   const LA_ABERTA = new Set();                       // posições com "Detalhes" aberto (a lista é redesenhada a cada 2 s)
   const laNomes = (h) => (LA ? h.replace(/"Entrar sozinho(?: \(FICTÍCIA\))?"/g, '"Ligar o BOOST"').replace(/"Também na REAL"/g, '"Comprar na REAL"') : h);

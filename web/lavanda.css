@@ -120,8 +120,7 @@ html[data-layout="a"] #admTabs b.warn{background:#ffecc7;color:#6e4300}
 html[data-layout="a"] .sysbox{cursor:default}
 
 /* BOOST simples (pedido do dono, 29/11) */
-html[data-layout="a"] :is(.a-fora,#bmTabs [data-bmt="trades"],#bmTabs [data-bmt="dev"],#bmTabs [data-bmt="hist"],#navBoostSub [data-bmgo="trades"],#navBoostSub [data-bmgo="dev"],#navBoostSub [data-bmgo="hist"],#navBoostSub .nb){display:none!important}
-html[data-layout="a"] #bmTabs>[data-bmt="como"]{margin-left:auto;min-width:38px;justify-content:center;border-radius:50%;background:var(--bg)}
+html[data-layout="a"] :is(.a-fora,#bmTabs [data-bmt="trades"],#bmTabs [data-bmt="dev"],#bmTabs [data-bmt="hist"],#navBoostSub [data-bmgo="trades"],#navBoostSub [data-bmgo="dev"],#navBoostSub [data-bmgo="hist"],#bmTabs [data-bmt="como"],#navBoostSub [data-bmgo="como"],#navBoostSub .nb){display:none!important}
 html[data-layout="a"] body:has(.view[data-view="boost"]:not([hidden])) #cmpBar{display:none}
 html[data-layout="a"] .a-liga :is(#bmSub,#bmK,#bmPer,#bmCmp,#bmApiLim,.bmp-t){display:none!important}
 html[data-layout="a"] .a-liga>header{margin-bottom:0;display:flex;flex-direction:column;align-items:stretch}
@@ -164,7 +163,7 @@ html[data-layout="a"] .view[data-view="carteiras"]{max-width:900px}
 html[data-layout="a"] .view[data-view="carteiras"] :is([data-cfsh],#rHintTgl,#rwAmtCard,.a-wal .hint){display:none!important}
 html[data-layout="a"] .view[data-view="carteiras"] .card{margin-bottom:14px}
 /* Ao vivo em uma coluna só, na largura toda (pedido do dono, 29/11) */
-html[data-layout="a"] .view[data-view="boost"]>:is(.a-liga,#bmWal,.a-ult){width:100%;margin:0 0 14px}
+html[data-layout="a"] .view[data-view="boost"]>:is(#bmNext,.a-liga,#bmWal,.a-ult){width:100%;margin:0 0 14px}
 html[data-layout="a"] #bmWal .bmper{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 html[data-layout="a"] .a-liga .novo{padding-left:0}
 /* aviso de compra REAL aberta */
