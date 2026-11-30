@@ -5733,8 +5733,12 @@ class PumpFun:
                 if res.get("tentativas"):                  # 0.32.524: cada tentativa da compra (rota, ms, motivo)
                     self.real_buy_fails = (list(getattr(self, "real_buy_fails", None) or []) + [
                         {"mint": mint, "symbol": sym, "t": time.time(), "tentativas": res["tentativas"]}])[-50:]
-                miss(res.get("reason") or res.get("status") or "a compra não confirmou", "REAL falhou")
-                self._emit(f"[PUMP REAL] compra {sym} NÃO feita: {res.get('reason') or res.get('status')}")
+                why_ = str(res.get("reason") or res.get("status") or "a compra não confirmou")
+                miss(why_, "REAL falhou")
+                # 0.32.572: recusa por preço com o limite do BOOST ligado = "fora do preço" (o painel mostra em amarelo, não como erro)
+                fora = bm_buy and float((it.get("pos_cfg") or {}).get("bm_max_px") or 0) > 0 and any(k in why_ for k in self.BM_RETRY_RE)
+                self._emit(f"[PUMP REAL] compra {sym} fora do preço: {why_} — vai tentar de novo quando o preço voltar ao limite" if fora
+                           else f"[PUMP REAL] compra {sym} NÃO feita: {why_}")
                 return
             fr = self._fee_rates(mint, True)
             spent, toks = res["sol_spent"], res["tokens"]

@@ -5060,7 +5060,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       return '<div class="ntfc k-' + kind + (isReal ? " is-real" : "") + '" data-ntfi="' + NTFL.indexOf(n) + '" title="Clique para ver o que aconteceu">' +
         '<div class="nc-top"><span class="nc-ico">' + (ICO[kind] || "•") + '</span><span class="nc-tk">' + (sym ? esc(sym) : esc(nome)) + '</span>' + (isReal ? '<span class="tag real">REAL</span>' : '<span class="tag sim">FICTÍCIA</span>') + '<span class="sp"></span><time>' + esc(when) + "</time></div>" +
         '<div class="nc-act"><span class="tag ' + kk[1] + '">' + esc(nome) + "</span>" + ntfAba(n) + "</div>" + money +
-        '<div class="nc-why">' + esc(String(n.msg || "").replace(/^\[PUMP (SIM|REAL)\]\s*/, "")) + "</div></div>"; }).join("")
+        (foraPreco(n.msg) ? '<div class="nc-why">' + esc(foraPrecoTxt(n.msg)) + '</div><div class="nc-why muted"><small>' + esc(String(n.msg || "").replace(/^\[PUMP (SIM|REAL)\]\s*/, "")) + "</small></div></div>"
+          : '<div class="nc-why">' + esc(String(n.msg || "").replace(/^\[PUMP (SIM|REAL)\]\s*/, "")) + "</div></div>"); }).join("")
       : '<p class="muted">Nenhuma notificação ainda.</p>';
   }
   function tone(C, t0, fr, dur, type, vol) { const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.setValueAtTime(fr, t0); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g); g.connect(C.destination); o.start(t0); o.stop(t0 + dur + 0.02); }
@@ -5079,8 +5080,21 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       S.forEach((x) => tone(C, t + x[0], x[1], x[2], x[3], v * (x[3] === "square" || x[3] === "sawtooth" ? 0.35 : 1)));
     } catch (e) { /* sem áudio */ }
   }
+  // 0.32.572 (pedido do dono, 30/11: "só altera esses alertas… erro por fora de preço"): compra REAL que não saiu porque o preço
+  // fugiu (limite da decisão do BOOST, slippage 6001/0x1774) não é erro — é "Fora do preço", em amarelo, com texto simples.
+  function foraPreco(m) {
+    m = String(m || "");
+    return /\] compra .*(N[ÃA]O feita|fora do pre[çc]o)/i.test(m) && /acima do limite|fora do pre[çc]o|pre[çc]o j[áa]|6001|slippage|0x1774|0x1771|pre[çc]o andando/i.test(m);
+  }
+  function foraPrecoTxt(m) {
+    m = String(m || "");
+    const sym = (m.match(/\] compra (\S+)/) || [])[1] || "o token", p = m.match(/(?:cota[çc][ãa]o|pre[çc]o j[áa]) ([0-9]+)%/i);
+    return "A REAL não comprou " + sym + " porque o preço já estava " + (p ? p[1] + "% " : "") + "acima do limite" +
+      (/limite/i.test(m) ? " da decisão do BOOST" : " (slippage)") + "." + (/tentar de novo|tentando/i.test(m) ? " Vai tentar de novo quando o preço voltar ao limite (até 50% do BOOST)." : "");
+  }
   function classify(m) {
     m = String(m || "");
+    if (foraPreco(m)) return "alert";
     if (/^Radar\b/i.test(m)) return "alert";
     if (/^Top traders atualizados/i.test(m)) return "trader";
     if (/PAUSADO|parece robô/.test(m)) return "alert";
@@ -5157,6 +5171,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (/parece robô/i.test(m)) return ["bravo", "m-treme", "Robô detectado"];
     if (/voltou a ser copiado/i.test(m)) return ["feliz", "m-balanca", "Trader voltou"];
     if (/DESLIGADA/.test(m)) return ["bravo", "m-pensa", "Modo real desligado"];
+    if (foraPreco(m)) return ["pensativo", "m-pensa", "Fora do preço" + real];
     if (/N[ÃA]O feit|falhou|(^|[^a-z])erro([^a-z]|$)|ATEN[ÇC][ÃA]O/i.test(m)) return ["bravo", "m-treme", "Deu erro" + real];
     if (/adiada|pendente/i.test(m)) return ["pensativo", "m-pensa", "Venda aguardando" + real];
     if (/segurando/i.test(m)) return ["pensativo", "m-pensa", "Segurando a posição"];
