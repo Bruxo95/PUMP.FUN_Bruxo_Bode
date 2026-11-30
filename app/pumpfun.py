@@ -2039,7 +2039,7 @@ class PumpFun:
             tr = {"opened_at": p["opened_at"], "closed_at": now_iso(), "wallet": p["wallet"], "mint": p["mint"],
                   "symbol": p["symbol"], "sol_in": p["sol_in"], "sol_out": round(p["proceeds"], 6),
                   "pnl_sol": round(pnl, 6), "pnl_pct": round(pnl / (self._cost(p) or p["sol_in"]) * 100, 2), "price_in": p["price_in"],
-                  "px_pago": p.get("px_pago"), "aluguel_sol": p.get("aluguel_sol"),   # 0.32.579: preço de mercado da entrada e aluguel
+                  "px_pago": p.get("px_pago"), "aluguel_sol": p.get("aluguel_sol"), "valor_aplicado": p.get("valor_aplicado"),   # 0.32.579: preço de mercado da entrada e aluguel
                   "sim_entry_px": (p.get("sim_entry") or {}).get("price_in") or p["price_in"],
                   "price_out": price_out, "fees_sol": round(p["fees_sol"], 6), "reason": why,
                   "fee_parts": {k: round(v, 6) for k, v in (p.get("fee_parts") or {}).items()},
@@ -5814,6 +5814,7 @@ class PumpFun:
                  "wallet": it["wallet"], "mint": mint, "symbol": sym,
                  "sol_in": round(spent, 9), "tokens": toks, "tokens_left": toks, "price_in": (spent - rent) / toks,
                  "aluguel_sol": round(rent, 6),
+                 "valor_aplicado": round(float(amt), 6),   # 0.32.580 (dono): o valor que ELE pôs na entrada (sem aluguel/taxas)
                  "price_now": it.get("trader_price"), "trader_price": it.get("trader_price"),
                  "trader_sol": it.get("trader_sol"), "proceeds": 0.0, "mcap_in": it.get("mcap_in"), "real": True,
                  "venue_in": fr["venue_name"], "signature": res.get("signature"), "fees_sol": 0.0,
@@ -5966,7 +5967,7 @@ class PumpFun:
             tr = {"opened_at": p["opened_at"], "closed_at": now_iso(), "wallet": p["wallet"], "mint": p["mint"],
                   "symbol": p["symbol"], "sol_in": p["sol_in"], "sol_out": round(p["proceeds"], 6),
                   "pnl_sol": round(pnl, 6), "pnl_pct": round(pnl / (self._cost(p) or p["sol_in"]) * 100, 2), "price_in": p["price_in"],
-                  "px_pago": p.get("px_pago"), "aluguel_sol": p.get("aluguel_sol"),   # 0.32.579: preço de mercado da entrada e aluguel
+                  "px_pago": p.get("px_pago"), "aluguel_sol": p.get("aluguel_sol"), "valor_aplicado": p.get("valor_aplicado"),   # 0.32.579: preço de mercado da entrada e aluguel
                   "price_out": p.get("price_now"), "fees_sol": round(p["fees_sol"], 6), "reason": why,
                   "fee_parts": {k: round(v, 6) for k, v in (p.get("fee_parts") or {}).items()},
                   "gross_sol": round(pnl + p["fees_sol"], 6), "venue": p.get("venue_in"),

@@ -1673,3 +1673,7 @@ section[data-view="boost"] .bmtabs button{flex:none}
 .side .nav .navg{flex-shrink:0}
 .fxsim-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
 #bmTabs[hidden]{display:none!important}
+
+/* 0.32.580: Aplicado → sem taxas* não corta no celular */
+.kpi .v .hc-apl{white-space:normal;overflow-wrap:anywhere;display:inline-block;max-width:100%}
+.kpi:has(.hc-apl) .v{white-space:normal;overflow:visible;text-overflow:clip}

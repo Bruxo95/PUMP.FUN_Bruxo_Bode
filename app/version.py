@@ -1,2 +1,2 @@
 """Versão mostrada no rodapé do painel e em /health (para conferir se o redeploy pegou)."""
-VERSION = "0.32.579 · 2026-11-30 · BOOST: preço de entrada da REAL pelo pool na confirmação"
+VERSION = "0.32.580 · 2026-11-30 · Histórico e BOOST: valor aplicado e quanto virou sem taxas"

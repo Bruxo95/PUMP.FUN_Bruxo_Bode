@@ -3650,6 +3650,11 @@
    "versao": "0.32.579",
    "inicio": "2026-11-30T20:45:33+00:00",
    "titulo": "BOOST: preço de entrada da REAL pelo pool na confirmação"
+  },
+  {
+   "versao": "0.32.580",
+   "inicio": "2026-11-30T20:59:18+00:00",
+   "titulo": "Histórico e BOOST: valor aplicado e quanto virou sem taxas"
   }
  ]
 }
