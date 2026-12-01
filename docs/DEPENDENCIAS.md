@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-12-01**; revisão documental **2.0**.
-Aplicação: **0.32.587 · 2026-12-01 · Graduando: carteira REAL própria (chave privada só dele), desligada até você ligar**.
-Referência Git na emissão: `31b4af4db0f615c346c83ccf2c86377cc0a0c1eb`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.588 · 2026-12-01 · Graduando: salvar a chave da carteira REAL não dá mais erro 500**.
+Referência Git na emissão: `c38e91d0fe9609e316aab3affc6d8e33786eace5`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

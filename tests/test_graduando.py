@@ -426,6 +426,22 @@ async def _salva(d, n, v):
     d[n] = v
 
 
+def test_o_banco_aceita_toda_chave_pessoal_do_cofre():
+    """0.32.588: a chave da REAL do Graduando dava erro 500 ao salvar porque a regra user_secrets_nome_check não tinha o nome."""
+    import glob
+    import re
+    from app.keystore import BNB_SECRET_NAMES, GRADUANDO_SECRET_NAMES, SECRET_NAMES
+    last = ""
+    for f in sorted(glob.glob("supabase/migrations/*.sql")):
+        txt = open(f, encoding="utf-8").read()
+        m = re.findall(r"add constraint user_secrets_nome_check check \((.*?)\);", txt, re.S)
+        if m:
+            last = m[-1]
+    assert last, "não achei a regra user_secrets_nome_check"
+    for k in {**SECRET_NAMES, **BNB_SECRET_NAMES, **GRADUANDO_SECRET_NAMES}:
+        assert "'" + k + "'" in last, k + " falta na regra user_secrets_nome_check"
+
+
 def test_zerar_a_ficticia_nao_apaga_a_real():
     from app.graduando import Carteira
     w = Carteira(10.0)

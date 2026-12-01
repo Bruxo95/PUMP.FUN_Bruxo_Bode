@@ -180,7 +180,7 @@ arquivo não pesar em toda sessão. Para saber como algo funciona: `grep` pelo n
 - **Projetos separados:** tela, chave ou opção da BNB só no `/bnb`; da Robinhood só no `/hood`; do Dormant só no `/dormant`;
   BOT LIVE tem carteira simulada própria e não mexe em outra sala. Rede/projeto novo = cartão no `/entrar` + linha em `NETS` (`web/common.js`).
   Botão `.hubbtn` que só é link leva `data-link`.
-- **Chave nova do sistema = nome também numa migração da regra `app_secrets_nome_check`** (o teste falha se faltar).
+- **Chave nova do sistema = nome também numa migração da regra `app_secrets_nome_check`** (o teste falha se faltar); chave pessoal nova do cofre = idem em `user_secrets_nome_check`.
 - **Banco:** nada de reler tabela inteira no início (carregar sob demanda ou só a janela usada); evitar muitos deploys seguidos.
   Tabela nova que cresce = entra em `arquivo.SPECS` (Postgres da VPS, banco `pump_arquivo`, 90 dias) e precisa de índice na
   coluna de hora; só dados públicos vão para o arquivo (lá não tem RLS). Ver `docs/ARQUITETURA.md` §2.1.
