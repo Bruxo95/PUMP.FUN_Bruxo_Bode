@@ -2692,7 +2692,7 @@ class PumpHub:
         svc = getattr(self.monitor, "svc", None) if self.monitor else None
         admins = self._gr_admins()
         ws = self.__dict__.setdefault("gr_wallets", {})
-        held = {p["mint"] for w in ws.values() for p in w.pos}
+        held = {p["mint"] for w in ws.values() for p in list(w.pos) + list(w.real_pos)}
         gr.on = bool(consultas.on("pump_q_graduando") and svc is not None
                      and (held or any(getattr(pf.cfg, "pump_gr_watch_on", True) or getattr(pf.cfg, "pump_gr_on", False) for _, pf in admins)))
         if not gr.on:
@@ -2708,7 +2708,7 @@ class PumpHub:
         await gr.tick(now)
         now = time.time() if now is None else now
         for uid, pf in admins:
-            if not getattr(pf.cfg, "pump_gr_on", False) and not (ws.get(uid) and ws[uid].pos):
+            if not getattr(pf.cfg, "pump_gr_on", False) and not (ws.get(uid) and (ws[uid].pos or ws[uid].real_pos)):
                 continue
             try:
                 await self._gr_user(uid, pf, now)
@@ -2743,6 +2743,7 @@ class PumpHub:
                 t = w.sell(p, px, why, now)
                 if t:
                     log.info("graduando: %s saiu de %s (%s) %+.1f%%", uid[:8], t["symbol"], why, t["pnl_pct"] or 0)
+        self._gr_real_sync(uid, pf, w, now)                # 0.32.587: a REAL do Graduando sai junto com a fictícia dele
         if not getattr(c, "pump_gr_on", False):
             return
         feitos = pf.__dict__.setdefault("gr_feitos", {})
@@ -2766,6 +2767,204 @@ class PumpHub:
                 abertas.add(m)
                 b["hold"] = True
                 log.info("graduando: %s entrou em %s (%s)", uid[:8], b.get("symbol") or m[:8], why)
+                self._gr_real_try_buy(uid, pf, w, m, b.get("symbol") or "", px, graduando.rules(c), "Graduando: " + why, now)
+
+    # ------------------------------------------------------------------ 0.32.587: REAL do Graduando (carteira Solana SÓ dele)
+    class _GrRealCfg:
+        """Configuração que o motor REAL lê: igual à do usuário (slippage, prioridade), mas a compra só é permitida com a trava geral
+        do servidor liberada e a REAL do Graduando ligada. Nunca liga a Execução real da conta (a do BOOST)."""
+
+        def __init__(self, hub, pf):
+            self._hub, self._pf = hub, pf
+
+        def __getattr__(self, k):
+            if k == "pump_real_enabled":
+                return bool(getattr(self._hub, "real_allowed", False) and getattr(self._pf.cfg, "pump_grr_on", False))
+            return getattr(self._pf.cfg, k)
+
+    def _gr_real(self, pf):
+        """Motor REAL com a carteira do Graduando (chave graduando_private_key). None = sem chave ou chave inválida."""
+        key = pf.keys.get("graduando_private_key") if hasattr(getattr(pf, "keys", None), "get") else ""
+        if not key:
+            pf.__dict__.pop("_gr_real_obj", None)
+            return None
+        rpc = (getattr(self, "system_keys", None) or {}).get("graduando_rpc_url") or ""
+        sig = hash((key, rpc))
+        cache = pf.__dict__.get("_gr_real_obj")
+        if cache and cache[0] == sig:
+            return cache[1]
+        try:
+            wal = UserWallet(key, rpc, getattr(self.cfg, "solana_rpc_public", "") or "")
+        except ValueError:
+            return None
+        jw = JupiterWallet(self.http, wal, self.public_quoter, priority_sol=float(getattr(pf.cfg, "pump_priority_sol", 0.0005)))
+        real = PumpReal(self._GrRealCfg(self, pf), self.http, wal, {}, jup=jw)
+        pf._gr_real_obj = (sig, real)
+        return real
+
+    def _gr_real_gate(self, uid: str, pf, w, amt: float, now: float) -> str | None:
+        """Motivo para NÃO comprar na REAL do Graduando agora (None = pode)."""
+        c = pf.cfg
+        if not getattr(c, "pump_grr_on", False):
+            return "REAL do Graduando desligada"
+        if not getattr(self, "real_allowed", False):
+            return "trava geral do servidor fechada (PUMP_REAL_ALLOWED)"
+        if uid in getattr(self, "_blocked", set()):
+            return "conta bloqueada"
+        real = self._gr_real(pf)
+        if real is None or not real.wallet.keypair:
+            return "carteira REAL do Graduando não configurada"
+        if len(w.real_pos) + len(w.real_busy) >= int(getattr(c, "pump_grr_max_open", 2)):
+            return f"limite de {int(getattr(c, 'pump_grr_max_open', 2))} compras REAL abertas do Graduando"
+        lim = float(getattr(c, "pump_grr_day_loss", 0.1))
+        if w.real_day_loss(now) >= lim:
+            return f"perda máxima do dia na REAL do Graduando ({lim:g} SOL) atingida"
+        return None
+
+    def _gr_real_try_buy(self, uid: str, pf, w, mint: str, symbol: str, px, regras: dict, why: str, now: float) -> None:
+        amt = float(getattr(pf.cfg, "pump_grr_sol", 0.02))
+        gate = self._gr_real_gate(uid, pf, w, amt, now)
+        if gate or mint in w.real_busy or any(p["mint"] == mint for p in w.real_pos):
+            if gate and getattr(pf.cfg, "pump_grr_on", False):
+                w.real_err[mint] = {"t": now, "erro": gate}
+            return
+        w.real_busy.add(mint)
+        asyncio.get_running_loop().create_task(self._gr_real_buy(uid, pf, w, mint, symbol, amt, px, regras, why))
+
+    async def _gr_real_buy(self, uid, pf, w, mint, symbol, amt, px, regras, why) -> None:
+        try:
+            self.check_active(uid, pf)
+            real = self._gr_real(pf)
+            if real is None:
+                raise RuntimeError("carteira REAL do Graduando não configurada")
+            sol, _tok = await real.balances(mint, zero_ok=True)
+            if sol is not None and sol < amt + 0.01:
+                raise RuntimeError(f"saldo da carteira REAL do Graduando: {sol:.4f} SOL (precisa de {amt + 0.01:.3f})")
+            r = await real.buy(mint, amt)
+            if not r.get("ok"):
+                raise RuntimeError(str(r.get("reason") or r.get("status") or "a compra não confirmou")[:200])
+            t = time.time()
+            p = w.real_open(mint, symbol, r, px, regras, why, t)
+            w.real_err.pop(mint, None)
+            await audit(self.db, uid, "graduando: compra REAL", f"{p['symbol']} {p['sol_in']:.4f} SOL")
+            log.info("graduando: %s comprou na REAL %s %.4f SOL", uid[:8], p["symbol"], p["sol_in"])
+            if not any(x["mint"] == mint for x in w.pos):     # a fictícia já saiu enquanto a compra confirmava: sai junto
+                self._gr_real_sell_task(uid, pf, w, p, "a fictícia do Graduando saiu enquanto a compra REAL confirmava")
+        except Exception as e:
+            w.real_err[mint] = {"t": time.time(), "erro": str(e)[:200]}
+            log.warning("graduando: compra REAL não feita (%s…): %s", uid[:8], str(e)[:160])
+        finally:
+            w.real_busy.discard(mint)
+            await self.gr_save()
+
+    def _gr_real_sync(self, uid: str, pf, w, now: float) -> None:
+        """A REAL do Graduando espelha a fictícia: se a fictícia daquele token já saiu, a REAL vende tudo."""
+        abertas = {p["mint"] for p in w.pos}
+        for rp in list(w.real_pos):
+            b = self.gr.items.get(rp["mint"])
+            px = self._gr_px(b, self.gr.svc)
+            if px:
+                rp["price_now"] = px
+            if rp["mint"] in abertas or rp["mint"] in w.real_busy:
+                continue
+            if now - float((w.real_err.get(rp["mint"]) or {}).get("venda_t") or 0) < 15:
+                continue                                   # venda falhou há pouco: tenta de novo daqui a 15 s
+            last = next((t for t in w.trades if t["mint"] == rp["mint"]), None)
+            self._gr_real_sell_task(uid, pf, w, rp, "junto com a fictícia: " + str((last or {}).get("reason") or "a fictícia saiu"))
+
+    def _gr_real_sell_task(self, uid, pf, w, rp: dict, why: str) -> None:
+        if rp["mint"] in w.real_busy:
+            return
+        w.real_busy.add(rp["mint"])
+        asyncio.get_running_loop().create_task(self._gr_real_sell(uid, pf, w, rp, why))
+
+    async def _gr_real_sell(self, uid, pf, w, rp, why) -> dict:
+        try:
+            real = self._gr_real(pf)
+            if real is None:
+                raise RuntimeError("carteira REAL do Graduando não configurada (a chave foi removida?)")
+            r = await real.sell(rp["mint"], 1.0)
+            if not r.get("ok"):
+                raise RuntimeError(str(r.get("reason") or r.get("status") or "a venda não confirmou")[:200])
+            t = w.real_close(rp, r, why, time.time())
+            w.real_err.pop(rp["mint"], None)
+            await audit(self.db, uid, "graduando: venda REAL", f"{t['symbol']} {t['pnl_sol']:+.4f} SOL ({why[:80]})")
+            return {"ok": True, "trade": t}
+        except Exception as e:
+            w.real_err[rp["mint"]] = {"t": time.time(), "venda_t": time.time(), "erro": "venda: " + str(e)[:200]}
+            log.warning("graduando: venda REAL não feita (%s…): %s", uid[:8], str(e)[:160])
+            return {"error": str(e)[:200]}
+        finally:
+            w.real_busy.discard(rp["mint"])
+            await self.gr_save()
+
+    async def gr_real_key(self, pf, value: str) -> dict:
+        """Salva a chave privada da carteira REAL do Graduando. Recusa a mesma carteira do bot (a do BOOST)."""
+        from .solana_wallet import parse_keypair
+        try:
+            kp = parse_keypair(value)
+        except ValueError:
+            return {"error": "isso não parece uma chave privada da Solana (base58 da Phantom/Solflare ou a lista de 64 números)"}
+        main = getattr(getattr(pf, "sol_wallet", None), "address", None)
+        if main and str(kp.pubkey()) == main:
+            return {"error": "essa é a mesma carteira do bot (a que o BOOST usa). Use uma carteira só para o Graduando."}
+        w = await self.gr_wallet(pf.user_id, pf)
+        if w.real_pos or w.real_busy:
+            return {"error": "venda as compras REAL abertas do Graduando antes de trocar a carteira"}
+        await self.vault.save(pf.user_id, "graduando_private_key", value.strip())
+        pf.keys.set("graduando_private_key", value.strip())
+        pf.__dict__.pop("_gr_real_obj", None)
+        await audit(self.db, pf.user_id, "salvar chave", "graduando_private_key")
+        return {"ok": True, "endereco": str(kp.pubkey())}
+
+    async def gr_real_key_del(self, pf) -> dict:
+        w = await self.gr_wallet(pf.user_id, pf)
+        if w.real_pos or w.real_busy:
+            return {"error": "venda as compras REAL abertas do Graduando antes de remover a carteira"}
+        await self.vault.delete(pf.user_id, "graduando_private_key")
+        pf.keys.set("graduando_private_key", "")
+        pf.__dict__.pop("_gr_real_obj", None)
+        if getattr(pf.cfg, "pump_grr_on", False):
+            pf.cfg.pump_grr_on = False
+            await self.save_settings(pf)
+        await audit(self.db, pf.user_id, "remover chave", "graduando_private_key")
+        return {"ok": True}
+
+    async def gr_real_sell(self, pf, pos_id: int) -> dict:
+        w = await self.gr_wallet(pf.user_id, pf)
+        rp = next((x for x in w.real_pos if int(x["id"]) == int(pos_id)), None)
+        if rp is None:
+            return {"error": "compra REAL não encontrada"}
+        if rp["mint"] in w.real_busy:
+            return {"error": "essa compra REAL já está sendo vendida"}
+        self.check_active(pf.user_id, pf)
+        w.real_busy.add(rp["mint"])
+        r = await self._gr_real_sell(pf.user_id, pf, w, rp, "vendida por você")
+        sim = next((x for x in w.pos if x["mint"] == rp["mint"]), None)
+        if sim is not None and r.get("ok"):              # a fictícia do mesmo token sai junto, para as duas ficarem iguais
+            w.sell(sim, self._gr_px(self.gr.items.get(sim["mint"]), self.gr.svc) or sim.get("price_now"), "fechada por você (junto com a REAL)", time.time())
+            await self.gr_save()
+        return r
+
+    async def gr_real_view(self, pf, w, now: float) -> dict:
+        real = self._gr_real(pf)
+        out = {"configurada": real is not None and bool(real.wallet.keypair), "endereco": real.wallet.address if real else None,
+               "trava_geral": bool(getattr(self, "real_allowed", False)), "ligada": bool(getattr(pf.cfg, "pump_grr_on", False)),
+               "resumo": w.real_resumo(now), "posicoes": w.real_pos, "trades": w.real_trades[:80],
+               "erros": [{"mint": m, **e} for m, e in sorted(w.real_err.items(), key=lambda x: -float(x[1].get("t") or 0))][:5],
+               "saldo_sol": None}
+        if real is not None and real.wallet.address:
+            cache = pf.__dict__.get("_gr_saldo")
+            if cache and now - cache[0] < 30:
+                out["saldo_sol"] = cache[1]
+            else:
+                try:
+                    lam = await real._rpc("getBalance", [real.wallet.address])
+                    out["saldo_sol"] = round(float((lam or {}).get("value") or 0) / 1e9, 6)
+                    pf._gr_saldo = (now, out["saldo_sol"])
+                except Exception:
+                    out["saldo_sol"] = cache[1] if cache else None
+        return out
 
     async def gr_sell(self, uid: str, pf, pos_id: int) -> dict:
         w = await self.gr_wallet(uid, pf)
@@ -2825,7 +3024,8 @@ class PumpHub:
                  "sistema_helius_mes": (hel or {}).get("mes"),
                  "helius_limite_mes": next((x[2] for x in APIS if x[0] == "helius-rpc.com"), None),
                  "desde": getattr(us, "started", None)}
-        return {"tokens": rows, "estudo": gr.study(now, dias), "status": st, "gasto": gasto, "cfg": cfg, "carteira": w.resumo(),
+        real_view = await self.gr_real_view(pf, w, now)
+        return {"tokens": rows, "estudo": gr.study(now, dias), "status": st, "gasto": gasto, "real": real_view, "cfg": cfg, "carteira": w.resumo(),
                 "posicoes": pos, "trades": w.trades[:80], "agora": now,
                 "custos": {"taxa_pct": graduando.FEE_PCT, "slip_pct": graduando.SLIP_PCT, "prio_sol": graduando.PRIO_SOL}}
 

@@ -1480,6 +1480,23 @@
           <div class="grchart" id="grChart" role="img" aria-label="Resultado somado da carteira do Graduando depois de cada trade fechado"></div>
           <div class="hint" id="grCustos"></div>
           <p class="hint grdesc"><b>O que é:</b> o dinheiro fictício do Graduando, separado de todas as outras carteiras. Começa com o saldo inicial (10 SOL) e cada compra e venda mexe só nele. O gráfico mostra o resultado somado depois de cada trade fechado: a linha subindo é a carteira ganhando. Passe o mouse (ou toque) num ponto para ver o trade.</p></div>
+        <!-- 0.32.587 (pedido do dono, 01/12): carteira REAL só do Graduando (chave privada própria), separada da carteira do BOOST -->
+        <div class="card" data-novo-ate="2026-12-15" data-nosanf><header><div><h2>Carteira REAL do Graduando (dinheiro de verdade)</h2><div class="sub">outra carteira Solana, só desta tela: não usa a carteira do bot nem a do BOOST</div></div></header>
+          <div class="kpis" id="grRK"></div>
+          <div class="hint" id="grRErr"></div>
+          <div class="form">
+            <div class="field"><label>Chave privada da carteira do Graduando</label><div class="row" style="flex-wrap:wrap;gap:8px">
+              <input class="in" id="grRKey" type="password" autocomplete="off" placeholder="cole aqui a chave privada (fica criptografada)" aria-label="Chave privada da carteira REAL do Graduando" style="min-width:260px;flex:1">
+              <button type="button" class="btn sm primary" id="grRKeySave">Salvar</button><button type="button" class="btn sm" id="grRKeyDel">Remover</button></div>
+              <div class="hint" id="grRKeySt"></div></div>
+            <div class="field"><label>Comprar também na REAL do Graduando</label><div class="row"><button class="btn sm tgl" data-toggle="pump_grr_on" aria-label="Graduando compra também na carteira REAL dele" data-confirm="Ligar? Cada compra do Graduando passa a comprar também na carteira REAL do Graduando, com dinheiro de verdade (o valor por compra abaixo), e vende junto com a fictícia, pelas mesmas regras. Usa só a carteira do Graduando, nunca a do BOOST. Para sozinho ao bater a perda máxima do dia.">…</button></div>
+              <div class="hint">Começa desligado. Só compra com a chave salva, saldo na carteira e a trava geral do servidor liberada.</div></div>
+            <div class="field"><label>Valor por compra REAL</label><div class="row"><input class="in w80" type="number" min="0.001" max="1" step="0.01" data-cfg="pump_grr_sol" aria-label="SOL de verdade por compra do Graduando"><span class="muted">SOL de verdade</span></div></div>
+            <div class="field"><label>Compras REAL abertas ao mesmo tempo</label><div class="row"><input class="in w80" type="number" min="1" max="10" step="1" data-cfg="pump_grr_max_open" aria-label="Compras REAL abertas ao mesmo tempo no Graduando"><span class="muted">no máximo</span></div></div>
+            <div class="field"><label>Perda máxima por dia</label><div class="row"><input class="in w80" type="number" min="0.01" max="10" step="0.01" data-cfg="pump_grr_day_loss" aria-label="Perda máxima por dia na REAL do Graduando"><span class="muted">SOL · passou, não compra mais hoje</span></div></div>
+          </div>
+          <div class="tw"><table><thead><tr><th>Moeda</th><th>Situação</th><th>Investido</th><th>Voltou</th><th>Ganho/perda</th><th>Ficou</th><th>Motivo</th><th></th></tr></thead><tbody id="grRPos"></tbody></table></div>
+          <p class="hint grdesc"><b>O que é:</b> a carteira de dinheiro de verdade do Graduando. É <b>outra carteira Solana</b>: crie uma nova (na Phantom, por exemplo), mande para ela só o SOL que quiser arriscar e cole a chave privada aqui. Ela fica criptografada e nunca volta para a tela, que mostra só o endereço público. Com o botão ligado, cada compra que o Graduando faz na fictícia também é feita na REAL (o valor acima) e a venda acontece junto com a da fictícia. O BOOST continua usando só a carteira dele. "Investido" e "Voltou" são os valores que saíram e entraram de verdade na carteira, com todas as taxas.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Posições e trades do Graduando</h2><div class="sub">abertas primeiro · resultado líquido de taxas nos fechados</div></div></header>
           <div class="tw"><table><thead><tr><th>Moeda</th><th>Situação</th><th>Investido</th><th>Voltou</th><th>Ganho/perda</th><th>Ficou</th><th>Por que saiu</th><th></th></tr></thead><tbody id="grPos"></tbody></table></div>
           <div id="grHistSum" style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:8px"></div>

@@ -3685,6 +3685,11 @@
    "versao": "0.32.586",
    "inicio": "2026-12-01T19:30:00+00:00",
    "titulo": "Graduando: RPC próprio, descrição de cada quadro, gráfico da carteira e histórico com detalhe"
+  },
+  {
+   "versao": "0.32.587",
+   "inicio": "2026-12-01T21:00:00+00:00",
+   "titulo": "Graduando: carteira REAL própria (chave privada só dele), desligada até você ligar"
   }
  ]
 }

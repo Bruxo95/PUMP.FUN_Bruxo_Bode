@@ -516,6 +516,12 @@ USER_KEYS.update({
     "pump_gr_trail_start": (float, 15.0, 1.0, 1000.0),
     "pump_gr_trail_dist": (float, 10.0, 1.0, 90.0),
     "pump_gr_max_min": (float, 20.0, 1.0, 1440.0),        # tempo máximo no token
+    # 0.32.587 (pedido do dono, 01/12): REAL do Graduando, numa carteira Solana SÓ DELE (chave graduando_private_key, salva na tela
+    # do Graduando). Começa DESLIGADA; compra junto com a fictícia do Graduando e sai junto com ela (mesmas regras).
+    "pump_grr_on": (bool, False, 0, 1),                   # também compra na carteira REAL do Graduando (dinheiro de verdade)
+    "pump_grr_sol": (float, 0.02, 0.001, 1.0),            # SOL de verdade por compra
+    "pump_grr_max_open": (int, 2, 1, 10),                 # compras REAL abertas ao mesmo tempo
+    "pump_grr_day_loss": (float, 0.1, 0.01, 10.0),        # perda máxima do dia na REAL do Graduando: passou, não compra mais hoje
 })
 USER_KEYS.update({"pump_bmr_" + _k: USER_KEYS["pump_bm_" + _k] for _k in BM_REAL_RULES})
 LB_DAYS = (1, 7, 30, 90)

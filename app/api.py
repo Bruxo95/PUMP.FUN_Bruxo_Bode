@@ -201,7 +201,8 @@ def create_app(hub, auth, cfg) -> FastAPI:
                      "pump_el_auto_on", "pump_auto_on", "pump_st_auto_copy", "pump_eq_on", "pump_guard_on", "pump_nc_on",
                      "pump_lanc_on", "pump_jt_real", "pump_calls_real", "pump_el_real", "pump_auto_real", "pump_st_real", "pump_eq_real",
                      "pump_ex_real_on", "pump_radar_enabled", "pump_top_on", "pump_st_copy_on", "pump_jt_wallet", "pump_el_copy80",
-                     "pump_st_lucro_on", "pump_st_lucro_real", "pump_real_full_mirror", "pump_bm_on", "pump_bm_real", "pump_bm_new_on", "pump_bm_mig_on"}
+                     "pump_st_lucro_on", "pump_st_lucro_real", "pump_real_full_mirror", "pump_bm_on", "pump_bm_real", "pump_bm_new_on", "pump_bm_mig_on",
+                     "pump_gr_on", "pump_grr_on"}                     # 0.32.587: Graduando (fictícia e REAL própria) no log de segurança
 
     @app.post("/api/pump/settings")
     async def pump_settings(body: dict, request: Request, pf=Depends(engine), u: dict = Depends(user)):
@@ -1540,6 +1541,26 @@ def create_app(hub, auth, cfg) -> FastAPI:
     async def graduando_chave_remover(pf=Depends(admin_engine)):
         await hub.remove_system_key(pf.user_id, "graduando_rpc_url")
         return {"ok": True, "chave": False}
+
+    # 0.32.587 (pedido do dono): carteira REAL só do Graduando. A chave nunca volta para a tela (só o endereço público).
+    @app.post("/api/pump/graduando/carteira-real")
+    async def graduando_carteira_real(body: dict, pf=Depends(admin_engine)):
+        value = str((body or {}).get("value") or "").strip()
+        if not value or len(value) > 400:
+            return {"error": "cole a chave privada da carteira só do Graduando"}
+        return await hub.gr_real_key(pf, value)
+
+    @app.post("/api/pump/graduando/carteira-real/remover")
+    async def graduando_carteira_real_remover(pf=Depends(admin_engine)):
+        return await hub.gr_real_key_del(pf)
+
+    @app.post("/api/pump/graduando/vender-real")
+    async def graduando_vender_real(body: dict, pf=Depends(admin_engine)):
+        try:
+            pid = int((body or {}).get("id"))
+        except (TypeError, ValueError):
+            return {"error": "compra inválida"}
+        return await hub.gr_real_sell(pf, pid)
 
     @app.post("/api/pump/graduando/zerar")
     async def graduando_zerar(pf=Depends(admin_engine)):

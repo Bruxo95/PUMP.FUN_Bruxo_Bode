@@ -111,6 +111,10 @@ def hub_falso(gr):
     hub = types.SimpleNamespace(gr=gr, check_active=lambda uid, pf: None, db=FakeREST(), gr_wallets={})
     hub.gr_wallet = types.MethodType(PumpHub.gr_wallet, hub)
     hub._gr_px = PumpHub._gr_px
+    hub._GrRealCfg = PumpHub._GrRealCfg
+    hub.real_allowed, hub._blocked = False, set()
+    for n in ("_gr_real_sync", "_gr_real_sell_task", "gr_real_view", "_gr_real", "_gr_real_try_buy", "_gr_real_gate"):
+        setattr(hub, n, types.MethodType(getattr(PumpHub, n), hub))
     return hub
 
 
@@ -288,3 +292,143 @@ def test_rpc_do_graduando_nunca_usa_o_do_sistema():
 def test_chave_do_graduando_fica_fora_das_chaves_do_sistema_da_administracao():
     from app.keystore import GRADUANDO_SYSTEM_NAMES, SYSTEM_NAMES
     assert "graduando_rpc_url" in GRADUANDO_SYSTEM_NAMES and "graduando_rpc_url" not in SYSTEM_NAMES
+
+
+# ---------------------------------------------------------------------- 0.32.587: REAL só do Graduando (carteira própria)
+class RealFalsa:
+    """Motor REAL falso: registra o que pediram, nunca vai à rede."""
+
+    def __init__(self, saldo=1.0, venda=0.03):
+        self.calls, self.saldo, self.venda = [], saldo, venda
+        self.wallet = types.SimpleNamespace(keypair=object(), address="GradWa11et1111111111111111111111111111111")
+
+    async def balances(self, mint, zero_ok=False):
+        return self.saldo, 0.0
+
+    async def buy(self, mint, amt, **kw):
+        self.calls.append(("buy", mint, amt))
+        return {"ok": True, "sol_spent": amt + 0.002, "tokens": 1_000_000.0, "signature": "sig-compra"}
+
+    async def sell(self, mint, frac, other=False):
+        self.calls.append(("sell", mint, frac))
+        return {"ok": True, "sol_received": self.venda, "signature": "sig-venda"}
+
+
+def hub_real(gr, real, allowed=True):
+    hub = hub_falso(gr)
+    hub.real_allowed, hub._blocked = allowed, set()
+    hub._gr_real = lambda pf: real
+    for n in ("_gr_user", "_gr_real_gate", "_gr_real_try_buy", "_gr_real_buy", "_gr_real_sync", "_gr_real_sell_task", "_gr_real_sell",
+              "gr_save", "gr_real_sell"):
+        setattr(hub, n, types.MethodType(getattr(PumpHub, n), hub))
+    return hub
+
+
+async def _esvazia():
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+def _tok_na_faixa(now, svc):
+    gr = novo_gr(now, svc)
+    gr.on_create({"mint": M, "txType": "create", "symbol": "GRAD"}, now - 600)
+    for i, prog in enumerate((70.0, 74.0, 78.0, 82.0)):
+        gr.clock = (lambda t: (lambda: t))(now - 90 + i * 30)
+        svc.contas[M] = conta(prog)
+        gr.items[M]["q"] = 0
+        run(gr.tick(now - 90 + i * 30))
+    gr.clock = lambda: now
+    return gr
+
+
+def test_real_do_graduando_compra_e_vende_junto_com_a_ficticia(tmp_path):
+    now = 1_800_000_000.0
+    svc = Svc()
+    gr = _tok_na_faixa(now, svc)
+    pf = _pf(tmp_path)                                   # a conta tem a REAL do bot ligada: ela não pode ser usada aqui
+    pf.cfg.pump_gr_on, pf.cfg.pump_grr_on, pf.cfg.pump_grr_sol = True, True, 0.02
+    pf.user_id = "u1"
+    real = RealFalsa()
+    hub = hub_real(gr, real)
+
+    async def caso():
+        await PumpHub._gr_user(hub, "u1", pf, now)
+        await _esvazia()
+        w = hub.gr_wallets["u1"]
+        assert len(w.pos) == 1 and len(w.real_pos) == 1 and real.calls == [("buy", M, 0.02)]
+        assert pf.real.calls == [] and pf.positions() == []          # a REAL do bot (a do BOOST) não foi tocada
+        svc.contas[M] = conta(97.5)                                   # a fictícia sai no alvo da curva...
+        gr.items[M]["q"] = 0
+        await gr.tick(now + 5)
+        await PumpHub._gr_user(hub, "u1", pf, now + 5)
+        await _esvazia()
+        assert w.pos == [] and w.real_pos == [] and real.calls[-1] == ("sell", M, 1.0)   # ...e a REAL sai junto
+        t = w.real_trades[0]
+        assert t["sol_in"] == 0.022 and t["sol_out"] == 0.03 and t["pnl_sol"] == 0.008 and "junto com a fictícia" in t["reason"]
+        assert any(r["acao"] == "graduando: compra REAL" for r in hub.db.tables["audit_log"])
+    run(caso())
+
+
+def test_real_do_graduando_respeita_as_travas(tmp_path):
+    now = 1_800_000_000.0
+    pf = _pf(tmp_path)
+    pf.cfg.pump_grr_on, pf.cfg.pump_grr_day_loss = True, 0.05
+    from app.graduando import Carteira
+    w = Carteira(10.0)
+    hub = hub_real(Graduando(), RealFalsa(), allowed=False)
+    assert "trava geral" in PumpHub._gr_real_gate(hub, "u1", pf, w, 0.02, now)
+    hub.real_allowed = True
+    assert PumpHub._gr_real_gate(hub, "u1", pf, w, 0.02, now) is None
+    w.real_trades = [{"close_t": now - 60, "pnl_sol": -0.06}]                  # perdeu 0,06 hoje (limite 0,05)
+    assert "perda máxima do dia" in PumpHub._gr_real_gate(hub, "u1", pf, w, 0.02, now)
+    pf.cfg.pump_grr_on = False
+    assert PumpHub._gr_real_gate(hub, "u1", pf, w, 0.02, now) == "REAL do Graduando desligada"
+    hub._gr_real = lambda pf: None
+    pf.cfg.pump_grr_on = True
+    w.real_trades = []
+    assert "não configurada" in PumpHub._gr_real_gate(hub, "u1", pf, w, 0.02, now)
+    assert USER_KEYS["pump_grr_on"][1] is False                                # começa desligada
+
+
+def test_motor_real_do_graduando_so_compra_com_tudo_liberado(tmp_path):
+    pf = _pf(tmp_path)
+    pf.cfg.pump_real_enabled = True                                            # a Execução real da conta (BOOST) ligada não basta
+    pf.cfg.pump_grr_on = False
+    hub = types.SimpleNamespace(real_allowed=True)
+    cfg = PumpHub._GrRealCfg(hub, pf)
+    assert cfg.pump_real_enabled is False
+    pf.cfg.pump_grr_on = True
+    assert cfg.pump_real_enabled is True and pf.cfg.pump_real_enabled is True  # não mexe na opção da conta
+    hub.real_allowed = False
+    assert cfg.pump_real_enabled is False
+
+
+def test_carteira_do_graduando_nao_pode_ser_a_do_bot(tmp_path):
+    from solders.keypair import Keypair
+    kp_bot, kp_gr = Keypair(), Keypair()
+    pf = _pf(tmp_path)
+    pf.user_id = "u1"
+    pf.sol_wallet = types.SimpleNamespace(address=str(kp_bot.pubkey()))
+    from app.keystore import KeyRing
+    pf.keys = KeyRing()
+    saved = {}
+    hub = hub_falso(Graduando())
+    hub.vault = types.SimpleNamespace(save=lambda uid, n, v: _salva(saved, n, v))
+    r = run(PumpHub.gr_real_key(hub, pf, str(kp_bot)))
+    assert "mesma carteira do bot" in r["error"] and not saved
+    r = run(PumpHub.gr_real_key(hub, pf, str(kp_gr)))
+    assert r["ok"] and r["endereco"] == str(kp_gr.pubkey()) and saved["graduando_private_key"] == str(kp_gr)
+    assert "valor" not in r and str(kp_gr) not in str(r)                      # a chave nunca volta na resposta
+    assert run(PumpHub.gr_real_key(hub, pf, "isso-nao-e-chave"))["error"].startswith("isso não parece")
+
+
+async def _salva(d, n, v):
+    d[n] = v
+
+
+def test_zerar_a_ficticia_nao_apaga_a_real():
+    from app.graduando import Carteira
+    w = Carteira(10.0)
+    w.real_trades = [{"close_t": 1.0, "pnl_sol": 0.01}]
+    w.zerar(10.0, 2.0)
+    assert w.real_trades and Carteira(10.0, w.dump()).real_trades[0]["pnl_sol"] == 0.01

@@ -172,6 +172,31 @@
     hit.addEventListener("mouseleave", out);
   }
 
+  // 0.32.587: carteira REAL só do Graduando (dinheiro de verdade)
+  function realBox(d) {
+    const R = d.real || {}, rs = R.resumo || {}, now = d.agora;
+    const end = R.endereco ? '<a href="https://solscan.io/account/' + encodeURIComponent(R.endereco) + '" target="_blank" rel="noopener">' + esc(R.endereco.slice(0, 4) + "…" + R.endereco.slice(-4)) + "</a>" : "–";
+    const k = [["Situação", !R.configurada ? '<span class="muted">sem carteira</span>' : !R.trava_geral ? '<span class="down">trava geral fechada</span>' : R.ligada ? '<span class="up">ligada</span>' : '<span class="down">desligada</span>',
+      R.configurada ? "carteira " + end : "cole a chave privada abaixo"],
+    ["Saldo na carteira", R.saldo_sol == null ? "–" : sol(R.saldo_sol), "SOL de verdade (blockchain)"],
+    ["Resultado REAL", sgSol(rs.realizado), f(rs.trades) + " fechados · " + f(rs.ganhos) + " ganhos · " + f(rs.perdas) + " perdas"],
+    ["Perda de hoje", sol(Math.max(0, rs.perda_hoje || 0)), "limite: " + sol((d.cfg || {}).pump_grr_day_loss)],
+    ["Abertas agora", f(rs.abertas), sol(rs.investido_aberto) + " investidos"]];
+    $("grRK").innerHTML = k.map(([l, v, s2]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s2 + "</div></div>").join("");
+    $("grRKeySt").innerHTML = R.configurada ? "Configurada: " + end + ". Para trocar, cole a nova chave e salve (só sem compra REAL aberta)." :
+      "Nenhuma carteira. Use uma carteira nova, só para o Graduando — nunca a mesma do bot/BOOST (a tela recusa).";
+    $("grRKeyDel").hidden = !R.configurada;
+    $("grRErr").textContent = (R.erros || []).length ? "Últimos avisos da REAL: " + R.erros.map((e) => e.erro + " (" + ago(e.t, now) + ")").join(" · ") : "";
+    const open = (R.posicoes || []).map((p) => { const est = p.px_curva && p.price_now ? p.sol_in * p.price_now / p.px_curva : null;
+      return "<tr><td>" + tok(p) + '</td><td><span class="up">aberta</span></td><td>' + sol(p.sol_in) + '</td><td class="muted">' + (est ? "≈ " + sol(est) : "–") +
+        "</td><td>" + (est ? pc((est / p.sol_in - 1) * 100) + ' <small class="muted">ainda sem vender</small>' : "–") + "</td><td>" + dur(now - p.open_t) + '</td><td class="small">' +
+        esc((p.entrou_porque || "").replace(/^Graduando: /, "entrou: ")) + '</td><td><button type="button" class="btn sm" data-grrsell="' + esc(p.id) + '">Vender REAL</button></td></tr>'; });
+    const done = (R.trades || []).map((t) => "<tr><td>" + tok(t) + "</td><td>fechada " + ago(t.close_t, now) + "</td><td>" + sol(t.sol_in) + "</td><td>" + sol(t.sol_out) +
+      "</td><td>" + sgSol(t.pnl_sol) + " <small>" + pc(t.pnl_pct) + "</small></td><td>" + dur(t.close_t - t.open_t) + '</td><td class="small">' + esc(t.reason || "") +
+      "</td><td>" + (t.sig_out ? '<a class="small" href="https://solscan.io/tx/' + encodeURIComponent(t.sig_out) + '" target="_blank" rel="noopener">transação ▸</a>' : "") + "</td></tr>");
+    $("grRPos").innerHTML = open.concat(done).join("") || '<tr><td colspan="8" class="muted">nenhuma compra REAL do Graduando ainda</td></tr>';
+  }
+
   // quadro das APIs: o que cada serviço faz e o que está sendo usado agora
   function apis(d) {
     const st = d.status || {}, own = !!st.chave_propria;
@@ -200,7 +225,7 @@
     try {
       const d = await BB.api("/api/pump/graduando?dias=" + DIAS, { quiet: true });
       if (d.error) { $("grSub").textContent = d.error; return; }
-      kpis(d); apis(d); gasto(d.gasto); wallet(d); study(d.estudo || {}); tokens(d.tokens); positions(d);
+      kpis(d); apis(d); gasto(d.gasto); wallet(d); realBox(d); study(d.estudo || {}); tokens(d.tokens); positions(d);
       label();
     } catch (e) { $("grSub").textContent = "não deu para carregar agora"; } finally { busy = false; }
   }
@@ -218,6 +243,25 @@
     const tr = t.closest && t.closest("tr[data-grtrade]");
     if (tr && LAST) detail((LAST.trades || [])[+tr.dataset.grtrade]);
     if (t.id === "grMX" || t.id === "grM") $("grM").hidden = true;
+    if (t.id === "grRKeySave") {
+      const v = ($("grRKey").value || "").trim();
+      if (!v) { alert("Cole a chave privada da carteira só do Graduando."); return; }
+      const r = await BB.api("/api/pump/graduando/carteira-real", { body: { value: v } });
+      $("grRKey").value = "";
+      if (r.error) alert(r.error); else { alert("Carteira do Graduando salva: " + r.endereco); load(); }
+    }
+    if (t.id === "grRKeyDel") {
+      if (!confirm("Remover a carteira REAL do Graduando? A REAL do Graduando desliga. O SOL continua na carteira (é sua); só o robô deixa de usá-la.")) return;
+      const r = await BB.api("/api/pump/graduando/carteira-real/remover", { body: {} });
+      if (r.error) alert(r.error); else load();
+    }
+    if (t.dataset && t.dataset.grrsell) {
+      if (!confirm("Vender agora esta compra REAL do Graduando (dinheiro de verdade)? A fictícia do mesmo token sai junto.")) return;
+      t.disabled = true;
+      const r = await BB.api("/api/pump/graduando/vender-real", { body: { id: Number(t.dataset.grrsell) } });
+      if (r.error) alert(r.error);
+      load();
+    }
     if (t.id === "grKeySave") {
       const v = ($("grKey").value || "").trim();
       if (!v) { alert("Cole o endereço do RPC (começa com https://)."); return; }

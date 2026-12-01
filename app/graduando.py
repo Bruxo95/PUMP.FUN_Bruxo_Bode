@@ -445,14 +445,58 @@ class Carteira:
         self.trades: list[dict] = list(d.get("trades") or [])
         self.seq = int(d.get("seq") or 0)
         self.desde = d.get("desde") or time.time()
+        # 0.32.587: REAL do Graduando (carteira Solana só dele). O saldo de verdade é o da blockchain; aqui ficam as compras e vendas.
+        self.real_pos: list[dict] = list(d.get("real_pos") or [])
+        self.real_trades: list[dict] = list(d.get("real_trades") or [])
+        self.real_busy: set = set()                      # tokens com compra/venda REAL saindo agora (só na memória)
+        self.real_err: dict = {}                         # token -> último erro da REAL (para a tela)
         self.dirty = False
 
     def dump(self) -> dict:
         return {"inicial": self.inicial, "cash": round(self.cash, 9), "pos": self.pos, "trades": self.trades[:TRADES_MAX],
-                "seq": self.seq, "desde": self.desde}
+                "seq": self.seq, "desde": self.desde, "real_pos": self.real_pos, "real_trades": self.real_trades[:TRADES_MAX]}
 
     def zerar(self, inicial: float, now: float) -> None:
+        """Zera só a FICTÍCIA. A REAL (dinheiro de verdade) nunca é apagada por aqui."""
         self.inicial, self.cash, self.pos, self.trades, self.desde, self.dirty = float(inicial), float(inicial), [], [], now, True
+
+    # ------------------------------------------------------------------ REAL (0.32.587)
+    def real_day_loss(self, now: float) -> float:
+        """Perda do dia (UTC) na REAL do Graduando, em SOL (positivo = perdeu)."""
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        return -sum(float(t.get("pnl_sol") or 0) for t in self.real_trades if time.strftime("%Y-%m-%d", time.gmtime(float(t.get("close_t") or 0))) == day)
+
+    def real_open(self, mint: str, symbol: str, r: dict, px: float | None, regras: dict, why: str, now: float) -> dict:
+        self.seq += 1
+        spent = float(r.get("sol_spent") or 0)
+        tokens = float(r.get("tokens") or 0)
+        p = {"id": self.seq, "mint": mint, "symbol": symbol or mint[:6], "open_t": now, "sol_in": round(spent, 9), "tokens": tokens,
+             "px_pago": spent / tokens if tokens else None, "px_curva": px, "price_now": px, "gr": regras, "entrou_porque": why,
+             "sig_in": r.get("signature")}
+        self.real_pos.append(p)
+        self.dirty = True
+        return p
+
+    def real_close(self, p: dict, r: dict, why: str, now: float) -> dict:
+        got = float(r.get("sol_received") or 0)
+        if p in self.real_pos:
+            self.real_pos.remove(p)
+        pnl = got - float(p["sol_in"] or 0)
+        t = {"id": p["id"], "mint": p["mint"], "symbol": p["symbol"], "open_t": p["open_t"], "close_t": now, "sol_in": p["sol_in"],
+             "sol_out": round(got, 9), "pnl_sol": round(pnl, 9), "pnl_pct": round(pnl / float(p["sol_in"]) * 100, 2) if p["sol_in"] else None,
+             "entrou_porque": p.get("entrou_porque"), "reason": why, "sig_in": p.get("sig_in"), "sig_out": r.get("signature"),
+             "px_entrada": p.get("px_pago") or p.get("px_curva"), "real": True}
+        self.real_trades.insert(0, t)
+        del self.real_trades[TRADES_MAX:]
+        self.dirty = True
+        return t
+
+    def real_resumo(self, now: float) -> dict:
+        pnl = sum(float(t.get("pnl_sol") or 0) for t in self.real_trades)
+        win = sum(1 for t in self.real_trades if (t.get("pnl_sol") or 0) > 0)
+        return {"abertas": len(self.real_pos), "trades": len(self.real_trades), "ganhos": win, "perdas": len(self.real_trades) - win,
+                "realizado": round(pnl, 6), "perda_hoje": round(self.real_day_loss(now), 6),
+                "investido_aberto": round(sum(float(p.get("sol_in") or 0) for p in self.real_pos), 6)}
 
     def resumo(self) -> dict:
         aberto = sum(float(p["tokens"]) * float(p.get("price_now") or p["price_in"]) * (1 - FEE_PCT / 100) for p in self.pos)
