@@ -1,0 +1,224 @@
+"""0.32.583 (pedido do dono, 01/12/2026): GRADUANDO — tokens perto de completar a curva, à parte do BOOST. Sem internet."""
+import asyncio
+import base64
+import types
+
+from app import graduando
+from app.graduando import INIT_RT, Graduando, decide, exit_check, parse_curve, rules
+from app.hub import PumpHub
+from app.settings import USER_KEYS
+from tests.test_espelho_real import _pf
+
+M = "Grad".ljust(40, "1") + "pump"
+
+
+def run(c):
+    return asyncio.new_event_loop().run_until_complete(c)
+
+
+def conta(prog: float, complete: bool = False, vs_sol: float = 90.0) -> bytes:
+    """Conta da curva falsa: reservas reais de token pela % da curva, reservas virtuais para o preço."""
+    rt = int(INIT_RT * (1 - prog / 100))
+    vt = rt + 279_900_000 * 10 ** 6
+    raw = bytearray(8)
+    for v in (vt, int(vs_sol * 1e9), rt, int(prog * 0.85 * 1e9), 10 ** 15):
+        raw += int(v).to_bytes(8, "little")
+    raw += bytes([1 if complete else 0]) + bytes(32)
+    return bytes(raw)
+
+
+class Svc:
+    def __init__(self):
+        self.tokens, self.contas = {}, {}
+
+    @staticmethod
+    def curve_pda(m):
+        return "pda:" + m
+
+    @staticmethod
+    def curve_quote(raw):
+        return None
+
+    async def _fetch_prices(self, mints, set_price=True):
+        for m in mints:
+            self.tokens.setdefault(m, {})["price"] = 2e-7
+
+
+def novo_gr(now, svc):
+    gr = Graduando(clock=lambda: now)
+    gr.on, gr.svc = True, svc
+
+    async def rpc(keys):
+        return [{"data": [base64.b64encode(svc.contas[k[4:]]).decode()]} if k[4:] in svc.contas else None for k in keys]
+    gr.rpc = rpc
+    return gr
+
+
+def test_curva_lida_da_conta_on_chain():
+    c = parse_curve(conta(85.0))
+    assert abs(c["prog"] - 85.0) < 0.01 and not c["complete"] and c["px"] > 0
+    assert parse_curve(conta(100.0, complete=True))["prog"] == 100.0
+    assert parse_curve(conta(50.0, vs_sol=5.0)) == {"outra_moeda": True}      # cotada em outra moeda: fora
+    assert parse_curve(b"\x00" * 10) is None
+
+
+def test_opcoes_proprias_e_comecam_seguras():
+    assert USER_KEYS["pump_gr_on"][1] is False                 # comprar começa DESLIGADO
+    assert not [k for k in USER_KEYS if k.startswith("pump_gr_") and "real" in k]   # nesta aba não existe REAL
+
+
+def test_entra_na_faixa_com_a_curva_subindo_e_vende_antes_de_graduar(tmp_path):
+    now = 1_800_000_000.0
+    svc = Svc()
+    gr = novo_gr(now - 120, svc)
+    gr.on_create({"mint": M, "txType": "create", "symbol": "GRAD", "traderPublicKey": "dev"}, now - 600)
+    for i, prog in enumerate((70.0, 74.0, 78.0, 82.0)):           # curva subindo ~4 pts a cada 30 s
+        gr.clock = (lambda t: (lambda: t))(now - 90 + i * 30)
+        svc.contas[M] = conta(prog)
+        gr.items[M]["q"] = 0
+        run(gr.tick(now - 90 + i * 30))
+    b = gr.items[M]
+    ok, why = decide(types.SimpleNamespace(pump_gr_enter_min=80, pump_gr_enter_max=93, pump_gr_speed_min=4), b, now)
+    assert ok, why
+
+    pf = _pf(tmp_path)                                            # REAL ligada na conta: o Graduando continua só fictícia
+    pf.cfg.pump_gr_on, pf.cfg.pump_gr_sol, pf.cfg.pump_gr_wallet_sol = True, 0.05, 2.0
+    pf.user_id = "u1"
+    hub = hub_falso(gr)
+    run(PumpHub._gr_user(hub, "u1", pf, now))
+    w = hub.gr_wallets["u1"]
+    assert len(w.pos) == 1 and w.pos[0]["gr"]["mode"] == "antes" and w.cash < 2.0
+    # carteira PRÓPRIA: nada na fictícia comum (o BOOST nunca esbarra em token, vaga ou saldo do Graduando) e nada na REAL
+    assert pf.positions() == [] and pf.trades(50) == []
+    assert pf.real.calls == [] and (pf._rq is None or pf._rq.empty())
+    run(PumpHub._gr_user(hub, "u1", pf, now + 1))                 # não compra de novo o mesmo token
+    assert len(w.pos) == 1
+
+    svc.contas[M] = conta(97.5)                                   # curva no alvo de saída (97%)
+    b["q"] = 0
+    gr.clock = lambda: now + 5
+    run(gr.tick(now + 5))
+    run(PumpHub._gr_user(hub, "u1", pf, now + 5))
+    assert w.pos == [] and "antes de graduar" in w.trades[0]["reason"] and w.trades[0]["pct_preco"] > 0
+    assert w.trades[0]["pnl_sol"] < w.trades[0]["sol_in"] * w.trades[0]["pct_preco"] / 100      # líquido = com taxas
+    run(PumpHub.gr_save(hub))
+    row = hub.db.tables["graduando_carteira"][0]
+    assert row["user_id"] == "u1" and row["dados"]["trades"][0]["mint"] == M
+
+
+def hub_falso(gr):
+    from tests.fakes import FakeREST
+    hub = types.SimpleNamespace(gr=gr, check_active=lambda uid, pf: None, db=FakeREST(), gr_wallets={})
+    hub.gr_wallet = types.MethodType(PumpHub.gr_wallet, hub)
+    hub._gr_px = PumpHub._gr_px
+    return hub
+
+
+def test_carteira_vende_por_voce_zera_e_volta_do_banco(tmp_path):
+    from app.graduando import Carteira
+    w = Carteira(1.0)
+    assert w.buy(M, "GRAD", 1e-7, 0.5, rules(types.SimpleNamespace()), "teste", 0.0, 3).startswith("comprou")
+    assert w.buy("outro", "X", 1e-7, 0.6, {}, "teste", 0.0, 3) == "saldo fictício do Graduando insuficiente"
+    p = w.pos[0]
+    p["price_now"] = 0.7e-7
+    assert "stop de perda" in w.price_exit(p, 1.0)               # −30% pelo preço, stop padrão 25%
+    t = w.sell(p, 0.7e-7, "fechada por você", 2.0)
+    assert t["pnl_sol"] < 0 and w.pos == [] and w.resumo()["trades"] == 1
+    w2 = Carteira(5.0, w.dump())                                   # volta do banco igual
+    assert w2.cash == round(w.cash, 9) and w2.trades[0]["reason"] == "fechada por você" and w2.inicial == 1.0
+    w2.zerar(3.0, 9.0)
+    assert w2.cash == 3.0 and w2.trades == [] and w2.dirty
+
+
+def test_migracao_da_carteira_com_rls():
+    sql = open("supabase/migrations/20261201000001_graduando_carteira.sql", encoding="utf-8").read()
+    assert "enable row level security" in sql and "revoke all on public.graduando_carteira from anon, authenticated" in sql
+    assert "drop " not in sql.lower()
+
+
+def test_graduando_nao_mexe_no_motor_comum_nem_no_boost():
+    import subprocess
+    out = subprocess.run(["git", "grep", "-n", "-e", '"graduando"', "-e", "pump_gr_", "-e", r"graduando\.", "--", "app/pumpfun.py", "app/boostmig.py", "app/boostflow.py"],
+                         capture_output=True, text=True).stdout
+    assert out.strip() == ""
+
+
+def test_saidas_pela_curva():
+    now = 1000.0
+    b = {"s": [(900.0, 85.0, 1e-7), (960.0, 90.0, 1e-7), (995.0, 81.0, 1e-7)], "last_up": 960.0, "grad_t": None}
+    p = {"open_t": 900.0, "gr": {"mode": "antes", "exit_prog": 97, "drop_pts": 8, "stall_s": 0}}
+    assert "caiu 9.0 pts" in exit_check(p, b, now)
+    p["gr"].update(drop_pts=0, stall_s=30)
+    assert "parada" in exit_check(p, b, now)
+    b["grad_t"] = 990.0
+    assert "graduou" in exit_check(p, b, now)                     # modo antes: graduou sem dar tempo = vende já
+    p["gr"].update(mode="depois", post_s=60)
+    assert exit_check(p, b, now) is None and "depois de graduar" in exit_check(p, b, 1051.0)
+
+
+def test_estudo_por_faixa():
+    gr = Graduando(clock=lambda: 0)
+    base = {"t0": 0, "peak": 100, "prog0": 10, "prog_t": {80: 100, 90: 150}, "last_px": 1.0}
+    gr.done.extend([
+        dict(base, mint="a", graduou=True, grad_s=200, px_at={80: 1.0, 90: 1.2}, grad_px=1.5, px_2min=1.3, top10=2.0),
+        dict(base, mint="b", graduou=False, grad_s=None, px_at={80: 1.0}, grad_px=None, px_2min=None, top10=None, last_px=0.5),
+    ])
+    f80 = next(f for f in gr.study()["faixas"] if f["faixa"] == 80)
+    assert f80["chegaram"] == 2 and f80["graduaram"] == 1 and f80["taxa"] == 50.0
+    assert f80["ganho_ate_graduar"] == 50.0 and f80["perda_nao_graduou"] == -50.0
+    assert f80["esperado_antes"] == round(0.5 * 50 + 0.5 * -50 - graduando.FEES_RT_PCT, 2)
+
+
+def test_estudo_salvo_no_banco_volta_depois_de_reiniciar():
+    """Pedido do dono (01/12): o estudo não pode zerar no reinício/deploy, como o histórico do BOOST."""
+    import time as _t
+    agora = _t.time()
+    gr = Graduando(clock=lambda: agora)
+    hub = hub_falso(gr)
+    b = gr.add(M, agora - 900, "GRAD", src="novo")
+    b["s"] = [(agora - 600, 40.0, 1e-7), (agora - 300, 80.0, 2e-7), (agora - 200, 100.0, None)]
+    b.update(peak=100.0, prog0=40.0, px_at={50: 1.2e-7, 80: 2e-7}, prog_t={50: agora - 500, 80: agora - 300},
+             grad_t=agora - 200, grad_px=2.4e-7, post=[(agora - 60, 3e-7)])
+    gr._finish(gr.items.pop(M), agora, "acompanhado")
+    assert len(gr.pending) == 1
+    run(PumpHub.gr_hist_save(hub))
+    assert gr.pending == [] and hub.db.tables["graduando_historico"][0]["graduou"] is True
+
+    novo = Graduando(clock=lambda: agora)                          # servidor reiniciou: memória vazia
+    hub2 = types.SimpleNamespace(gr=novo, db=hub.db)
+    run(PumpHub.load_gr(hub2))
+    f80 = next(f for f in novo.study(agora, 7)["faixas"] if f["faixa"] == 80)
+    assert f80["chegaram"] == 1 and f80["graduaram"] == 1 and f80["ganho_ate_graduar"] == 20.0
+    assert novo.study(agora + 2 * 86400, 1)["tokens"] == 0       # fora do período escolhido
+
+
+def test_estudo_nao_perde_linha_se_o_banco_falhar():
+    gr = Graduando(clock=lambda: 0)
+    hub = hub_falso(gr)
+    gr.pending = [{"mint": M, "t0": 1.0, "fim": 2.0, "graduou": False, "peak": 60.0, "px_at": {}, "prog_t": {}}]
+    hub.db.fail = True
+    run(PumpHub.gr_hist_save(hub))
+    assert len(gr.pending) == 1                                   # volta para a fila e vai na próxima volta
+
+
+def test_tela_mostra_gasto_do_graduando_e_do_boost(tmp_path):
+    """Pedido do dono (01/12): no topo do Graduando, quanto ele gastou de cada API (Helius principalmente) × o BOOST."""
+    from app import apiusage
+    us = apiusage.Usage()
+    for nome, n in (("Graduando", 3), ("BOOST da migração", 5)):
+        tok = apiusage.ORIGIN.set(nome)
+        try:
+            for _ in range(n):
+                us.count("mainnet.helius-rpc.com", body=b'{"method":"getMultipleAccounts"}')
+        finally:
+            apiusage.ORIGIN.reset(tok)
+    gr = Graduando(clock=lambda: 0)
+    hub = hub_falso(gr)
+    hub.usage = us
+    pf = _pf(tmp_path)
+    pf.user_id = "u1"
+    d = run(PumpHub.gr_view(hub, pf))
+    g = {x["api"] + "|" + x["tipo"]: x["janelas"]["24"] for x in d["gasto"]["graduando"]["servicos"]}
+    b = {x["api"] + "|" + x["tipo"]: x["janelas"]["24"] for x in d["gasto"]["boost"]["servicos"]}
+    assert g["Helius (RPC da Solana)|requisições"] == 3 and b["Helius (RPC da Solana)|requisições"] == 5
+    assert d["gasto"]["helius_limite_mes"] == 1_000_000

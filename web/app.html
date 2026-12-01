@@ -53,6 +53,7 @@
         <a href="#posicoes" data-v="posicoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>Posições <b class="nb" id="nbPos"></b></a>
         <a href="#boost" data-v="boost" id="navBoost" hidden data-novo-ate="2026-12-03"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c3 3 4.5 6.5 4.5 10.5L12 17l-4.5-4.5C7.5 8.5 9 5 12 2z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7.5 12.5L5 15l2.5 1M16.5 12.5L19 15l-2.5 1M10 19l2 3 2-3"/></svg>BOOST</a>
         <div class="navsub" id="navBoostSub" aria-label="Partes do BOOST"><a href="#boost" data-bmgo="tokens">BOOST</a><a href="#boost" data-bmgo="trades">Seus trades</a><a href="#boost" data-bmgo="regras">Regras</a><a href="#boost" data-bmgo="dev">DEV status</a><a href="#boost" data-bmgo="hist">Histórico e análise</a><a href="#boost" data-bmgo="como">Como funciona</a></div>
+        <a href="#graduando" data-v="graduando" id="navGrad" hidden data-novo-ate="2026-12-15"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/><path d="M22 9v6"/></svg>Graduando</a>
         <a href="#historico" data-v="historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6"/><path d="M4.5 15A8 8 0 1 0 6 6.5L4 10"/><path d="M12 8v4l3 2"/></svg>Histórico</a>
       </div></div>
       <div class="navg" data-g="config"><button type="button" class="navgh" data-navg="config" aria-expanded="true"><span>Carteiras e configurações</span><i aria-hidden="true">▾</i></button><div class="navgb">
@@ -1429,6 +1430,63 @@
         </div>
         <div class="card"><header><div><h2>Cada token analisado</h2><div class="sub">decisão do Jev × evolução do token</div></div></header><div class="tablewrap"><table id="jvT" class="daytbl"></table></div></div>
       </section>
+      <!-- 0.32.583 (pedido do dono, 01/12/2026): Graduando — tokens perto de completar a curva, à parte do BOOST -->
+      <section class="view" data-view="graduando" hidden>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Graduando: entrar na reta final da curva, antes de graduar</h2><div class="sub" id="grSub">carregando…</div></div>
+            <button type="button" class="btn sm" id="grNow">Atualizar</button></header>
+          <div class="help"><p><b>A ideia:</b> milhares de tokens nascem por dia e quase nenhum completa a curva. Quem chega a 80–95% da curva costuma atrair compra, e a graduação às vezes dá um salto, às vezes um despejo logo depois. O Graduando lê a curva de cada token direto na blockchain (a cada ~3 s nos quase graduando), entra quando a curva está na faixa e <b>subindo rápido</b>, e sai do jeito que você escolher: <b>antes de graduar</b> (não corre o risco do despejo) ou <b>segurando a graduação</b> por alguns segundos (pega o salto, corre o risco).</p>
+            <p><b>Totalmente à parte do BOOST:</b> carteira FICTÍCIA própria, opções e laço próprios. Ele nunca ocupa token, vaga ou saldo do BOOST, e o BOOST não muda nada. Esta aba não compra na REAL.</p></div>
+          <div class="kpis" id="grK"></div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Gasto de APIs: Graduando × BOOST</h2><div class="sub">quanto o laço de cada um consultou de cada serviço · conta do próprio servidor, as 24 h não zeram no reinício</div></div></header>
+          <div class="kpis" id="grGastoK"></div>
+          <div class="tw"><table><thead><tr><th>Serviço</th><th>Graduando 1 h</th><th>Graduando 24 h</th><th>BOOST 1 h</th><th>BOOST 24 h</th></tr></thead><tbody id="grGasto"></tbody></table></div>
+          <div class="hint" id="grGastoHint"></div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Estudo: vale a pena?</h2><div class="sub">tokens vistos ANTES de chegar a cada faixa da curva · salvo no banco (não zera no reinício)</div></div>
+            <div class="row" role="group" aria-label="Período do estudo"><button type="button" class="btn sm chip" data-grdias="1">24 h</button><button type="button" class="btn sm chip" data-grdias="7">7 dias</button><button type="button" class="btn sm chip" data-grdias="14">14 dias</button></div></header>
+          <div class="tw"><table><thead><tr><th>Curva</th><th>Chegaram</th><th>Graduaram</th><th>Comprar aqui e sair ao graduar</th><th>… e sair 2 min depois</th><th>Topo em 10 min</th><th>Quem não graduou</th><th>Esperado (sair antes)</th><th>Tempo até graduar</th></tr></thead><tbody id="grStudy"></tbody></table></div>
+          <div class="hint" id="grStudyHint"></div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Quase graduando agora</h2><div class="sub">curva lida na blockchain · a partir de 30% · os que graduaram ficam 15 min na lista</div></div></header>
+          <div class="tw"><table><thead><tr><th>Token</th><th>Curva</th><th>Subiu em 60 s</th><th>Subiu em 3 min</th><th>Parada há</th><th>Idade</th><th>Situação para você</th></tr></thead><tbody id="grTok"></tbody></table></div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Carteira FICTÍCIA do Graduando</h2><div class="sub" id="grWSub">só desta aba: não usa a carteira fictícia das outras abas nem a do BOOST</div></div>
+            <button type="button" class="btn sm" id="grZerar">Zerar carteira</button></header>
+          <div class="kpis" id="grW"></div>
+          <div class="hint" id="grCustos"></div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Posições e trades do Graduando</h2><div class="sub">abertas primeiro · resultado líquido de taxas nos fechados</div></div></header>
+          <div class="tw"><table><thead><tr><th>Token</th><th>Situação</th><th>Entrada</th><th>Resultado</th><th>Motivo</th><th></th></tr></thead><tbody id="grPos"></tbody></table></div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Ligar e regras de entrada</h2><div class="sub">cada campo grava na hora · só admin · só FICTÍCIA</div></div></header>
+          <div class="form">
+            <div class="field"><label>Comprar sozinho (FICTÍCIA)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_on" aria-label="Graduando compra sozinho na fictícia">…</button></div>
+              <div class="hint">Começa desligado. Desligado = só observa e monta o estudo.</div></div>
+            <div class="field"><label>Observar as curvas (estudo)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_watch_on" aria-label="Graduando observa as curvas">…</button></div>
+              <div class="hint">Não compra nada. Desligue em Configurações → Consultas → Graduando para parar as leituras do servidor.</div></div>
+            <div class="field"><label>Saldo inicial da carteira</label><div class="row"><input class="in w80" type="number" min="0.1" step="1" data-cfg="pump_gr_wallet_sol" aria-label="Saldo inicial da carteira fictícia do Graduando"><span class="muted">SOL (vale ao zerar)</span></div></div>
+            <div class="field"><label>Valor por entrada</label><div class="row"><input class="in w80" type="number" min="0.001" step="0.01" data-cfg="pump_gr_sol" aria-label="SOL por entrada do Graduando"><span class="muted">SOL</span></div></div>
+            <div class="field"><label>Posições abertas ao mesmo tempo</label><div class="row"><input class="in w80" type="number" min="1" max="20" step="1" data-cfg="pump_gr_max_open" aria-label="Vagas do Graduando"><span class="muted">vagas próprias</span></div></div>
+          </div>
+          <div class="form">
+            <div class="field"><label>Faixa da curva para entrar</label><div class="row"><span class="muted">de</span><input class="in w80" type="number" min="30" max="99" step="1" data-cfg="pump_gr_enter_min" aria-label="Curva mínima para entrar (%)"><span class="muted">% a</span><input class="in w80" type="number" min="30" max="99.5" step="1" data-cfg="pump_gr_enter_max" aria-label="Curva máxima para entrar (%)"><span class="muted">%</span></div></div>
+            <div class="field"><label>Curva subindo rápido</label><div class="row"><span class="muted">pelo menos</span><input class="in w80" type="number" min="0" max="50" step="0.5" data-cfg="pump_gr_speed_min" aria-label="Pontos mínimos da curva na janela"><span class="muted">pts em</span><input class="in w80" type="number" min="10" max="600" step="10" data-cfg="pump_gr_speed_s" aria-label="Janela da velocidade (s)"><span class="muted">s</span></div></div>
+            <div class="field"><label>Idade máxima do token</label><div class="row"><input class="in w80" type="number" min="0" step="10" data-cfg="pump_gr_age_max_min" aria-label="Idade máxima do token (min)"><span class="muted">min (0 = não usa)</span></div></div>
+          </div></div>
+        <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Regras de saída</h2><div class="sub">valem para a carteira do Graduando; mudar aqui vale para as próximas compras (a posição aberta guarda as regras da hora da compra)</div></div></header>
+          <div class="form">
+            <div class="field"><label>Segurar a graduação</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_hold_grad" aria-label="Graduando segura a graduação">…</button></div>
+              <div class="hint">Desligado = vende antes de graduar, com a curva no alvo abaixo. Ligado = segura e vende alguns segundos depois de graduar.</div></div>
+            <div class="field"><label>Alvo da curva (sair antes)</label><div class="row"><input class="in w80" type="number" min="50" max="100" step="0.5" data-cfg="pump_gr_exit_prog" aria-label="Curva para vender antes de graduar (%)"><span class="muted">% da curva</span></div></div>
+            <div class="field"><label>Depois de graduar (segurando)</label><div class="row"><span class="muted">vende</span><input class="in w80" type="number" min="0" max="1800" step="10" data-cfg="pump_gr_post_s" aria-label="Segundos depois de graduar para vender"><span class="muted">s depois</span></div></div>
+          </div>
+          <div class="form">
+            <div class="field"><label>Curva parada</label><div class="row"><span class="muted">sai depois de</span><input class="in w80" type="number" min="0" max="1800" step="10" data-cfg="pump_gr_stall_s" aria-label="Segundos de curva parada para sair"><span class="muted">s sem subir (0 = não usa)</span></div></div>
+            <div class="field"><label>Curva caindo</label><div class="row"><span class="muted">sai se cair</span><input class="in w80" type="number" min="0" max="100" step="1" data-cfg="pump_gr_drop_pts" aria-label="Pontos de queda da curva para sair"><span class="muted">pts desde a entrada (0 = não usa)</span></div></div>
+            <div class="field"><label>Stop de perda</label><div class="row"><input class="in w80" type="number" min="0" max="95" step="1" data-cfg="pump_gr_stop_pct" aria-label="Stop de perda do Graduando (%)"><span class="muted">% (0 = sem stop)</span></div></div>
+            <div class="field"><label>Alvo de ganho</label><div class="row"><input class="in w80" type="number" min="0" step="5" data-cfg="pump_gr_tp_pct" aria-label="Alvo de ganho do Graduando (%)"><span class="muted">% (0 = sem alvo)</span></div></div>
+          </div>
+          <div class="form">
+            <div class="field"><label>Stop móvel</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_trail_on" aria-label="Stop móvel do Graduando">…</button><span class="muted">liga em +</span><input class="in w80" type="number" min="1" step="1" data-cfg="pump_gr_trail_start" aria-label="Stop móvel liga em (%)"><span class="muted">% e sai</span><input class="in w80" type="number" min="1" max="90" step="1" data-cfg="pump_gr_trail_dist" aria-label="Distância do stop móvel (pontos)"><span class="muted">pts abaixo do pico</span></div></div>
+            <div class="field"><label>Tempo máximo no token</label><div class="row"><input class="in w80" type="number" min="1" step="1" data-cfg="pump_gr_max_min" aria-label="Tempo máximo no token (min)"><span class="muted">min</span></div></div>
+          </div></div>
+      </section>
+
       <section class="view" data-view="bruxo" hidden>
         <div class="card" data-novo-ate="2026-11-12"><header><div><h2>Aba do Bruxo: entrar junto com os top traders em moeda nova</h2><div class="sub" id="bxSub">sinais chegam na hora pelo monitor</div></div></header>
           <div class="help"><p><b>A ideia (áudios e prompt do Bruxo, 29/10):</b> o Explorar espera a moeda chegar perto de graduar, e na pump.fun a moeda costuma durar uns 25 min, então quando chega lá ela despeja. Esta aba faz o contrário: quando um <b>top trader</b> (os que você copia em Top traders e os Maiores traders) compra uma moeda com <b>menos de 5 min</b> de vida, confere o <b>ritmo de compra</b> (acima da média inicial dos tokens novos), os <b>10 maiores detentores</b>, a <b>liquidez</b> e a <b>fatia do criador</b>, e entra. A saída vende <b>50% em +100%</b> e deixa o resto num <b>stop móvel</b>, com stop de perda, tempo máximo e saída quando o top trader vender. O Explorar não muda nada.</p>
@@ -1692,5 +1750,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="/static/common.js?v=__V__"></script>
 <script src="/static/app.js?v=__V__"></script>
+<script src="/static/graduando.js?v=__V__"></script>
 </body>
 </html>

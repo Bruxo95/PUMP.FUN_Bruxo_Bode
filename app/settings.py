@@ -164,6 +164,7 @@ USER_KEYS: dict[str, tuple] = {
     "pump_q_boost_ativo": (bool, True, 0, 1),
     "pump_q_boost_migrou": (bool, True, 0, 1),
     "pump_q_boost_fluxo": (bool, True, 0, 1),                # 0.32.458: compras × vendas do BOOST ao vivo pela blockchain
+    "pump_q_graduando": (bool, True, 0, 1),                  # 0.32.583: Graduando (curva on-chain até graduar)
     "pump_q_top": (bool, True, 0, 1),                      # 0.32.379: consultas do servidor (Configurações → Consultas)
     "pump_q_explorar": (bool, True, 0, 1),                      # 0.32.379: consultas do servidor (Configurações → Consultas)
     "pump_q_base": (bool, True, 0, 1),                      # 0.32.379: consultas do servidor (Configurações → Consultas)
@@ -491,6 +492,31 @@ BM_REAL_RULES = ("sol", "max_open", "step_on", "step_mode", "step_mix3", "step_m
                  "sg_after", "hold_profit_on", "hold_profit_pct", "tneg_on", "tneg_sum_s", "tneg_streak_on", "tneg_streak_s",
                  "tneg_stop_pct")
 USER_KEYS["pump_bmr_on"] = (bool, False, 0, 1)
+# 0.32.583 (pedido do dono, 01/12/2026): GRADUANDO (app/graduando.py) — tokens perto de completar a curva. Opções próprias,
+# separadas do BOOST. Só FICTÍCIA, em carteira própria (não usa a fictícia comum). Comprar começa DESLIGADO; observar começa ligado.
+USER_KEYS.update({
+    "pump_gr_on": (bool, False, 0, 1),                    # entra sozinho na FICTÍCIA
+    "pump_gr_watch_on": (bool, True, 0, 1),               # observa as curvas e monta o estudo (não compra nada)
+    "pump_gr_wallet_sol": (float, 10.0, 0.1, 10000.0),    # saldo inicial da carteira FICTÍCIA própria do Graduando
+    "pump_gr_sol": (float, 0.05, 0.001, 10.0),            # SOL fictícios por entrada
+    "pump_gr_max_open": (int, 3, 1, 20),                  # vagas próprias (não tira vaga de outra aba)
+    "pump_gr_enter_min": (float, 80.0, 30.0, 99.0),       # entra com a curva a partir de X%...
+    "pump_gr_enter_max": (float, 93.0, 30.0, 99.5),       # ...e até Y%
+    "pump_gr_speed_s": (float, 60.0, 10.0, 600.0),        # janela da velocidade da curva (s)
+    "pump_gr_speed_min": (float, 4.0, 0.0, 50.0),         # a curva precisa ter subido X pontos nessa janela
+    "pump_gr_age_max_min": (float, 120.0, 0.0, 1440.0),   # token com no máximo X min de criação (0 = não usa)
+    "pump_gr_hold_grad": (bool, False, 0, 1),             # OFF = vende antes de graduar; ON = segura a graduação
+    "pump_gr_exit_prog": (float, 97.0, 50.0, 100.0),      # modo "antes": vende com a curva em X%
+    "pump_gr_post_s": (float, 60.0, 0.0, 1800.0),         # modo "depois": vende X s depois de graduar
+    "pump_gr_stall_s": (float, 90.0, 0.0, 1800.0),        # curva parada há X s = sai (0 = não usa)
+    "pump_gr_drop_pts": (float, 8.0, 0.0, 100.0),         # curva caiu X pontos desde a entrada = sai (0 = não usa)
+    "pump_gr_stop_pct": (float, 25.0, 0.0, 95.0),         # stop de perda (0 = sem stop)
+    "pump_gr_tp_pct": (float, 0.0, 0.0, 10000.0),         # alvo de ganho (0 = sem alvo)
+    "pump_gr_trail_on": (bool, True, 0, 1),               # stop móvel
+    "pump_gr_trail_start": (float, 15.0, 1.0, 1000.0),
+    "pump_gr_trail_dist": (float, 10.0, 1.0, 90.0),
+    "pump_gr_max_min": (float, 20.0, 1.0, 1440.0),        # tempo máximo no token
+})
 USER_KEYS.update({"pump_bmr_" + _k: USER_KEYS["pump_bm_" + _k] for _k in BM_REAL_RULES})
 LB_DAYS = (1, 7, 30, 90)
 

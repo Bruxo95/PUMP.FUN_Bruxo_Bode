@@ -15,7 +15,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from . import boostmig, consultas, detentores, jev, jevtrade, stkeys
+from . import boostmig, consultas, detentores, graduando, jev, jevtrade, stkeys
 from . import cfghist
 from .apiusage import ORIGIN, run_as
 from .db import SupabaseStore, Vault, audit
@@ -62,6 +62,7 @@ class PumpHub:
         self.bx_reports: dict[str, dict] = {}     # 0.32.80: relatórios da Aba do Bruxo por usuário {"30min": [...], "dia": [...]}
         self.bruxo = Bruxo()                      # 0.32.41: Aba do Bruxo (top trader em moeda nova)
         self.bm = boostmig.BoostMig()             # 0.32.373: BOOST da migração (parte compartilhada)
+        self.gr = graduando.Graduando()           # 0.32.583: Graduando (curva antes de graduar), à parte do BOOST
         self.jt = jevtrade.JevTrade()             # 0.32.87: Jev Trade (simulação; o Jev decide entrada e saída)
         self.jt.on_event = self._jt_wallet        # 0.32.93: entradas e vendas também na carteira FICTÍCIA de quem ligou
         self._bx_base: tuple[float, dict] = (0.0, {})
@@ -2552,6 +2553,227 @@ class PumpHub:
                 nomes[uid] = ""
         return [{"key": k, "nome": n, "para": para, "on": cfg[k][0], "de": nomes.get(cfg[k][1], ""), "quando": cfg[k][2]}
                 for k, n, para in consultas.LOOPS]
+
+    # ------------------------------------------------------------------ 0.32.583: GRADUANDO (app/graduando.py), à parte do BOOST
+    def _gr_admins(self) -> list:
+        return [(uid, pf) for uid, pf in list(self.engines.items())
+                if getattr(pf, "role", "user") == "admin" and hasattr(pf, "manual_buy")]
+
+    def gr_on_create(self, ev: dict, t: float | None = None) -> None:
+        if consultas.on("pump_q_graduando"):
+            self.gr.on_create(ev, t)
+
+    async def _gr_rpc(self, keys: list):
+        """Curvas pelo RPC do sistema; sem ele (ou falhando), pelo caminho da curva do monitor (RPC próprio/público)."""
+        vals = await self._bm_rpc_multi(keys, "base64")
+        if vals is None:
+            svc = getattr(self.monitor, "svc", None) if self.monitor else None
+            if svc is not None:
+                vals = await svc._rpc_multi(keys, "base64")
+        return vals
+
+    def _gr_seed(self) -> list:
+        """Os "graduating" da lista do Explorar (só leitura) entram no acompanhamento."""
+        ex = getattr(self, "explore", None)
+        return list((getattr(ex, "lists", None) or {}).get("graduating") or [])[:40] if ex is not None else []
+
+    async def gr_loop(self) -> None:
+        await asyncio.sleep(25)
+        while True:
+            try:
+                await self.gr_tick()
+            except Exception as e:
+                log.warning("graduando: %s", str(e)[:160])
+            hot = any(b["s"] and b["s"][-1][1] >= self.gr.hot_from for b in list(self.gr.items.values()))
+            await asyncio.sleep(1 if hot else 3)
+
+    async def gr_wallet(self, uid: str, pf=None) -> "graduando.Carteira":
+        """Carteira FICTÍCIA própria do Graduando (tabela graduando_carteira, sempre filtrada por user_id)."""
+        ws = self.__dict__.setdefault("gr_wallets", {})
+        w = ws.get(uid)
+        if w is None:
+            ini = float(getattr(getattr(pf, "cfg", None), "pump_gr_wallet_sol", 10.0) or 10.0)
+            dados = None
+            try:
+                rows = await self.db.select("graduando_carteira", {"user_id": uid}, limit=1)
+                dados = (rows[0].get("dados") if rows else None) or None
+            except Exception as e:
+                log.warning("graduando: carteira não carregou (%s…): %s", uid[:8], str(e)[:120])
+            w = ws[uid] = graduando.Carteira(ini, dados)
+        return w
+
+    async def gr_save(self, force: bool = False) -> None:
+        for uid, w in list(self.__dict__.get("gr_wallets", {}).items()):
+            if not (w.dirty or force):
+                continue
+            w.dirty = False
+            try:
+                await self.db.insert("graduando_carteira", {"user_id": uid, "dados": w.dump(),
+                                                            "atualizado": datetime.now(timezone.utc).isoformat()},
+                                     upsert=True, on_conflict="user_id")
+            except Exception as e:
+                w.dirty = True
+                log.warning("graduando: carteira não gravou (%s…): %s", uid[:8], str(e)[:120])
+
+    async def gr_hist_save(self) -> None:
+        """Linhas novas do estudo → graduando_historico (se o banco falhar, voltam para a fila e vão na próxima volta)."""
+        gr = self.gr
+        rows, gr.pending = gr.pending, []
+        iso = lambda t: datetime.fromtimestamp(float(t or time.time()), timezone.utc).isoformat()   # noqa: E731
+        for i in range(0, len(rows), 200):
+            part = rows[i:i + 200]
+            try:
+                await self.db.insert("graduando_historico", [
+                    {"mint": r["mint"], "symbol": (r.get("symbol") or "")[:20], "t0": iso(r.get("t0")), "fim": iso(r.get("fim")),
+                     "graduou": bool(r.get("graduou")), "peak": r.get("peak"), "dados": boostmig.finite(r)}
+                    for r in {x["mint"]: x for x in part}.values()], upsert=True, on_conflict="mint")
+            except Exception as e:
+                gr.pending = rows[i:] + gr.pending
+                log.warning("graduando: estudo não gravou: %s", str(e)[:120])
+                return
+
+    async def load_gr(self) -> None:
+        """Estudo do Graduando de volta depois de reiniciar: só a janela usada (HIST_DIAS), 1.000 linhas por pedido."""
+        try:
+            since = datetime.fromtimestamp(time.time() - graduando.HIST_DIAS * 86400, timezone.utc).isoformat()
+            rows, off = [], 0
+            while off < graduando.DONE_MAX:
+                part = await self.db.select("graduando_historico", None, order="fim.desc", limit=1000, gte={"fim": since},
+                                            columns="dados", offset=off)
+                rows += [r.get("dados") or {} for r in part]
+                if len(part) < 1000:
+                    break
+                off += 1000
+            n = self.gr.load(rows)
+            log.info("graduando: estudo carregado (%d tokens)", n)
+        except Exception as e:
+            log.warning("graduando: estudo não carregou: %s", str(e)[:120])
+
+    async def gr_tick(self, now: float | None = None) -> None:
+        gr = self.gr
+        svc = getattr(self.monitor, "svc", None) if self.monitor else None
+        admins = self._gr_admins()
+        ws = self.__dict__.setdefault("gr_wallets", {})
+        held = {p["mint"] for w in ws.values() for p in w.pos}
+        gr.on = bool(consultas.on("pump_q_graduando") and svc is not None
+                     and (held or any(getattr(pf.cfg, "pump_gr_watch_on", True) or getattr(pf.cfg, "pump_gr_on", False) for _, pf in admins)))
+        if not gr.on:
+            return
+        gr.svc, gr.rpc, gr.seed = svc, self._gr_rpc, self._gr_seed
+        mins = [float(getattr(pf.cfg, "pump_gr_enter_min", 80)) for _, pf in admins if getattr(pf.cfg, "pump_gr_on", False)]
+        gr.hot_from = max(30.0, min(mins) - 15) if mins else graduando.HOT_PROG
+        for m in held:                                     # token com posição volta para a lista se tiver saído
+            if m not in gr.items:
+                gr.add(m, time.time(), src="posição")
+        for m, b in gr.items.items():
+            b["hold"] = m in held
+        await gr.tick(now)
+        now = time.time() if now is None else now
+        for uid, pf in admins:
+            if not getattr(pf.cfg, "pump_gr_on", False) and not (ws.get(uid) and ws[uid].pos):
+                continue
+            try:
+                await self._gr_user(uid, pf, now)
+            except Exception as e:
+                log.warning("graduando (%s…): %s", uid[:8], str(e)[:120])
+        if now - float(self.__dict__.get("_gr_saved", 0)) > 15:
+            self._gr_saved = now
+            await self.gr_save()
+            await self.gr_hist_save()
+
+    @staticmethod
+    def _gr_px(b: dict | None, svc) -> float | None:
+        """Preço do token para a carteira do Graduando: a curva lida agora; depois de graduar, o da consulta de pools."""
+        if not b:
+            return None
+        if not b.get("grad_t"):
+            return next((x[2] for x in reversed(b.get("s") or []) if x[2]), None)
+        if b.get("post"):
+            return b["post"][-1][1]
+        return ((getattr(svc, "tokens", None) or {}).get(b["mint"]) or {}).get("price") or b.get("grad_px")
+
+    async def _gr_user(self, uid: str, pf, now: float) -> None:
+        gr, c = self.gr, pf.cfg
+        w = await self.gr_wallet(uid, pf)
+        for p in list(w.pos):                              # saídas: curva primeiro, depois stops de preço
+            b = gr.items.get(p["mint"])
+            px = self._gr_px(b, gr.svc)
+            if px:
+                p["price_now"] = px
+            why = graduando.exit_check(p, b, now) or w.price_exit(p, now)
+            if why:
+                t = w.sell(p, px, why, now)
+                if t:
+                    log.info("graduando: %s saiu de %s (%s) %+.1f%%", uid[:8], t["symbol"], why, t["pnl_pct"] or 0)
+        if not getattr(c, "pump_gr_on", False):
+            return
+        feitos = pf.__dict__.setdefault("gr_feitos", {})
+        for m in [m for m, t in feitos.items() if now - t > 86400]:
+            feitos.pop(m, None)
+        abertas = {p["mint"] for p in w.pos}
+        for m, b in list(gr.items.items()):
+            if m in abertas or m in feitos:
+                continue
+            ok, why = graduando.decide(c, b, now)
+            b["users"][uid] = why
+            if not ok:
+                continue
+            self.check_active(uid, pf)
+            px = b["s"][-1][2]
+            r = w.buy(m, b.get("symbol") or "", px, float(getattr(c, "pump_gr_sol", 0.05)), graduando.rules(c), "Graduando: " + why, now,
+                      int(getattr(c, "pump_gr_max_open", 3)))
+            b["users"][uid] = r
+            if r.startswith("comprou"):
+                feitos[m] = now
+                abertas.add(m)
+                b["hold"] = True
+                log.info("graduando: %s entrou em %s (%s)", uid[:8], b.get("symbol") or m[:8], why)
+
+    async def gr_sell(self, uid: str, pf, pos_id: int) -> dict:
+        w = await self.gr_wallet(uid, pf)
+        p = next((x for x in w.pos if int(x["id"]) == int(pos_id)), None)
+        if p is None:
+            return {"error": "posição não encontrada"}
+        t = w.sell(p, self._gr_px(self.gr.items.get(p["mint"]), self.gr.svc) or p.get("price_now"), "fechada por você", time.time())
+        if t is None:
+            return {"error": "sem preço do token agora; tente de novo em alguns segundos"}
+        await self.gr_save()
+        await audit(self.db, uid, "graduando: vender (fictícia)", f"{t['symbol']} {t['pnl_pct']}%")
+        return {"ok": True, "trade": t}
+
+    async def gr_reset(self, uid: str, pf) -> dict:
+        w = await self.gr_wallet(uid, pf)
+        if w.pos:
+            return {"error": "venda as posições abertas antes de zerar"}
+        w.zerar(float(getattr(pf.cfg, "pump_gr_wallet_sol", 10.0) or 10.0), time.time())
+        await self.gr_save()
+        await audit(self.db, uid, "graduando: zerar carteira (fictícia)", f"saldo inicial {w.inicial:g} SOL")
+        return {"ok": True}
+
+    async def gr_view(self, pf, dias: float = 7) -> dict:
+        now = time.time()
+        gr, uid = self.gr, getattr(pf, "user_id", "")
+        w = await self.gr_wallet(uid, pf)
+        rows = gr.view(now)
+        for r in rows:
+            b = gr.items.get(r["mint"]) or {}
+            r["motivo"] = (b.get("users") or {}).get(uid)
+        from .settings import USER_KEYS
+        cfg = {k: getattr(pf.cfg, k, None) for k in USER_KEYS if k.startswith("pump_gr_")}
+        st = dict(gr.st)
+        st["ligado"] = gr.on
+        st["consulta_on"] = consultas.on("pump_q_graduando")
+        pos = [dict(p, pct_preco=round(graduando.Carteira.chg(p), 2)) for p in w.pos]
+        # gasto de APIs do laço do Graduando × laço do BOOST (o medidor já conta por aba; nenhuma consulta nova)
+        us = getattr(self, "usage", None)
+        abas = {x["aba"]: x for x in (us.por_aba(now) if us is not None else [])}
+        from .apiusage import APIS
+        gasto = {"graduando": abas.get("Graduando"), "boost": abas.get("BOOST da migração"),
+                 "helius_limite_mes": next((x[2] for x in APIS if x[0] == "helius-rpc.com"), None),
+                 "desde": getattr(us, "started", None)}
+        return {"tokens": rows, "estudo": gr.study(now, dias), "status": st, "gasto": gasto, "cfg": cfg, "carteira": w.resumo(),
+                "posicoes": pos, "trades": w.trades[:80], "agora": now,
+                "custos": {"taxa_pct": graduando.FEE_PCT, "slip_pct": graduando.SLIP_PCT, "prio_sol": graduando.PRIO_SOL}}
 
     def bm_cfg(self) -> dict:
         """0.32.375: regras compartilhadas do BOOST (DEV scam/VIP). Para cada opção, o valor do admin que a mudou por último na
@@ -6035,7 +6257,8 @@ class PumpHub:
         for nome, carga in (("chave compartilhada", self.refresh_shared_key), ("lista negra", self.load_blacklist), ("base pump.fun", self.load_lab),
                             ("maiores traders", self.load_elite), ("sombras", self.load_shadows), ("calls", self.load_calls),
                             ("aba do bruxo", self.load_bruxo), ("jev trade", self.load_jt), ("uso do jev", self.jev_usage_load),
-                            ("passado do jev", self.jev_bt_load), ("top traders", self.load_top), ("boost da migração", self.load_bm)):                # 0.32.84: estudo do passado do Jev
+                            ("passado do jev", self.jev_bt_load), ("top traders", self.load_top), ("boost da migração", self.load_bm),
+                            ("graduando", self.load_gr)):                # 0.32.84: estudo do passado do Jev
             self._step(nome)
             await carga()
         self._step("ligando o monitor")
@@ -6067,6 +6290,7 @@ class PumpHub:
         self._tasks.append(run_as("Aba do Bruxo", self.bruxo_loop()))
         self._tasks.append(run_as("Jev Trade", self.jt_loop()))             # 0.32.87: Jev Trade
         self._tasks.append(run_as("BOOST da migração", self.bm_loop()))      # 0.32.373: BOOST da migração
+        self._tasks.append(run_as("Graduando", self.gr_loop()))               # 0.32.583: Graduando (à parte do BOOST)
         self._tasks.append(run_as("Aba do Bruxo", self.bx_report_loop()))      # 0.32.80: relatórios da Aba do Bruxo (30 min e 1 dia)          # 0.32.41: Aba do Bruxo
         self._tasks.append(run_as("Relatórios", self.tab_report_loop()))
         self._tasks.append(run_as("Execução real", self.wallet_guard_loop()))   # 0.32.116: alerta de saída da carteira real

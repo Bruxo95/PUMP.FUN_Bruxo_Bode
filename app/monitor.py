@@ -137,6 +137,11 @@ class SharedMonitor:
                 self.hub.bm_on_create(ev, t)                      # 0.32.432: token novo vira candidato do BOOST
             except Exception as e_:
                 log.warning("boost: token novo não registrado: %s", str(e_)[:120])
+        if ev.get("txType") == "create" and hasattr(self.hub, "gr_on_create"):
+            try:
+                self.hub.gr_on_create(ev, t)                      # 0.32.583: token novo entra no Graduando (curva)
+            except Exception as e_:
+                log.warning("graduando: token novo não registrado: %s", str(e_)[:120])
         info = self.svc.ingest(ev, t)
         if not info:
             return

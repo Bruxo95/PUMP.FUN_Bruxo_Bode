@@ -3665,6 +3665,11 @@
    "versao": "0.32.582",
    "inicio": "2026-12-01T08:03:25+00:00",
    "titulo": "Saída automática ON/OFF por posição e Vender agora (web e Sala)"
+  },
+  {
+   "versao": "0.32.583",
+   "inicio": "2026-12-01T12:00:00+00:00",
+   "titulo": "Graduando: tokens perto de completar a curva, à parte do BOOST (só fictícia)"
   }
  ]
 }

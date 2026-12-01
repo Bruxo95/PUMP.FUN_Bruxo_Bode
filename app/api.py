@@ -1503,6 +1503,29 @@ def create_app(hub, auth, cfg) -> FastAPI:
         from .boostmig import finite
         return finite(d)
 
+    # 0.32.583 (pedido do dono): Graduando (app/graduando.py), à parte do BOOST — só admin. Carteira FICTÍCIA própria
+    # (graduando_carteira); opções pelo /api/pump/settings de sempre. O user_id vem só do token validado.
+    @app.get("/api/pump/graduando")
+    async def graduando_view(dias: float = 7, pf=Depends(admin_engine)):
+        try:
+            from .boostmig import finite
+            return finite(await hub.gr_view(pf, max(0.04, min(float(dias), 14.0))))
+        except Exception:
+            log.exception("graduando: tela")
+            return {"error": "não deu para montar a tela do Graduando agora"}
+
+    @app.post("/api/pump/graduando/vender")
+    async def graduando_vender(body: dict, pf=Depends(admin_engine)):
+        try:
+            pid = int((body or {}).get("id"))
+        except (TypeError, ValueError):
+            return {"error": "posição inválida"}
+        return await hub.gr_sell(pf.user_id, pf, pid)
+
+    @app.post("/api/pump/graduando/zerar")
+    async def graduando_zerar(pf=Depends(admin_engine)):
+        return await hub.gr_reset(pf.user_id, pf)
+
     # 0.32.373 (pedido do dono): BOOST da migração (app/boostmig.py)
     @app.get("/api/pump/boost-migracao")
     async def boost_migracao(u: dict = Depends(admin_only)):

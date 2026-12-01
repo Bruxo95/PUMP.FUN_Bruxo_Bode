@@ -42,6 +42,8 @@ SPECS = [
     {"tabela": "tab_reports", "pk": "id", "t": "em", "tipo": "iso", "dias": 7},
     {"tabela": "bruxo_signals", "pk": "id", "t": "em", "tipo": "iso", "dias": 7},
     {"tabela": "wallet_trades", "pk": "signature", "t": "at", "tipo": "iso", "dias": 7},
+    # 0.32.583: histórico do Graduando (só dados públicos de token); o estudo da tela usa até 14 dias
+    {"tabela": "graduando_historico", "pk": "mint", "t": "fim", "tipo": "iso", "dias": 14},
 ]
 SPEC = {s["tabela"]: s for s in SPECS}
 LOTE = 500                    # linhas por lote

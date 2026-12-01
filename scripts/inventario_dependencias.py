@@ -55,7 +55,7 @@ def sources() -> dict[str, str]:
     known = {"requirements.txt", "requirements-test.txt"}
     manifest_names = {"pyproject.toml", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock",
                       "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"}
-    ignored = {".git", ".venv", "node_modules", "tmp", "output"}
+    ignored = {".git", ".venv", "node_modules", "tmp", "output", ".claude"}   # .claude/worktrees: cópias de outras sessões, não do projeto
     for path in ROOT.rglob("*"):
         if not path.is_file() or ignored.intersection(path.relative_to(ROOT).parts):
             continue
