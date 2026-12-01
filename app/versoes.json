@@ -3660,6 +3660,11 @@
    "versao": "0.32.581",
    "inicio": "2026-11-30T21:15:58+00:00",
    "titulo": "Sala: valor aplicado e quanto virou sem taxas"
+  },
+  {
+   "versao": "0.32.582",
+   "inicio": "2026-12-01T08:03:25+00:00",
+   "titulo": "Saída automática ON/OFF por posição e Vender agora (web e Sala)"
   }
  ]
 }

@@ -212,6 +212,13 @@
     '<button class="tkinfo" data-tk="' + esc(m) + '" title="Ficha do token">i</button>';
   const tx = (sig) => (sig ? '<a href="https://solscan.io/tx/' + encodeURIComponent(sig) + '" target="_blank" rel="noopener">tx</a>' : "");
   const btn = (label, act, data, extra) => '<button class="btn sm ' + (extra || "") + '" data-act="' + act + '"' + Object.entries(data || {}).map(([k, v]) => " data-" + k + '="' + esc(v) + '"').join("") + ">" + label + "</button>";
+  // 0.32.582 (pedido do dono, 01/12): botão "Saída automática" (verde ON / vermelho OFF) de uma posição aberta; com ela OFF aparece
+  // o "Vender agora" — nenhuma regra vende, só você. Usado no BOOST e nas Posições.
+  const autoCtl = (p, semVender) => { if (!p || p.selling) return p && p.selling ? '<span class="tag pause">Vendendo…</span>' : "";
+    const off = !!p.manual_exit;
+    return '<span class="autoctl" data-novo-ate="2026-12-15">' + btn("Saída automática: " + (off ? "OFF" : "ON"), "prule", { id: p.id, regra: "auto", on: off ? 1 : 0 }, off ? "tgl sw off" : "tgl sw on") +
+      (off ? (semVender ? "" : btn("Vender agora", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }, "pill no")) +
+        '<small class="muted autowhy">' + (p.manual_hold_why ? "segurando: a regra pediu saída (" + esc(String(p.manual_hold_why).slice(0, 90)) + ")" : "só vende quando você mandar") + "</small>" : "") + "</span>"; };
   const st = (on, real) => '<span class="st ' + (on ? (real ? "real" : "on") : "off") + '">' + (on ? "ON" : "OFF") + "</span>";
 
   // 0.31.54 (pedido do dono: "os horários estão fora de ordem, deixe todos do mais novo para o mais velho"): toda tabela
@@ -1565,6 +1572,11 @@
         (res ? sg(res.pnl_sol) + " <small>" + pc(res.pnl_pct) + (res.real ? " · REAL" : "") + "</small>" : "–") +
           ((RM ? x.sinal_real : x.sinal_sim) ? "<br>" + bmSinal(RM ? x.sinal_real : x.sinal_sim) : "")];
     };
+    // 0.32.582 (pedido do dono): posição aberta do token (FICTÍCIA e REAL) com o botão Saída automática e, com ela OFF, Vender agora
+    const bmPosRow = (x) => { const P = ((D && D.positions) || []).filter((p) => p.mint === x.mint && p.origem === "boostmig");
+      if (!P.length || (ME && ME.view_by)) return "";
+      return '<div class="bmpos">' + P.map((p) => '<div class="bmpos-r"><span class="tag ' + (p.real ? "real" : "neutral") + '">' + (p.real ? "REAL" : "FICTÍCIA") + "</span> <b class=\"" +
+        ((p.pnl_now_pct || 0) >= 0 ? "up" : "down") + '">' + (p.pnl_now_pct == null ? "–" : pc(p.pnl_now_pct)) + "</b> " + autoCtl(p) + "</div>").join("") + "</div>"; };
     const bmAtivo = (x) => { if ((x.progress || 0) >= 100) return false;
       const e = (x.sua || {}).estado, er = (x.sua_real || {}).estado;
       return e !== "fora" || (!!er && er !== "fora"); };
@@ -1575,7 +1587,7 @@
         const row = (i) => '<div class="bmtk-r"><dt>' + BM_COLS[i] + "</dt><dd>" + c[i] + "</dd></div>";
         return '<article class="bmtk ' + esc(E[1]) + '"><header class="bmtk-h"><div class="bmtk-n">' + c[0] + '</div><span class="tag ' + E[1] + '">' + esc(E[0]) + "</span></header>" +
           '<div class="bmtk-b">' + c[2] + '<div class="bmtk-t small muted">' + c[1] + "</div></div>" +
-          '<dl class="bmtk-g">' + [3, 4, 5, 6, 7, 8, 9, 10].map(row).join("") + "</dl></article>"; };
+          bmPosRow(x) + '<dl class="bmtk-g">' + [3, 4, 5, 6, 7, 8, 9, 10].map(row).join("") + "</dl></article>"; };
       const h = ativosL.map(card).join("") || '<p class="muted bmtk-vz">Nenhum token em análise agora. Os que migrarem aparecem aqui na hora; os que ficarem fora vão para "Descartados".</p>';
       if ($("bmAct").dataset.h !== h) { $("bmAct").dataset.h = h; $("bmAct").innerHTML = h; }
     }
@@ -6922,7 +6934,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
         rule("Stop de perda", stopOff ? offWhy(!!p.off_stop) : "sai em −" + f(stopV, 0) + "%" + (p.be_after ? " · vira 0% depois de +" + f(p.be_after, 0) + "%" : ""), sw("stop", stopOff)) +
         rule("Stop móvel", !trOn ? offWhy(!!p.off_trail) : p.trail_peak != null ? "armado · pico " + f(p.trail_peak, 1) + "% · sai em +" + f(p.trail_exit, 1) + "%" : "liga em +" + f(trS, 0) + "% · sai " + (p.trail_rel ? f(p.trail_rel, 0) + "% abaixo do pico do preço" : f(trD, 0) + " pts abaixo do pico"), sw("trail", !trOn)) +
         rule("Venda em partes", p.tp1_done ? "já vendeu " + f(tp1F, 0) + "% em +" + f(tp1, 0) + "%" : tp1 ? (p.off_tp1 ? offWhy(true) : "vende " + f(tp1F, 0) + "% em +" + f(tp1, 0) + "%") : offWhy(false), p.tp1_done ? '<span class="tag win">feita</span>' : sw("tp1", !!p.off_tp1 || !tp1)) + "</div>") +
-      (p.selling ? "" : '<div class="pc-act">' + btn("Vender 25%", "close", { id: p.id, real: p.real ? 1 : 0, frac: 0.25 }, "pill") + btn("Vender 50%", "close", { id: p.id, real: p.real ? 1 : 0, frac: 0.5 }, "pill") +
+      (p.selling ? "" : '<div class="pc-auto">' + autoCtl(p, true) + '</div><div class="pc-act">' + btn("Vender 25%", "close", { id: p.id, real: p.real ? 1 : 0, frac: 0.25 }, "pill") + btn("Vender 50%", "close", { id: p.id, real: p.real ? 1 : 0, frac: 0.5 }, "pill") +
         btn(p.real ? "Vender tudo" : "Fechar 100%", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }, "pill no") + "</div>") +
       (p.sell_error ? '<div class="pc-err down">' + esc(p.sell_error) + "</div>" : "") +
       '<details class="pc-more" data-pid="' + esc(id) + '"' + (POS_OPEN.has(id) ? " open" : "") + "><summary>Mais detalhes</summary>" +
@@ -7968,8 +7980,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const a = t.dataset.act; if (!a) return;
     if (a === "w") return wallet(t.dataset.a, t.dataset.w);
     if (a === "prule") {
-      const on = t.dataset.on === "1", nome = { stop: "o stop de perda", trail: "o stop móvel", tp1: "a venda em partes" }[t.dataset.regra];
-      if (!on && !confirm("Desligar " + nome + " só desta posição (e do par REAL/FICTÍCIA)?" + (t.dataset.regra === "stop" ? "\n\nSem stop de perda a posição pode cair até zero; ela só sai pelo tempo máximo, alvo ou se você fechar." : ""))) return;
+      const on = t.dataset.on === "1", nome = { stop: "o stop de perda", trail: "o stop móvel", tp1: "a venda em partes", auto: "a saída automática" }[t.dataset.regra];
+      // 0.32.582 (pedido do dono): saída automática OFF = nenhuma regra vende; só o Vender agora
+      if (t.dataset.regra === "auto" && !on && !confirm("Desligar a saída automática desta posição (e do par REAL/FICTÍCIA)?\n\nNenhuma regra vai vender (stop de perda, stop móvel, alvo, tempo, BOOST, trader vendeu). Ela só sai quando você apertar \"Vender agora\".")) return;
+      if (!on && t.dataset.regra !== "auto" && !confirm("Desligar " + nome + " só desta posição (e do par REAL/FICTÍCIA)?" + (t.dataset.regra === "stop" ? "\n\nSem stop de perda a posição pode cair até zero; ela só sai pelo tempo máximo, alvo ou se você fechar." : ""))) return;
       t.disabled = true;
       const r = await BB.api("/api/pump/positions/rule", { body: { id: t.dataset.id, regra: t.dataset.regra, on: on } });
       toast(r.error || (nome.charAt(2).toUpperCase() + nome.slice(3) + (on ? " ligado" : " desligado") + " nesta posição."));

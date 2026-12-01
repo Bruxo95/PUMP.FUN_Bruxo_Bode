@@ -93,7 +93,7 @@
   // ------------------------------------------------------------------ ABERTAS
   function drawAbertas() {
     const s = S(), P = (s.positions || []).slice().sort((a, b) => (b.pnl_now_pct || 0) - (a.pnl_now_pct || 0));
-    const sig = P.map((p) => SA().pid(p) + ":" + (p.pnl_now_pct || 0).toFixed(1)).join(",") + "|" + s.real + "|" + Math.floor(Date.now() / 15000);
+    const sig = P.map((p) => SA().pid(p) + ":" + (p.pnl_now_pct || 0).toFixed(1) + (p.manual_exit ? "m" : "") + (p.selling ? "s" : "")).join(",") + "|" + s.real + "|" + Math.floor(Date.now() / 15000);
     if (SIG.ab === sig) return; SIG.ab = sig;
     let inv = 0, now = 0;
     P.forEach((p) => { inv += +p.sol_in || 0; now += +p.pnl_now_sol || 0; });
@@ -107,7 +107,7 @@
           (p.aba ? '<em class="saab">' + esc(p.aba) + "</em>" : "") + '</span><span class="scp ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span>" +
           '<span class="scl">entrou ' + hms(t) + " · há " + dur((Date.now() - t) / 1000) + "</span>" +
           '<span class="scv">' + amt(ins) + ' → <span class="' + cls(p.pnl_now_sol) + '">' + amt(ins + (+p.pnl_now_sol || 0)) + "</span></span>" + bmTag(p) +
-          (SA().mcLine ? SA().mcLine(p) : "") + "</button>";                    // 0.32.487: market cap na entrada × agora
+          (SA().mcLine ? SA().mcLine(p) : "") + "</button>" + (SA().autoCtl ? SA().autoCtl(p) : "");   // 0.32.487 market cap · 0.32.582 saída auto
       }).join("");
     $("pg_abertas").innerHTML = box("POSIÇÕES ABERTAS", "coin", head + '<div class="salist">' + list + "</div>");
     badge("abertas", P.length);

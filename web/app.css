@@ -1677,3 +1677,11 @@ section[data-view="boost"] .bmtabs button{flex:none}
 /* 0.32.580: Aplicado → sem taxas* não corta no celular */
 .kpi .v .hc-apl{white-space:normal;overflow-wrap:anywhere;display:inline-block;max-width:100%}
 .kpi:has(.hc-apl) .v{white-space:normal;overflow:visible;text-overflow:clip}
+
+/* 0.32.582: Saída automática ON/OFF e Vender agora (BOOST e Posições) */
+.autoctl{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%}
+.autoctl .autowhy{flex-basis:100%;white-space:normal;overflow-wrap:anywhere}
+.bmpos{display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px;border:1px solid var(--line,#2a2f3a);border-radius:8px}
+.bmpos-r{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pc-auto{display:flex;padding:6px 0 2px}
+.pc-auto .btn.tgl.sw{white-space:nowrap}

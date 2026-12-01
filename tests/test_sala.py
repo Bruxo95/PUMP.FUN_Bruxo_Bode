@@ -27,7 +27,11 @@ def test_botao_sala_ao_lado_de_trocar_rede():
 def test_sala_so_le_os_dados_e_nao_manda_ordem():
     js = open(os.path.join(WEB, "sala.js"), encoding="utf-8").read()
     assert '"/api/pump?ev=' in js
-    assert "method:" not in js and "body:" not in js and "/api/pump/close" not in js and "manual-buy" not in js
+    # 0.32.582 (pedido do dono, 01/12): a única ordem que a Sala manda é a da posição aberta — Saída automática ON/OFF e
+    # Vender agora; nada de comprar, e nunca no link do OBS, no BOT LIVE, na Robinhood ou no Forex
+    assert "method:" not in js and "manual-buy" not in js and js.count("body:") == 2
+    assert 'BB.api("/api/pump/positions/rule", { body: { id: b.dataset.sauto, regra: "auto", on } })' in js
+    assert 'BB.api("/api/pump/close", { body: { id: b.dataset.sasell, frac: 1 } })' in js
 
 
 def test_sala_da_robinhood_le_so_o_painel_da_hood():

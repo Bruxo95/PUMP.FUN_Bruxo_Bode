@@ -244,6 +244,14 @@
   .sasb .sagrid{margin-top:12px}
   body.sashow{overflow:hidden}
   @media (prefers-reduced-motion:reduce){.sasp{animation:none}}
+  /* 0.32.582: Saída automática ON/OFF e VENDER AGORA da posição aberta */
+  .sactl{display:flex;flex-wrap:wrap;gap:6px;padding:3px 0 7px;max-width:100%}
+  .sact{font-family:"Press Start 2P",monospace;font-size:9px;line-height:1.2;padding:6px 8px;border:2px solid var(--line);background:#0b1020;color:var(--text);cursor:pointer;border-radius:3px}
+  .sact.on{border-color:var(--green);color:var(--green)}
+  .sact.off{border-color:var(--red);color:var(--red)}
+  .sact.sell{background:var(--red);border-color:var(--red);color:#fff}
+  .sact.wait{border-color:var(--yellow);color:var(--yellow);cursor:default}
+  .sact:disabled{opacity:.6}
 </style>
 </head>
 <body>

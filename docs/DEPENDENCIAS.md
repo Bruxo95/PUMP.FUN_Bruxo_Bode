@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
-Emissão: **2026-11-30**; revisão documental **2.0**.
-Aplicação: **0.32.581 · 2026-11-30 · Sala: valor aplicado e quanto virou sem taxas**.
-Referência Git na emissão: `8b466a0bb6c937aa861e02f8a5b1311d8ff46439`; fontes locais identificadas por SHA-256 no JSON.
+Emissão: **2026-12-01**; revisão documental **2.0**.
+Aplicação: **0.32.582 · 2026-12-01 · Saída automática ON/OFF por posição e Vender agora (web e Sala)**.
+Referência Git na emissão: `e9aa1711460ace93980f34ec4029f3bdff13adb2`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

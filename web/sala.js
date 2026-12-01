@@ -1075,6 +1075,32 @@
   // 0.32.581 (pedido do dono, 30/11): valor APLICADO (sem o aluguel da conta do token, que volta) e quanto virou SEM taxas (com *)
   const aplV = (t) => (t.valor_aplicado != null ? +t.valor_aplicado : Math.max(0, (+t.sol_in || 0) - (+t.aluguel_sol || +t.conta_devolvida_sol || 0)));
   const groV = (t) => (t.gross_sol != null ? +t.gross_sol : t.fees_sol != null ? (+t.pnl_sol || 0) + +t.fees_sol : null);
+  // 0.32.582 (pedido do dono, 01/12): Saída automática ON/OFF de cada posição aberta e, com ela OFF, VENDER AGORA (só na Sala da
+  // pump.fun com login; o link do OBS, o BOT LIVE, a Robinhood e o Forex não mostram)
+  const canCtl = () => !C().obs && !C().botlive && !HOOD && !FOREX;
+  const autoCtl = (p) => { if (!canCtl() || !p || p.id == null) return "";
+    if (p.selling) return '<div class="sactl"><span class="sact wait">' + tr("VENDENDO…", "SELLING…") + "</span></div>";
+    const off = !!p.manual_exit;
+    return '<div class="sactl"><button type="button" class="sact ' + (off ? "off" : "on") + '" data-sauto="' + esc(p.id) + '" data-on="' + (off ? 1 : 0) + '" title="' +
+      (off ? tr("Nenhuma regra vende: só você", "No rule sells: only you") : tr("As regras do BOOST vendem sozinhas", "BOOST rules sell automatically")) + '">' + tr("SAÍDA AUTO: ", "AUTO EXIT: ") + (off ? "OFF" : "ON") + "</button>" +
+      (off ? '<button type="button" class="sact sell" data-sasell="' + esc(p.id) + '" data-real="' + (p.real ? 1 : 0) + '">' + tr("VENDER AGORA", "SELL NOW") + "</button>" : "") + "</div>"; };
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest("[data-sauto],[data-sasell]"); if (!b || !canCtl()) return;
+    e.preventDefault(); e.stopPropagation();
+    let r;
+    if (b.dataset.sauto) {
+      const on = b.dataset.on === "1";
+      if (!on && !confirm("Desligar a saída automática desta posição (e do par REAL/FICTÍCIA)?\n\nNenhuma regra vai vender (stop, stop móvel, alvo, tempo, BOOST). Ela só sai quando você apertar VENDER AGORA.")) return;
+      b.disabled = true;
+      r = await BB.api("/api/pump/positions/rule", { body: { id: b.dataset.sauto, regra: "auto", on } });
+    } else {
+      if (!confirm(b.dataset.real === "1" ? "VENDER de verdade esta posição REAL agora (100%)?" : "Fechar esta posição fictícia agora no preço atual?")) return;
+      b.disabled = true;
+      r = await BB.api("/api/pump/close", { body: { id: b.dataset.sasell, frac: 1 } });
+    }
+    b.textContent = r && r.error ? "ERRO: " + r.error : "OK";
+    try { await load(); } catch (x) { /* */ }
+  }, true);
   const sol = (v) => (v == null ? "–" : PRIV() ? "•••" : FOREX ? fxUsd(v) : (v > 0 ? "+" : "") + Number(v).toFixed(DEC2) + " " + U);
   // 0.32.368: no Forex o valor vai curto ("-$5.00", "+$14.9") para caber na coluna da Sala
   function fxUsd(v) { const a = Math.abs(+v || 0); return (v > 0 ? "+" : v < 0 ? "-" : "") + "$" + a.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : 2); }
@@ -1371,7 +1397,7 @@
       box.innerHTML = '<div class="ph"><span>' + tr("Moeda", "Token") + "</span><span>" + tr("Hora", "Time") + "</span><span>" + tr("Entrada", "In") + "</span><span>" + tr("Agora", "Now") + "</span><span>%</span></div>" +
         sorted.map((p) => { const ins = +p.sol_in || 0, nowv = ins + (+p.pnl_now_sol || 0);
           return '<div class="pr"><span>' + symL(p) + '</span><span class="hr" title="' + tr("entrou às ", "bought at ") + esc(new Date(tms(p.opened_at) || 0).toLocaleString("pt-BR")) + '">' + hr(p) + "</span><span>" + $v(ins) + '</span><span class="' + cls(p.pnl_now_sol) + '">' + $v(nowv) +
-            '</span><span class="pc ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span></div>" + withBm(mcLine(p), p); }).join("");
+            '</span><span class="pc ' + cls(p.pnl_now_pct) + '">' + pct(p.pnl_now_pct) + "</span></div>" + withBm(mcLine(p), p) + autoCtl(p); }).join("");
     }
     const hbx = $("holdBox"), HL = S.holds || [];
     if (hbx) {
@@ -1551,7 +1577,7 @@
   window.SALA = { state: S, setSound: (v) => { S.sound = !!v; $("snd").textContent = tr("SOM: ", "SOUND: ") + (S.sound ? "ON" : "OFF"); $("snd").classList.toggle("on", S.sound); },
     setMode, rerender: () => { if (S.ok) render(); renderLog(); },
     // 0.32.479: o modo app do celular (salaapp.js) lê os mesmos dados e desenha as próprias telas
-    rede: REDE, unit: U, dec: DEC, hood: HOOD, forex: FOREX, icon, pid, tid, mcLine, logKind };
+    rede: REDE, unit: U, dec: DEC, hood: HOOD, forex: FOREX, icon, pid, tid, autoCtl, mcLine, logKind };
   // ícones nos títulos das janelas do painel
   document.querySelectorAll("[data-ico]").forEach((el) => { el.insertAdjacentHTML("afterbegin", icon(el.getAttribute("data-ico"), 2)); });
 

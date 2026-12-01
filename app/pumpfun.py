@@ -1976,6 +1976,14 @@ class PumpFun:
             fp[k] = fp.get(k, 0.0) + v
 
     def _sell(self, p: dict, frac: float, px: float | None, why: str, t: float, from_real: bool = False) -> str | None:
+        # 0.32.582 (pedido do dono, 01/12: "desativar saída automática… e somente venderá de forma manual"): com a saída
+        # automática desligada nesta posição, nenhuma regra vende (stops, alvo, tempo, BOOST, trader vendeu). Só a venda pedida
+        # por você na tela passa; a regra que pediu a saída fica anotada para a tela mostrar.
+        if p.get("manual_exit") and "por você" not in why:
+            if p.get("manual_hold_why") != why:
+                p["manual_hold_why"], p["manual_hold_t"] = why, t
+                self._save_pos(p)
+            return None
         if p.get("real"):
             if not self._real_sell(p, frac, why):
                 return None                                # já vendendo ou esperando depois de uma falha (0.32.62)
@@ -2942,7 +2950,8 @@ class PumpFun:
         self._emit(f"[PUMP {'REAL' if p.get('real') else 'SIM'}] {p.get('symbol')}: {txt} (estendido por você)")
         return {"ok": True, "max_hold_s": new, "pares": len(twins)}
 
-    POS_RULES = {"stop": ("off_stop", "stop de perda"), "trail": ("off_trail", "stop móvel"), "tp1": ("off_tp1", "venda em partes")}
+    POS_RULES = {"stop": ("off_stop", "stop de perda"), "trail": ("off_trail", "stop móvel"), "tp1": ("off_tp1", "venda em partes"),
+                 "auto": ("manual_exit", "saída automática")}       # 0.32.582: auto OFF = só vende quando você mandar
 
     def position_rule(self, pid, regra: str, on: bool) -> dict:
         """0.31.87 (Bruxo, áudio de 28/10): liga/desliga stop de perda, stop móvel ou venda em partes de UMA posição aberta
@@ -2958,6 +2967,9 @@ class PumpFun:
                                                           or (not p.get("real") and str(x.get("sim_id")) == str(p["id"])))]
         for x in twins:
             x[key] = not on
+            if regra == "auto" and on:
+                x.pop("manual_hold_why", None)
+                x.pop("manual_hold_t", None)
             self._save_pos(x)
         self._emit(f"[PUMP {'REAL' if p.get('real') else 'SIM'}] {p.get('symbol')}: {nome} {'ligado' if on else 'DESLIGADO'} nesta posição (por você)")
         return {"ok": True, "regra": regra, "on": on, "pares": len(twins)}
@@ -2977,7 +2989,19 @@ class PumpFun:
                 px = (self.tokens.get(p["mint"]) or {}).get("price") or p.get("price_now")
                 why = "fechada por você" if frac >= 1.0 else f"venda parcial por você ({frac * 100:.0f}%)"
                 msg = self._sell(p, frac, px, why, time.time())
-                return {"ok": True, "msg": msg, "frac": frac}
+                # 0.32.582: na saída manual (automática desligada) o Vender fecha também o par REAL/FICTÍCIA que está segurando
+                pares = 0
+                if p.get("manual_exit") and frac >= 1.0:
+                    for x in self.positions():
+                        if x is p or not x.get("manual_exit") or x.get("selling"):
+                            continue
+                        if (p.get("real") and str(x["id"]) == str(p.get("sim_id"))) or (not p.get("real") and str(x.get("sim_id")) == str(p["id"])):
+                            pxx = (self.tokens.get(x["mint"]) or {}).get("price") or x.get("price_now")
+                            m2 = self._sell(x, 1.0, pxx, "fechada por você (junto com o par)", time.time())
+                            if m2:
+                                self._emit(m2)
+                                pares += 1
+                return {"ok": True, "msg": msg, "frac": frac, "pares": pares}
         return {"error": "posição não encontrada"}
 
     def reset_sim(self) -> dict:
