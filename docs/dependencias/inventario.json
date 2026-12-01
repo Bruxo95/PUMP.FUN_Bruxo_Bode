@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-12-01",
     "timezone": "Europe/Dublin",
-    "repository_reference": "c38e91d0fe9609e316aab3affc6d8e33786eace5",
-    "application_version": "0.32.588 · 2026-12-01 · Graduando: salvar a chave da carteira REAL não dá mais erro 500",
+    "repository_reference": "e9e63ddb897e5fdb92b8607d4f399b59e821207e",
+    "application_version": "0.32.589 · 2026-12-01 · Posições: etiqueta BOOST Curva, ativo ou migrado",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "9457c2193d296aa0360742615a089814a71114d25c71218ab47a92a918484486",
+      "app/version.py": "4a347aac066169063976159a16aec0f55158569038f06ce88d525088c0c7b821",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8392,7 +8392,7 @@
       ],
       "pdf_generator": {
         "name": "ReportLab",
-        "version": "5.0.0",
+        "version": "5.0.1",
         "role": "Ferramenta opcional de documentação, preexistente no runtime do app; não instalada nesta tarefa."
       }
     },
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "ff4c97c91880ed2ad7c069142ffc2d30dd591f50b85f46a3c5cdd52f902f37dc"
+  "pdf_sha256": "6dfade5104c8ab68b5d6fe7c60ecb1d635c6daaf6d97baee58aa478d5ff2fefd"
 }

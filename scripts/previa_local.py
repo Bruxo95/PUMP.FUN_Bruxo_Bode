@@ -52,12 +52,12 @@ def dados(db: FakeREST) -> None:
     db.tables["pump_positions"].append({"id": "p1", "user_id": UID, "real": False, "data": {
         "symbol": "BISCOITO", "mint": "BiscoitoMint".ljust(44, "1"), "wallet": "manual", "origem": "boostmig", "auto": "BOOST da migração",
         "sol_in": 0.1, "tokens": 1000000, "tokens_left": 1000000, "price_in": 1e-7, "price_now": 1.238e-7, "proceeds": 0.0,
-        "fees_sol": 0.001, "opened_at": iso(2), "open_t": time.time() - 100, "best_pct": 31.0, "worst_pct": -2.0}})
+        "fees_sol": 0.001, "opened_at": iso(2), "open_t": time.time() - 100, "best_pct": 31.0, "worst_pct": -2.0, "bm_tipo": "curva"}})
     if os.environ.get("PREVIA_REAL"):          # uma compra "REAL" de mentira, só para ver o aviso do layout A
         db.tables["pump_positions"].append({"id": "r1", "user_id": UID, "real": True, "data": {
             "symbol": "PUDIM", "mint": "PudimMint".ljust(44, "1"), "wallet": "manual", "origem": "boostmig", "auto": "BOOST da migração",
             "sol_in": 0.1, "tokens": 1000000, "tokens_left": 1000000, "price_in": 1e-7, "price_now": 1.12e-7, "proceeds": 0.0,
-            "fees_sol": 0.001, "opened_at": iso(1), "open_t": time.time() - 60}})
+            "fees_sol": 0.001, "opened_at": iso(1), "open_t": time.time() - 60, "bm_tipo": "ativo", "bm_prog": 12}})
         db.tables["pump_feed"].append({"id": 1, "user_id": UID, "at": iso(5), "data": {"at": iso(5), "action": "REAL falhou", "real": True,
             "symbol": "PUDIM", "mint": "PudimMint".ljust(44, "1"), "reason": "exemplo da prévia: saldo insuficiente"}})
 

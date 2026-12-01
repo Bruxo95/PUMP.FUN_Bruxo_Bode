@@ -3690,11 +3690,16 @@
    "versao": "0.32.587",
    "inicio": "2026-12-01T21:00:00+00:00",
    "titulo": "Graduando: carteira REAL própria (chave privada só dele), desligada até você ligar"
-  },
+  },
   {
    "versao": "0.32.588",
    "inicio": "2026-12-01T22:00:00+00:00",
    "titulo": "Graduando: salvar a chave da carteira REAL não dá mais erro 500"
+  },
+  {
+   "versao": "0.32.589",
+   "inicio": "2026-12-01T22:30:31+00:00",
+   "titulo": "Posições: etiqueta BOOST Curva, ativo ou migrado"
   }
  ]
 }

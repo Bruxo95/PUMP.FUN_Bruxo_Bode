@@ -45,6 +45,14 @@
     if (ORIG_NOME[x.origem]) return ORIG_NOME[x.origem]; if ((x.auto && x.auto !== true) || x.short === "automático") return "compra automática"; return x.manual || x.wallet === "manual" ? "botão Comprar (você)" : "compra automática"; };
   const shortW = (w, x) => (w === "manual" ? whoLabel(x || { wallet: w }) : w ? w.slice(0, 4) + "…" + w.slice(-4) : "");
   // 0.32.41 (pedido do dono): etiqueta da ABA de onde veio cada trade/posição (o servidor manda o campo "aba")
+  // 0.32.589 (pedido do dono, 01/12): de qual parte do BOOST veio a entrada — Curva (token novo), ativo (migrou, janela aberta)
+  // ou migrado (depois da janela). Posições antigas sem a marca: pelo motivo de entrada.
+  const bmTipo = (x) => { if (!x || x.origem !== "boostmig") return "";
+    const why = String(x.auto || x.entrou_porque || ""), t = x.bm_tipo || (/token novo \(curva\)/.test(why) ? "curva" : /BOOST da migração/.test(why) ? "ativo" : "");
+    const L = { curva: ["BOOST · Curva", "token novo, comprado ainda na curva da pump.fun (antes de migrar)"],
+      ativo: ["BOOST · ativo", "migrou para a PumpSwap e foi comprado com o BOOST ainda aberto" + (x.bm_prog != null ? " (em " + x.bm_prog + "% do BOOST)" : "")],
+      migrado: ["BOOST · migrado", "comprado depois que a janela do BOOST terminou"] }[t];
+    return L ? ' <span class="tag bmtipo ' + t + '" title="' + esc(L[1]) + '">' + esc(L[0]) + (t === "ativo" && x.bm_prog != null ? " " + x.bm_prog + "%" : "") + "</span>" : ""; };
   const abaTag = (x) => (x && x.aba ? '<span class="tag aba" title="aba do painel que fez esta operação">' + esc(x.aba) + "</span> " : "");
   const pfW = (w, x) => abaTag(x) + pfW0(w, x);
   const pfW0 = (w, x) => w === "manual" ? '<span class="tag ' + (String((x || {}).origem || "").startsWith("barrado") ? "barr" : "neutral") + '" title="' + esc(ORIG_DESC[whoLabel(x || { wallet: w })] || "veio da cópia de trades de outra conta") + '">' + esc(whoLabel(x || { wallet: w })) + "</span>"
@@ -6902,7 +6910,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const leftTxt = h == null || !open ? "–" : h >= 3e8 ? '<b class="up">sem limite</b>' : rest > 0 ? "<b>" + hms(rest) + "</b>" : '<b class="down">vencido · saindo</b>';
     const sw = (regra, off) => btn(off ? "OFF" : "ON", "prule", { id: p.id, regra: regra, on: off ? 1 : 0 }, "tgl sw " + (off ? "off" : "on"));
     const rule = (nome, val, ctl) => '<div class="pc-rule"><div><b>' + nome + "</b><small>" + val + "</small></div>" + ctl + "</div>";
-    const tags = (p.real ? '<span class="tag real">REAL</span>' : '<span class="tag sim">FICTÍCIA</span>') + (p.hold_profit ? ' <span class="tag pause" title="desde ' + esc(dt(p.hold_since)) + '">Segurando até lucro</span>' : "") + (p.selling ? ' <span class="tag pause">Vendendo…</span>' : "") +
+    const tags = (p.real ? '<span class="tag real">REAL</span>' : '<span class="tag sim">FICTÍCIA</span>') + bmTipo(p) + (p.hold_profit ? ' <span class="tag pause" title="desde ' + esc(dt(p.hold_since)) + '">Segurando até lucro</span>' : "") + (p.selling ? ' <span class="tag pause">Vendendo…</span>' : "") +
       // 0.32.160 (cópia exata): a fictícia espera a real comprar ou vender e acompanha o resultado dela
       (p.exit_wait ? ' <span class="tag pause" title="a saída acontece quando a compra real confirmar">Esperando a compra REAL</span>' : "") +
       (p.exit_follow ? ' <span class="tag pause" title="sai no mesmo preço que a venda real conseguir">Saindo junto com a REAL</span>' : "") + (p.trail_peak != null ? ' <span class="tag trail">Stop móvel armado</span>' : "");

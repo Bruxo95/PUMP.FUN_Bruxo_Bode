@@ -2117,6 +2117,9 @@ class PumpHub:
                 target = leg if own else ("real" if real else "sim")
                 auto = ("BOOST · token novo (curva) · " if novo else "BOOST da migração · ") + why + (" · regras da REAL" if leg == "real" else "")
                 rules = bm.rules(c, b, now)
+                # 0.32.589 (pedido do dono, 01/12: "colocar se foi BOOST Curva, BOOST ativo, BOOST migrado"): de onde veio a entrada
+                prog = bm.progress(b, now)
+                rules = {**rules, "bm_tipo": "curva" if novo else ("ativo" if prog < 100 else "migrado"), "bm_prog": round(prog)}
                 amt = float(getattr(c, "pump_bm_sol", 0.05))
                 # 0.32.471: "mudar o valor depois de N compras". Com regras próprias cada carteira conta a sua; sem elas há uma
                 # contagem só, que segue a REAL quando ela está operando (compra REAL que falha não conta).
