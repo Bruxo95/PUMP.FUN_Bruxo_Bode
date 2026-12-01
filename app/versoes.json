@@ -3680,6 +3680,11 @@
    "versao": "0.32.585",
    "inicio": "2026-12-01T17:30:00+00:00",
    "titulo": "Graduando: botão Comprar sozinho no topo, diagnóstico na tela e Helius do sistema todo"
+  },
+  {
+   "versao": "0.32.586",
+   "inicio": "2026-12-01T19:30:00+00:00",
+   "titulo": "Graduando: RPC próprio, descrição de cada quadro, gráfico da carteira e histórico com detalhe"
   }
  ]
 }

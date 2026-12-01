@@ -254,3 +254,37 @@ def test_vigia_religa_o_laco_parado():
         assert PumpHub.gr_watchdog(hub) is False                  # laço dando volta: não mexe
         hub._gr_task.cancel()
     run(caso())
+
+
+def test_rpc_do_graduando_nunca_usa_o_do_sistema():
+    """0.32.586 (pedido do dono): com chave própria usa só ela; sem ela (ou falhando), o RPC público; nunca o rpc_url do BOOST."""
+    class Http:
+        def __init__(self, falha=()):
+            self.urls, self.falha = [], set(falha)
+
+        async def post(self, url, timeout=None, json=None):
+            self.urls.append(url)
+            if url in self.falha:
+                raise RuntimeError("fora do ar")
+            return types.SimpleNamespace(json=lambda: {"result": {"value": [None] * len(json["params"][0])}})
+
+    SIS, MEU = "https://sistema.helius-rpc.com/?api-key=x", "https://graduando.helius-rpc.com/?api-key=y"
+
+    def hub(keys, http):
+        h = types.SimpleNamespace(gr=Graduando(), system_keys=keys, http=http, GR_PUBLIC_RPC=PumpHub.GR_PUBLIC_RPC)
+        h._gr_post = types.MethodType(PumpHub._gr_post, h)
+        return h
+    h = hub({"rpc_url": SIS}, Http())
+    assert run(PumpHub._gr_rpc(h, ["a", "b"])) == [None, None]
+    assert h.http.urls == [PumpHub.GR_PUBLIC_RPC] and h.gr.st["rpc_fonte"] == "RPC público da Solana"
+    h = hub({"rpc_url": SIS, "graduando_rpc_url": MEU}, Http())
+    run(PumpHub._gr_rpc(h, ["a"]))
+    assert h.http.urls == [MEU] and h.gr.st["rpc_fonte"] == "RPC do Graduando"
+    h = hub({"rpc_url": SIS, "graduando_rpc_url": MEU}, Http(falha=[MEU]))
+    run(PumpHub._gr_rpc(h, ["a"]))
+    assert h.http.urls == [MEU, PumpHub.GR_PUBLIC_RPC] and SIS not in h.http.urls
+
+
+def test_chave_do_graduando_fica_fora_das_chaves_do_sistema_da_administracao():
+    from app.keystore import GRADUANDO_SYSTEM_NAMES, SYSTEM_NAMES
+    assert "graduando_rpc_url" in GRADUANDO_SYSTEM_NAMES and "graduando_rpc_url" not in SYSTEM_NAMES

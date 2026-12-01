@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-12-01**; revisão documental **2.0**.
-Aplicação: **0.32.585 · 2026-12-01 · Graduando: botão Comprar sozinho no topo, diagnóstico na tela e Helius do sistema todo**.
-Referência Git na emissão: `10b240f61dfc876c52b97d4d13ffd52e0659d702`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.586 · 2026-12-01 · Graduando: RPC próprio, descrição de cada quadro, gráfico da carteira e histórico com detalhe**.
+Referência Git na emissão: `1a95d3ff32ef7c4c528ed7705b314a91c1ae6cdb`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

@@ -1522,6 +1522,25 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "posição inválida"}
         return await hub.gr_sell(pf.user_id, pf, pid)
 
+    # 0.32.586 (pedido do dono): RPC só do Graduando — chave do sistema no cofre criptografado; o valor nunca volta para a tela
+    @app.post("/api/pump/graduando/chave")
+    async def graduando_chave(body: dict, pf=Depends(admin_engine)):
+        value = str((body or {}).get("value") or "").strip()
+        if not value.startswith("https://") or len(value) > 300 or any(c.isspace() for c in value):
+            return {"error": "cole o endereço completo do RPC (começa com https://, ex.: o do painel do Helius)"}
+        if value == (getattr(hub, "system_keys", None) or {}).get("rpc_url"):
+            return {"error": "esse é o RPC do sistema (o mesmo do BOOST); use um RPC/chave só para o Graduando"}
+        try:
+            await hub.set_system_key(pf.user_id, "graduando_rpc_url", value)    # o audit_log guarda o nome, nunca o valor
+        except Exception:
+            return {"error": "não consegui salvar no banco agora"}
+        return {"ok": True, "chave": True}
+
+    @app.post("/api/pump/graduando/chave/remover")
+    async def graduando_chave_remover(pf=Depends(admin_engine)):
+        await hub.remove_system_key(pf.user_id, "graduando_rpc_url")
+        return {"ok": True, "chave": False}
+
     @app.post("/api/pump/graduando/zerar")
     async def graduando_zerar(pf=Depends(admin_engine)):
         return await hub.gr_reset(pf.user_id, pf)

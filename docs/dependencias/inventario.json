@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-12-01",
     "timezone": "Europe/Dublin",
-    "repository_reference": "10b240f61dfc876c52b97d4d13ffd52e0659d702",
-    "application_version": "0.32.585 · 2026-12-01 · Graduando: botão Comprar sozinho no topo, diagnóstico na tela e Helius do sistema todo",
+    "repository_reference": "1a95d3ff32ef7c4c528ed7705b314a91c1ae6cdb",
+    "application_version": "0.32.586 · 2026-12-01 · Graduando: RPC próprio, descrição de cada quadro, gráfico da carteira e histórico com detalhe",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "993f4d294c3865638ced39c4a2f9188640bf1e8a033c1345895a34a2e20aeaaa",
+      "app/version.py": "d3abe0f0e293dce4e89daf0fdb486f520fe28e9348b8579223ca280ecee402a3",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "3cf2d69d900285e92a1178d9cb06ff070409873a15b13af3d62d37f843ba435d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "a62af9f29061441235a9143278c6e1c4ffea550f8796d8f69fcec06657e1c1e0",
+      "web/app.html": "0668039e332861868bf9c0f59656096155c236cfb25b89ba66250d66c91e5643",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "d151b4ee211f3071e702a188d3cff8520155989611fb84c8532e58680c8fcccf"
+  "pdf_sha256": "f304d931fa752d1ab6bf1a656d1167a268e05be67f81563f0243035358e88c14"
 }

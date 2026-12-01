@@ -139,6 +139,10 @@
         <div id="staiResp" style="margin-top:12px"><h3>Resposta do ChatGPT</h3><textarea id="staiR" class="in" placeholder="Cole aqui a resposta inteira do ChatGPT" style="width:100%;min-height:18vh;font-family:var(--mono);font-size:12px"></textarea>
           <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm primary" id="staiRS">Salvar resposta</button><label class="btn sm" for="staiF" title="Arquivo .md ou .txt com a resposta do ChatGPT">Enviar arquivo</label><input type="file" id="staiF" accept=".md,.txt,.markdown,text/plain,text/markdown" hidden><span class="muted small" id="staiRM"></span></div></div>
         <div id="staiAn" hidden style="margin-top:12px"><h3>Análise do Claude</h3><pre id="staiAnT" style="white-space:pre-wrap;font-size:12.5px"></pre></div></div></div>
+      <!-- 0.32.586: detalhe de um trade do Graduando (clique na linha) -->
+      <div class="modal" id="grM" hidden role="dialog" aria-modal="true" aria-labelledby="grMT"><div class="modal-box" style="max-width:560px">
+        <header><div><h2 id="grMT">Trade do Graduando</h2><div class="sub" id="grMS"></div></div><div class="sp"></div><button class="btn sm" id="grMX">Fechar</button></header>
+        <div id="grMB"></div></div></div>
       <div class="modal" id="stcM" hidden role="dialog" aria-modal="true" aria-labelledby="stcMT"><div class="modal-box" style="max-width:520px">
         <header><div><h2 id="stcMT">Copiar esta carteira</h2><div class="sub" id="stcMS"></div></div><div class="sp"></div><button class="btn sm" id="stcMX">Fechar</button></header>
         <div id="stcMB"></div>
@@ -1445,23 +1449,41 @@
               <div class="hint">Não compra nada: só lê as curvas e monta o estudo.</div></div>
           </div>
           <div class="kpis" id="grK"></div>
-          <div class="hint" id="grDiag"></div></div>
+          <div class="hint" id="grDiag"></div>
+          <p class="hint grdesc"><b>O que é:</b> o painel do Graduando. Os botões ligam e desligam o robô. Os quadros dizem se ele está funcionando: tokens novos chegando, quantos ele está vigiando, quantos graduaram e quantos morreram (a curva parou).</p></div>
+        <!-- 0.32.586 (pedido do dono, 01/12: "APIs só para esta tela, sem usar as do sistema que o BOOST usa") -->
+        <div class="card" data-novo-ate="2026-12-15" data-nosanf><header><div><h2>APIs do Graduando</h2><div class="sub">de onde ele tira os dados · a chave fica criptografada e nunca volta para a tela</div></div></header>
+          <div class="tw"><table><thead><tr><th>Serviço</th><th>Para quê</th><th>Chave</th><th>Usando agora</th></tr></thead><tbody id="grApis"></tbody></table></div>
+          <div class="form">
+            <div class="field"><label>RPC só do Graduando (Helius etc.)</label><div class="row" style="flex-wrap:wrap;gap:8px">
+              <input class="in" id="grKey" type="password" autocomplete="off" placeholder="https://mainnet.helius-rpc.com/?api-key=…" aria-label="Endereço do RPC só do Graduando" style="min-width:260px;flex:1">
+              <button type="button" class="btn sm primary" id="grKeySave">Salvar</button><button type="button" class="btn sm" id="grKeyDel">Remover</button></div>
+              <div class="hint" id="grKeySt"></div></div>
+          </div>
+          <p class="hint grdesc"><b>O que é:</b> o Graduando só precisa de um serviço com chave: o <b>RPC da Solana</b>, que lê a curva de cada token. Com a chave daqui ele usa só ela; sem chave (ou se ela falhar) usa o RPC público da Solana, que é grátis. Ele <b>nunca</b> usa o RPC do sistema (o Helius do BOOST). Os outros dois são grátis e sem chave: DexScreener (preço depois de graduar) e PumpPortal (aviso de token criado, que o servidor já recebe). Crie a chave em dashboard.helius.dev e cole o endereço completo do RPC. Para ter créditos separados do BOOST, use outra conta do Helius: pelo que o painel do Helius mostra, os créditos são do plano da conta, então outra chave na mesma conta gasta do mesmo milhão.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Gasto de APIs: Graduando × BOOST</h2><div class="sub">quanto o laço de cada um consultou de cada serviço · conta do próprio servidor, as 24 h não zeram no reinício</div></div></header>
           <div class="kpis" id="grGastoK"></div>
           <div class="tw"><table><thead><tr><th>Serviço</th><th>Graduando 1 h</th><th>Graduando 24 h</th><th>BOOST 1 h</th><th>BOOST 24 h</th></tr></thead><tbody id="grGasto"></tbody></table></div>
-          <div class="hint" id="grGastoHint"></div></div>
+          <div class="hint" id="grGastoHint"></div>
+          <p class="hint grdesc"><b>O que é:</b> quantas consultas o Graduando fez em cada serviço, lado a lado com o BOOST. Serve para ver se ele está gastando muito do plano do Helius antes de decidir se vale a pena.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Estudo: vale a pena?</h2><div class="sub">tokens vistos ANTES de chegar a cada faixa da curva · salvo no banco (não zera no reinício)</div></div>
             <div class="row" role="group" aria-label="Período do estudo"><button type="button" class="btn sm chip" data-grdias="1">24 h</button><button type="button" class="btn sm chip" data-grdias="7">7 dias</button><button type="button" class="btn sm chip" data-grdias="14">14 dias</button></div></header>
           <div class="tw"><table><thead><tr><th>Curva</th><th>Chegaram</th><th>Graduaram</th><th>Comprar aqui e sair ao graduar</th><th>… e sair 2 min depois</th><th>Topo em 10 min</th><th>Quem não graduou</th><th>Esperado (sair antes)</th><th>Tempo até graduar</th></tr></thead><tbody id="grStudy"></tbody></table></div>
-          <div class="hint" id="grStudyHint"></div></div>
+          <div class="hint" id="grStudyHint"></div>
+          <p class="hint grdesc"><b>O que é:</b> o histórico de todos os tokens que passaram de 50% da curva, mesmo os que o robô não comprou. Para cada faixa mostra quantos graduaram e quanto teria rendido comprar ali. Coluna "Esperado" positiva e com muitos tokens = comprar nessa faixa dá lucro na média.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Quase graduando agora</h2><div class="sub">curva lida na blockchain · a partir de 30% · os que graduaram ficam 15 min na lista</div></div></header>
-          <div class="tw"><table><thead><tr><th>Token</th><th>Curva</th><th>Subiu em 60 s</th><th>Subiu em 3 min</th><th>Parada há</th><th>Idade</th><th>Situação para você</th></tr></thead><tbody id="grTok"></tbody></table></div></div>
+          <div class="tw"><table><thead><tr><th>Token</th><th>Curva</th><th>Subiu em 60 s</th><th>Subiu em 3 min</th><th>Parada há</th><th>Idade</th><th>Situação para você</th></tr></thead><tbody id="grTok"></tbody></table></div>
+          <p class="hint grdesc"><b>O que é:</b> os tokens que o robô está vigiando agora. Curva = quanto falta para graduar (100% = graduou). "Subiu em 60 s / 3 min" = velocidade da curva: verde é gente comprando, vermelho é gente vendendo. "Situação para você" = o que o robô fez nesse token ou por que não comprou.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Carteira FICTÍCIA do Graduando</h2><div class="sub" id="grWSub">só desta aba: não usa a carteira fictícia das outras abas nem a do BOOST</div></div>
             <button type="button" class="btn sm" id="grZerar">Zerar carteira</button></header>
           <div class="kpis" id="grW"></div>
-          <div class="hint" id="grCustos"></div></div>
+          <div class="grchart" id="grChart" role="img" aria-label="Resultado somado da carteira do Graduando depois de cada trade fechado"></div>
+          <div class="hint" id="grCustos"></div>
+          <p class="hint grdesc"><b>O que é:</b> o dinheiro fictício do Graduando, separado de todas as outras carteiras. Começa com o saldo inicial (10 SOL) e cada compra e venda mexe só nele. O gráfico mostra o resultado somado depois de cada trade fechado: a linha subindo é a carteira ganhando. Passe o mouse (ou toque) num ponto para ver o trade.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Posições e trades do Graduando</h2><div class="sub">abertas primeiro · resultado líquido de taxas nos fechados</div></div></header>
-          <div class="tw"><table><thead><tr><th>Token</th><th>Situação</th><th>Entrada</th><th>Resultado</th><th>Motivo</th><th></th></tr></thead><tbody id="grPos"></tbody></table></div></div>
+          <div class="tw"><table><thead><tr><th>Moeda</th><th>Situação</th><th>Investido</th><th>Voltou</th><th>Ganho/perda</th><th>Ficou</th><th>Por que saiu</th><th></th></tr></thead><tbody id="grPos"></tbody></table></div>
+          <div id="grHistSum" style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:8px"></div>
+          <p class="hint grdesc"><b>O que é:</b> cada compra do robô. <b>Aberta</b> = ainda está com a moeda. <b>Fechada</b> = já vendeu: "Voltou" é quanto entrou na carteira na venda e "Ganho/perda" é a diferença, já descontadas as taxas (é o lucro ou prejuízo de verdade daquele trade, em dinheiro fictício). Clique numa linha fechada para ver tudo: horários, preços e por que entrou.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Ligar e regras de entrada</h2><div class="sub">cada campo grava na hora · só admin · só FICTÍCIA</div></div></header>
           <div class="form">
             <div class="field"><label>Saldo inicial da carteira</label><div class="row"><input class="in w80" type="number" min="0.1" step="1" data-cfg="pump_gr_wallet_sol" aria-label="Saldo inicial da carteira fictícia do Graduando"><span class="muted">SOL (vale ao zerar)</span></div></div>
@@ -1472,7 +1494,8 @@
             <div class="field"><label>Faixa da curva para entrar</label><div class="row"><span class="muted">de</span><input class="in w80" type="number" min="30" max="99" step="1" data-cfg="pump_gr_enter_min" aria-label="Curva mínima para entrar (%)"><span class="muted">% a</span><input class="in w80" type="number" min="30" max="99.5" step="1" data-cfg="pump_gr_enter_max" aria-label="Curva máxima para entrar (%)"><span class="muted">%</span></div></div>
             <div class="field"><label>Curva subindo rápido</label><div class="row"><span class="muted">pelo menos</span><input class="in w80" type="number" min="0" max="50" step="0.5" data-cfg="pump_gr_speed_min" aria-label="Pontos mínimos da curva na janela"><span class="muted">pts em</span><input class="in w80" type="number" min="10" max="600" step="10" data-cfg="pump_gr_speed_s" aria-label="Janela da velocidade (s)"><span class="muted">s</span></div></div>
             <div class="field"><label>Idade máxima do token</label><div class="row"><input class="in w80" type="number" min="0" step="10" data-cfg="pump_gr_age_max_min" aria-label="Idade máxima do token (min)"><span class="muted">min (0 = não usa)</span></div></div>
-          </div></div>
+          </div>
+          <p class="hint grdesc"><b>O que é:</b> quando o robô compra: valor de cada compra, quantas ao mesmo tempo, faixa da curva e quão rápido a curva tem que estar subindo.</p></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Regras de saída</h2><div class="sub">valem para a carteira do Graduando; mudar aqui vale para as próximas compras (a posição aberta guarda as regras da hora da compra)</div></div></header>
           <div class="form">
             <div class="field"><label>Segurar a graduação</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_hold_grad" aria-label="Graduando segura a graduação">…</button></div>
@@ -1489,7 +1512,8 @@
           <div class="form">
             <div class="field"><label>Stop móvel</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_trail_on" aria-label="Stop móvel do Graduando">…</button><span class="muted">liga em +</span><input class="in w80" type="number" min="1" step="1" data-cfg="pump_gr_trail_start" aria-label="Stop móvel liga em (%)"><span class="muted">% e sai</span><input class="in w80" type="number" min="1" max="90" step="1" data-cfg="pump_gr_trail_dist" aria-label="Distância do stop móvel (pontos)"><span class="muted">pts abaixo do pico</span></div></div>
             <div class="field"><label>Tempo máximo no token</label><div class="row"><input class="in w80" type="number" min="1" step="1" data-cfg="pump_gr_max_min" aria-label="Tempo máximo no token (min)"><span class="muted">min</span></div></div>
-          </div></div>
+          </div>
+          <p class="hint grdesc"><b>O que é:</b> quando o robô vende: antes de graduar (alvo da curva) ou segurando a graduação, e as proteções (curva parada, curva caindo, stop de perda, stop móvel e tempo máximo).</p></div>
       </section>
 
       <section class="view" data-view="bruxo" hidden>

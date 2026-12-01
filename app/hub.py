@@ -2563,13 +2563,30 @@ class PumpHub:
         if consultas.on("pump_q_graduando"):
             self.gr.on_create(ev, t)
 
+    GR_PUBLIC_RPC = "https://api.mainnet-beta.solana.com"
+
+    async def _gr_post(self, url: str, keys: list):
+        try:
+            r = await self.http.post(url, timeout=8, json={"jsonrpc": "2.0", "id": "gr", "method": "getMultipleAccounts",
+                                                         "params": [keys, {"encoding": "base64", "commitment": "confirmed"}]})
+            return ((r.json() or {}).get("result") or {}).get("value")
+        except Exception:
+            return None
+
     async def _gr_rpc(self, keys: list):
-        """Curvas pelo RPC do sistema; sem ele (ou falhando), pelo caminho da curva do monitor (RPC próprio/público)."""
-        vals = await self._bm_rpc_multi(keys, "base64")
-        if vals is None:
-            svc = getattr(self.monitor, "svc", None) if self.monitor else None
-            if svc is not None:
-                vals = await svc._rpc_multi(keys, "base64")
+        """0.32.586 (pedido do dono: "o Graduando não usa as APIs do sistema que o BOOST usa"): curvas pelo RPC próprio do
+        Graduando (graduando_rpc_url, salvo na tela dele); sem ele ou falhando, pelo RPC PÚBLICO da Solana (grátis). Nunca usa o
+        RPC do sistema (rpc_url, o Helius do BOOST)."""
+        st = self.gr.st
+        own = (getattr(self, "system_keys", None) or {}).get("graduando_rpc_url") or ""
+        if own:
+            vals = await self._gr_post(own, keys)
+            if vals is not None:
+                st["rpc_fonte"] = "RPC do Graduando"
+                return vals
+            st["rpc_falha_propria"] = int(st.get("rpc_falha_propria") or 0) + 1
+        vals = await self._gr_post(self.GR_PUBLIC_RPC, keys)
+        st["rpc_fonte"] = "RPC público da Solana" + (" (o do Graduando falhou)" if own else "")
         return vals
 
     def _gr_seed(self) -> list:
@@ -2793,6 +2810,7 @@ class PumpHub:
         mst = getattr(getattr(self, "market", None), "status", None) or {}
         st["pp_novo_t"], st["pp_ws"] = mst.get("pp_new_t"), mst.get("ws")
         st["volta_t"] = self.__dict__.get("_gr_beat")
+        st["chave_propria"] = bool((getattr(self, "system_keys", None) or {}).get("graduando_rpc_url"))
         pos = [dict(p, pct_preco=round(graduando.Carteira.chg(p), 2)) for p in w.pos]
         # gasto de APIs do laço do Graduando × laço do BOOST (o medidor já conta por aba; nenhuma consulta nova)
         us = getattr(self, "usage", None)

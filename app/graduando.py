@@ -518,6 +518,7 @@ class Carteira:
              "sol_in": p["sol_in"], "sol_out": round(out, 9), "pnl_sol": round(pnl, 9),
              "pnl_pct": round(pnl / float(p["sol_in"]) * 100, 2) if p["sol_in"] else None,
              "pct_preco": round(self.chg(p, px), 2), "entrou_porque": p.get("entrou_porque"), "reason": why,
+             "px_entrada": p.get("px_curva"), "px_saida": float(px), "best_pct": p.get("best_pct"),
              "modo": (p.get("gr") or {}).get("mode")}
         self.trades.insert(0, t)
         del self.trades[TRADES_MAX:]

@@ -93,14 +93,96 @@
       "% e " + f(c.prio_sol, 4) + " SOL de prioridade. O % das posições abertas é pelo preço (sem taxas); o dos fechados é o líquido.";
   }
 
+  // 0.32.586 (pedido do dono: "ver de qual moeda, quanto investi, quanto ganhei; clicar e abrir o histórico"): cada trade com
+  // Investido, Voltou, Ganho/perda e tempo; total em cima; clique na linha fechada abre o detalhe
+  let LAST = null;
+  const hora = (t) => (t ? new Date(t * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–");
+
   function positions(d) {
-    const open = (d.posicoes || []).map((p) => "<tr><td>" + tok(p) + '</td><td><span class="up">aberta</span> há ' + dur(d.agora - p.open_t) + " · " +
-      esc((p.gr || {}).mode === "depois" ? "segura a graduação" : "sai antes de graduar") + "</td><td>" + f(p.sol_in, 4) + " SOL</td><td>" + pc(p.pct_preco) +
-      ' <small class="muted">pelo preço</small></td><td class="small">' + esc(p.entrou_porque || "") + '</td><td><button type="button" class="btn sm" data-grsell="' +
-      esc(p.id) + '">Vender</button></td></tr>');
-    const done = (d.trades || []).map((t) => "<tr><td>" + tok(t) + "</td><td>fechada há " + dur(d.agora - t.close_t) + "</td><td>" + f(t.sol_in, 4) + " SOL</td><td>" +
-      pc(t.pnl_pct) + " <small>" + sgSol(t.pnl_sol) + '</small></td><td class="small">' + esc(t.reason || "") + "</td><td></td></tr>");
-    $("grPos").innerHTML = open.concat(done).join("") || '<tr><td colspan="6" class="muted">nenhuma posição do Graduando ainda</td></tr>';
+    LAST = d;
+    const open = (d.posicoes || []).map((p) => { const r = p.pct_preco, est = p.sol_in * (1 + (r || 0) / 100);
+      return "<tr><td>" + tok(p) + '</td><td><span class="up">aberta</span> · ' + esc((p.gr || {}).mode === "depois" ? "segura a graduação" : "sai antes de graduar") +
+        "</td><td>" + sol(p.sol_in) + "</td><td class=\"muted\">≈ " + sol(est) + "</td><td>" + pc(r) + ' <small class="muted">pelo preço, ainda sem vender</small></td><td>' + dur(d.agora - p.open_t) +
+        '</td><td class="small"><span class="muted">ainda não saiu · entrou porque: </span>' + esc((p.entrou_porque || "").replace(/^Graduando: /, "")) + '</td><td><button type="button" class="btn sm" data-grsell="' + esc(p.id) + '">Vender</button></td></tr>'; });
+    const done = (d.trades || []).map((t, i) => '<tr data-grtrade="' + i + '" role="button" tabindex="0"><td>' + tok(t) + "</td><td>fechada " + ago(t.close_t, d.agora) +
+      "</td><td>" + sol(t.sol_in) + "</td><td>" + sol(t.sol_out) + "</td><td>" + sgSol(t.pnl_sol) + " <small>" + pc(t.pnl_pct) + "</small></td><td>" + dur(t.close_t - t.open_t) +
+      '</td><td class="small">' + esc(t.reason || "") + '</td><td><small class="muted">detalhes ▸</small></td></tr>');
+    $("grPos").innerHTML = open.concat(done).join("") || '<tr><td colspan="8" class="muted">nenhuma posição do Graduando ainda</td></tr>';
+    const T = d.trades || [], inv = T.reduce((a, t) => a + (t.sol_in || 0), 0), vol = T.reduce((a, t) => a + (t.sol_out || 0), 0);
+    $("grHistSum").innerHTML = T.length ? "<span>Fechados: <b>" + f(T.length) + "</b></span><span>Investido: <b>" + sol(inv) + "</b></span><span>Voltou: <b>" + sol(vol) +
+      "</b></span><span>Ganho/perda: <b>" + sgSol(vol - inv) + "</b> " + (inv ? pc((vol - inv) / inv * 100) : "") + "</span>" : "";
+    chart(T.slice().reverse());
+  }
+
+  function detail(t) {
+    if (!t) return;
+    const row = (a, b) => "<dt>" + a + "</dt><dd>" + b + "</dd>";
+    $("grMT").textContent = (t.symbol || "Trade") + " · trade do Graduando";
+    $("grMS").textContent = "carteira fictícia própria do Graduando · " + (t.pnl_sol >= 0 ? "fechou com ganho" : "fechou com perda");
+    $("grMB").innerHTML = '<dl class="grdl">' + row("Moeda", tok(t) + ' <small class="muted">' + esc(t.mint) + "</small>") +
+      row("Investido", sol(t.sol_in) + ' <small class="muted">(valor da compra + taxa de rede)</small>') +
+      row("Voltou na venda", sol(t.sol_out) + ' <small class="muted">(já sem as taxas da venda)</small>') +
+      row("Ganho/perda", sgSol(t.pnl_sol) + " " + pc(t.pnl_pct) + ' <small class="muted">= voltou − investido</small>') +
+      row("Preço subiu/caiu", pc(t.pct_preco) + (t.best_pct != null ? ' <small class="muted">(chegou a ' + pc(t.best_pct) + ")</small>" : "") +
+        ' <small class="muted">(só o preço, sem taxas)</small>') +
+      row("Comprou", hora(t.open_t) + (t.px_entrada ? ' <small class="muted">a ' + Number(t.px_entrada).toExponential(3) + " SOL</small>" : "")) +
+      row("Vendeu", hora(t.close_t) + (t.px_saida ? ' <small class="muted">a ' + Number(t.px_saida).toExponential(3) + " SOL</small>" : "")) +
+      row("Ficou com a moeda", dur(t.close_t - t.open_t)) + row("Modo", t.modo === "depois" ? "segurar a graduação" : "sair antes de graduar") +
+      row("Por que comprou", esc(t.entrou_porque || "–")) + row("Por que vendeu", esc(t.reason || "–")) + "</dl>" +
+      '<p class="hint" style="margin-top:10px">Dinheiro fictício: nada disso foi para a carteira de verdade.</p>';
+    $("grM").hidden = false;
+  }
+
+  // gráfico: resultado somado (SOL) depois de cada trade fechado — uma linha, zero tracejado, ponto e dica com o mouse
+  function chart(T) {
+    const box = $("grChart");
+    if (!box) return;
+    if (T.length < 2) { box.innerHTML = '<p class="muted small">O gráfico aparece a partir de 2 trades fechados.</p>'; return; }
+    let acc = 0;
+    const P = [{ v: 0, t: null }].concat(T.map((t) => { acc += t.pnl_sol || 0; return { v: acc, t: t }; }));
+    // desenha na largura real do quadro (as letras ficam do mesmo tamanho no PC e no celular)
+    const W = Math.max(280, Math.round(box.clientWidth || 640)), H = 190, L = 56, R = 12, TP = 12, B = 22;
+    const lo = Math.min(0, ...P.map((p) => p.v)), hi = Math.max(0, ...P.map((p) => p.v)), span = hi - lo || 1;
+    const x = (i) => L + (W - L - R) * i / (P.length - 1), y = (v) => TP + (H - TP - B) * (hi - v) / span;
+    const last = P[P.length - 1].v, cor = last >= 0 ? "var(--up)" : "var(--down)";
+    const pts = P.map((p, i) => x(i).toFixed(1) + "," + y(p.v).toFixed(1)).join(" ");
+    const tick = (v) => '<text x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end" fill="var(--muted)" font-size="11">' + (v > 0 ? "+" : "") + f(v, 3) + "</text>";
+    box.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" aria-hidden="true">' +
+      '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="var(--line2)" stroke-dasharray="4 4"/>' +
+      tick(hi) + (lo < 0 ? tick(lo) : "") + (hi !== 0 && lo !== 0 ? tick(0) : "") +
+      '<polyline points="' + pts + '" fill="none" stroke="' + cor + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<circle cx="' + x(P.length - 1).toFixed(1) + '" cy="' + y(last).toFixed(1) + '" r="4" fill="' + cor + '" stroke="var(--card)" stroke-width="2"/>' +
+      '<line class="grx" x1="0" x2="0" y1="' + TP + '" y2="' + (H - B) + '" stroke="var(--line2)" visibility="hidden"/>' +
+      '<circle class="grdot" r="4" fill="var(--text)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>' +
+      '<text x="' + L + '" y="' + (H - 4) + '" fill="var(--muted)" font-size="11">início</text>' +
+      '<text x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end" fill="var(--muted)" font-size="11">' + f(T.length) + " trades</text>" +
+      '<rect class="grhit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent"/></svg><div class="grtip" hidden></div>';
+    const svg = box.querySelector("svg"), tip = box.querySelector(".grtip"), cx = box.querySelector(".grx"), dot = box.querySelector(".grdot");
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect(), e = ev.touches ? ev.touches[0] : ev, sx = (e.clientX - r.left) / r.width * W;
+      const i = Math.max(0, Math.min(P.length - 1, Math.round((sx - L) / (W - L - R) * (P.length - 1)))), p = P[i];
+      cx.setAttribute("x1", x(i)); cx.setAttribute("x2", x(i)); cx.setAttribute("visibility", "visible");
+      dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p.v)); dot.setAttribute("visibility", "visible");
+      tip.hidden = false; tip.style.left = (x(i) / W * r.width) + "px"; tip.style.top = (y(p.v) / H * r.height) + "px";
+      tip.innerHTML = p.t ? "<b>" + esc(p.t.symbol || "?") + "</b> " + sgSol(p.t.pnl_sol) + "<br>somado: " + sgSol(p.v) : "início: 0 SOL";
+    };
+    const out = () => { tip.hidden = true; cx.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
+    const hit = box.querySelector(".grhit");
+    hit.addEventListener("mousemove", move); hit.addEventListener("touchstart", move, { passive: true }); hit.addEventListener("touchmove", move, { passive: true });
+    hit.addEventListener("mouseleave", out);
+  }
+
+  // quadro das APIs: o que cada serviço faz e o que está sendo usado agora
+  function apis(d) {
+    const st = d.status || {}, own = !!st.chave_propria;
+    const L = [["RPC da Solana", "ler a curva de cada token (o que mais consulta)", own ? '<span class="up">chave do Graduando: configurada</span>' : '<span class="muted">sem chave própria</span>',
+      esc(st.rpc_fonte || (own ? "RPC do Graduando" : "RPC público da Solana"))],
+    ["DexScreener", "preço por 15 min depois de graduar", '<span class="muted">grátis, sem chave</span>', "DexScreener"],
+    ["PumpPortal", "aviso de token criado", '<span class="muted">grátis, sem chave</span>', "conexão que o servidor já tem (não gasta nada a mais)"]];
+    $("grApis").innerHTML = L.map((r) => "<tr><td><b>" + r[0] + "</b></td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td></tr>").join("");
+    $("grKeySt").innerHTML = own ? "Configurada. Para trocar, cole o novo endereço e salve; Remover volta para o RPC público (grátis)." :
+      "Sem chave própria: o Graduando lê pelo RPC público da Solana (grátis, mais lento quando está cheio). Nunca usa o RPC do BOOST.";
+    $("grKeyDel").hidden = !own;
   }
 
   // no celular a tabela vira cartões com o nome da coluna (data-l) ao lado de cada valor, como nas outras telas
@@ -118,7 +200,7 @@
     try {
       const d = await BB.api("/api/pump/graduando?dias=" + DIAS, { quiet: true });
       if (d.error) { $("grSub").textContent = d.error; return; }
-      kpis(d); gasto(d.gasto); wallet(d); study(d.estudo || {}); tokens(d.tokens); positions(d);
+      kpis(d); apis(d); gasto(d.gasto); wallet(d); study(d.estudo || {}); tokens(d.tokens); positions(d);
       label();
     } catch (e) { $("grSub").textContent = "não deu para carregar agora"; } finally { busy = false; }
   }
@@ -133,6 +215,21 @@
     const t = e.target;
     if (!t || !window.BB) return;
     if (t.id === "grNow") load();
+    const tr = t.closest && t.closest("tr[data-grtrade]");
+    if (tr && LAST) detail((LAST.trades || [])[+tr.dataset.grtrade]);
+    if (t.id === "grMX" || t.id === "grM") $("grM").hidden = true;
+    if (t.id === "grKeySave") {
+      const v = ($("grKey").value || "").trim();
+      if (!v) { alert("Cole o endereço do RPC (começa com https://)."); return; }
+      const r = await BB.api("/api/pump/graduando/chave", { body: { value: v } });
+      $("grKey").value = "";
+      if (r.error) alert(r.error); else load();
+    }
+    if (t.id === "grKeyDel") {
+      if (!confirm("Remover o RPC do Graduando? Ele volta a ler pelo RPC público da Solana (grátis). O RPC do BOOST continua sem uso aqui.")) return;
+      const r = await BB.api("/api/pump/graduando/chave/remover", { body: {} });
+      if (r.error) alert(r.error); else load();
+    }
     if (t.dataset && t.dataset.grdias) {
       DIAS = +t.dataset.grdias;
       try { localStorage.setItem("pf:grdias", String(DIAS)); } catch (err) { /* */ }
@@ -151,6 +248,11 @@
       if (r.error) alert(r.error);
       load();
     }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("grM") && !$("grM").hidden) $("grM").hidden = true;
+    const tr = e.target && e.target.closest && e.target.closest("tr[data-grtrade]");
+    if (tr && (e.key === "Enter" || e.key === " ") && LAST) { e.preventDefault(); detail((LAST.trades || [])[+tr.dataset.grtrade]); }
   });
   window.GRAD = { open: open, load: load };
 })();
