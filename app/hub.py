@@ -2580,12 +2580,33 @@ class PumpHub:
     async def gr_loop(self) -> None:
         await asyncio.sleep(25)
         while True:
+            hot = False
             try:
-                await self.gr_tick()
+                # 0.32.585: o tempo máximo de uma volta é 60 s (rede presa não para o Graduando) e nada aqui derruba o laço
+                await asyncio.wait_for(self.gr_tick(), 60)
+                hot = any(b["s"] and b["s"][-1][1] >= self.gr.hot_from for b in list(self.gr.items.values()))
             except Exception as e:
-                log.warning("graduando: %s", str(e)[:160])
-            hot = any(b["s"] and b["s"][-1][1] >= self.gr.hot_from for b in list(self.gr.items.values()))
+                self.gr.st["erro"], self.gr.st["erro_t"] = f"{type(e).__name__}: {str(e)[:160]}", time.time()
+                log.warning("graduando: %s", self.gr.st["erro"])
+            self.__dict__["_gr_beat"] = time.time()
             await asyncio.sleep(1 if hot else 3)
+
+    def gr_watchdog(self) -> bool:
+        """0.32.585: se o laço do Graduando não dá volta há mais de 2 min (parou ou travou), começa outro. Chamado pela tela."""
+        beat = float(self.__dict__.get("_gr_beat") or 0)
+        task = self.__dict__.get("_gr_task")
+        if beat and time.time() - beat < 120 and (task is None or not task.done()):
+            return False
+        if not beat and time.time() - float(self.__dict__.get("_gr_started", time.time())) < 120:
+            return False
+        if task is not None and not task.done():
+            task.cancel()
+        self._gr_task = run_as("Graduando", self.gr_loop())
+        self._gr_beat, self._gr_started = time.time(), time.time()
+        self.gr.st["religado_t"] = time.time()
+        self.gr.st["religado"] = int(self.gr.st.get("religado") or 0) + 1
+        log.warning("graduando: laço parado, religado")
+        return True
 
     async def gr_wallet(self, uid: str, pf=None) -> "graduando.Carteira":
         """Carteira FICTÍCIA própria do Graduando (tabela graduando_carteira, sempre filtrada por user_id)."""
@@ -2753,6 +2774,11 @@ class PumpHub:
     async def gr_view(self, pf, dias: float = 7) -> dict:
         now = time.time()
         gr, uid = self.gr, getattr(pf, "user_id", "")
+        try:
+            if getattr(self, "running", False):
+                self.gr_watchdog()
+        except Exception as e:
+            log.warning("graduando: vigia: %s", str(e)[:120])
         w = await self.gr_wallet(uid, pf)
         rows = gr.view(now)
         for r in rows:
@@ -2763,12 +2789,22 @@ class PumpHub:
         st = dict(gr.st)
         st["ligado"] = gr.on
         st["consulta_on"] = consultas.on("pump_q_graduando")
+        # 0.32.585: quando a PumpPortal mandou o último token novo para o servidor (vale para todos: BOOST, Base, Graduando)
+        mst = getattr(getattr(self, "market", None), "status", None) or {}
+        st["pp_novo_t"], st["pp_ws"] = mst.get("pp_new_t"), mst.get("ws")
+        st["volta_t"] = self.__dict__.get("_gr_beat")
         pos = [dict(p, pct_preco=round(graduando.Carteira.chg(p), 2)) for p in w.pos]
         # gasto de APIs do laço do Graduando × laço do BOOST (o medidor já conta por aba; nenhuma consulta nova)
         us = getattr(self, "usage", None)
         abas = {x["aba"]: x for x in (us.por_aba(now) if us is not None else [])}
         from .apiusage import APIS
+        # 0.32.585 (dono: "o Helius mostra 316 mil de 1 milhão, não 78%"): Helius do sistema inteiro (todas as abas) em 24 h e no
+        # mês do calendário, para comparar com o painel do Helius (que conta desde o último reinício do plano)
+        hel = next((r for r in (us.windows(now) if us is not None else []) if r["api"] == "Helius (RPC da Solana)" and r["tipo"] == "créditos"), None)
         gasto = {"graduando": abas.get("Graduando"), "boost": abas.get("BOOST da migração"),
+                 "sistema_helius_24h": ((hel or {}).get("janelas") or {}).get("24", {}).get("n"),
+                 "sistema_helius_1h": ((hel or {}).get("janelas") or {}).get("1", {}).get("n"),
+                 "sistema_helius_mes": (hel or {}).get("mes"),
                  "helius_limite_mes": next((x[2] for x in APIS if x[0] == "helius-rpc.com"), None),
                  "desde": getattr(us, "started", None)}
         return {"tokens": rows, "estudo": gr.study(now, dias), "status": st, "gasto": gasto, "cfg": cfg, "carteira": w.resumo(),
@@ -6290,7 +6326,9 @@ class PumpHub:
         self._tasks.append(run_as("Aba do Bruxo", self.bruxo_loop()))
         self._tasks.append(run_as("Jev Trade", self.jt_loop()))             # 0.32.87: Jev Trade
         self._tasks.append(run_as("BOOST da migração", self.bm_loop()))      # 0.32.373: BOOST da migração
-        self._tasks.append(run_as("Graduando", self.gr_loop()))               # 0.32.583: Graduando (à parte do BOOST)
+        self._gr_task = run_as("Graduando", self.gr_loop())               # 0.32.583: Graduando (à parte do BOOST)
+        self._gr_started = time.time()
+        self._tasks.append(self._gr_task)
         self._tasks.append(run_as("Aba do Bruxo", self.bx_report_loop()))      # 0.32.80: relatórios da Aba do Bruxo (30 min e 1 dia)          # 0.32.41: Aba do Bruxo
         self._tasks.append(run_as("Relatórios", self.tab_report_loop()))
         self._tasks.append(run_as("Execução real", self.wallet_guard_loop()))   # 0.32.116: alerta de saída da carteira real

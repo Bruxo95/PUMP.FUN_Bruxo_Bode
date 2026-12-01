@@ -14,15 +14,29 @@
   let timer = null, busy = false, DIAS = 7;
   try { DIAS = +localStorage.getItem("pf:grdias") || 7; } catch (e) { /* */ }
 
+  const ago = (t, now) => (t ? "há " + dur(Math.max(0, now - t)) : "nunca");
+
   function kpis(d) {
-    const st = d.status || {}, e = d.estudo || {};
-    const k = [["Situação", st.ligado ? '<span class="up">observando</span>' : '<span class="down">parado</span>',
-      st.consulta_on ? (st.ligado ? "lendo as curvas" : "ligue Observar ou Comprar") : "desligado em Configurações → Consultas"],
+    const st = d.status || {}, e = d.estudo || {}, now = d.agora;
+    // 0.32.585 (dono: "uma hora e nada aparecendo"): diagnóstico — tokens novos chegando, laço dando volta, último erro
+    const voltaVelha = !st.volta_t || now - st.volta_t > 60;
+    const k = [["Situação", !st.consulta_on ? '<span class="down">desligado</span>' : !st.ligado ? '<span class="down">parado</span>' :
+      voltaVelha ? '<span class="down">laço parado</span>' : '<span class="up">observando</span>',
+      !st.consulta_on ? "desligado em Configurações → Consultas" : "última volta do laço " + ago(st.volta_t, now) + " · " + f(st.voltas) + " voltas"],
+    ["Tokens novos recebidos", f(st.criados), "último " + ago(st.novo_t, now) + " · PumpPortal: último " + ago(st.pp_novo_t, now)],
     ["Acompanhando", f(st.acompanhando), "tokens na curva agora"], ["Graduaram", f(st.graduaram), "vistos desde o último reinício"],
-    ["Morreram", f(st.morreram), "curva parou ou não andou"], ["No estudo", f(e.tokens), "passaram de 50% (" + (DIAS === 1 ? "24 h" : DIAS + " dias") + ")"],
-    ["Comprar sozinho", (d.cfg || {}).pump_gr_on ? '<span class="up">ON</span>' : '<span class="down">OFF</span>', "só FICTÍCIA"]];
+    ["Morreram", f(st.morreram), "curva parou ou não andou · " + f(st.sem_leitura) + " sem leitura da curva"],
+    ["No estudo", f(e.tokens), "passaram de 50% (" + (DIAS === 1 ? "24 h" : DIAS + " dias") + ")"],
+    ["Comprar sozinho", (d.cfg || {}).pump_gr_on ? '<span class="up">ON</span>' : '<span class="down">OFF</span>', "só FICTÍCIA · botão logo acima"]];
     $("grK").innerHTML = k.map(([l, v, s]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + "</div></div>").join("");
-    $("grSub").textContent = st.ultima_t ? "última leitura há " + dur(Math.max(0, d.agora - st.ultima_t)) + " · " + f(st.consultas) + " consultas da curva" + (st.erros ? " · " + f(st.erros) + " falhas" : "") : "aguardando a primeira leitura";
+    $("grSub").textContent = st.ultima_t ? "última leitura da curva " + ago(st.ultima_t, now) + " · " + f(st.consultas) + " consultas da curva" + (st.erros ? " · " + f(st.erros) + " falhas" : "") : "aguardando a primeira leitura";
+    const avisos = [];
+    if (st.erro) avisos.push("Último erro do laço (" + ago(st.erro_t, now) + "): " + st.erro);
+    if (st.religado) avisos.push("O laço parou e foi religado " + f(st.religado) + " vez(es), a última " + ago(st.religado_t, now) + ".");
+    if (st.ligado && !st.criados && st.pp_novo_t && now - st.pp_novo_t < 300) avisos.push("A PumpPortal está mandando tokens novos para o servidor, mas nenhum chegou ao Graduando.");
+    if (st.ligado && (!st.pp_novo_t || now - st.pp_novo_t > 300)) avisos.push("A PumpPortal não mandou token novo nos últimos 5 min (conexão dos tokens novos do servidor; também afeta a Base e os tokens novos do BOOST).");
+    if (st.ignorados_off) avisos.push(f(st.ignorados_off) + " tokens novos chegaram com o Graduando desligado (não entram).");
+    $("grDiag").textContent = avisos.join(" ");
   }
 
   // gasto de APIs: linha por serviço (Helius, DexScreener, RPC público…), Graduando × BOOST em 1 h e 24 h
@@ -36,14 +50,16 @@
       f(n(B, k, "1")) + "</td><td>" + f(n(B, k, "24")) + "</td></tr>").join("") ||
       '<tr><td colspan="5" class="muted">nenhuma consulta contada ainda</td></tr>';
     const cred = (o) => n(o, "Helius (RPC da Solana) · créditos", "24"), lim = g.helius_limite_mes || 1000000;
-    const gc = cred(G), bc = cred(B), tot = (x) => (x && x.total && x.total["24"]) || 0;
-    const k = [["Helius do Graduando", f(gc), "créditos em 24 h · ~" + f(gc * 30) + "/mês (" + f(gc * 30 / lim * 100, 1) + "% do plano grátis)"],
-      ["Helius do BOOST", f(bc), "créditos em 24 h · ~" + f(bc * 30) + "/mês (" + f(bc * 30 / lim * 100, 1) + "% do plano grátis)"],
-      ["Graduando × BOOST", bc ? f(gc / bc * 100) + "%" : "–", "Helius do Graduando em relação ao do BOOST"],
-      ["Consultas do Graduando (24 h)", f(tot(g.graduando)), "todos os serviços · BOOST: " + f(tot(g.boost))]];
+    const gc = cred(G), bc = cred(B), sc = g.sistema_helius_24h || 0;
+    // 0.32.585 (dono: "não está 78%, o Helius mostra 316 mil de 1 milhão"): o % aqui é PROJEÇÃO (24 h × 30), não o que já foi gasto
+    const proj = (x) => "créditos em 24 h · nesse ritmo, 30 dias = " + f(x * 30) + " (" + f(x * 30 / lim * 100, 0) + "% do plano grátis)";
+    const k = [["Helius do Graduando", f(gc), proj(gc)], ["Helius do BOOST", f(bc), proj(bc)],
+      ["Helius do sistema todo", f(sc), proj(sc) + (g.sistema_helius_mes ? " · no mês do calendário: " + f(g.sistema_helius_mes) : "")],
+      ["Graduando × BOOST", bc ? f(gc / bc * 100) + "%" : "–", "Helius do Graduando em relação ao do BOOST"]];
     $("grGastoK").innerHTML = k.map(([l, v, s]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + "</div></div>").join("");
     $("grGastoHint").textContent = "O Graduando não usa a Solana Tracker: lê a curva pelo RPC do sistema (Helius, se for ele; senão o RPC público, que é grátis) e o preço depois de graduar na DexScreener (grátis). " +
-      "Mês = 24 h × 30. Plano grátis do Helius: " + f(lim) + " créditos/mês (conferido em 04/11/2026). Se o RPC do sistema não for Helius, a linha dele não aparece e o gasto vai como RPC do sistema/público. " +
+      "Os % acima são PROJEÇÃO: o gasto das últimas 24 h × 30 dias. O painel do Helius mostra outra coisa: o que já foi gasto desde que o plano reiniciou (ex.: 316 mil de 1 milhão, faltando 26 dias). " +
+      "Para comparar com ele, some o \"sistema todo\" de cada dia desde o reinício do plano. Plano grátis: " + f(lim) + " créditos (conferido em 04/11/2026). Se o RPC do sistema não for Helius, a linha dele não aparece. " +
       "As colunas do BOOST somam todos os laços dele (migração, leituras, compras × vendas ao vivo e análise das carteiras). Detalhe completo em Monitoramento → Status do sistema.";
   }
 

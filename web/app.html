@@ -1436,7 +1436,16 @@
             <button type="button" class="btn sm" id="grNow">Atualizar</button></header>
           <div class="help"><p><b>A ideia:</b> milhares de tokens nascem por dia e quase nenhum completa a curva. Quem chega a 80–95% da curva costuma atrair compra, e a graduação às vezes dá um salto, às vezes um despejo logo depois. O Graduando lê a curva de cada token direto na blockchain (a cada ~3 s nos quase graduando), entra quando a curva está na faixa e <b>subindo rápido</b>, e sai do jeito que você escolher: <b>antes de graduar</b> (não corre o risco do despejo) ou <b>segurando a graduação</b> por alguns segundos (pega o salto, corre o risco).</p>
             <p><b>Totalmente à parte do BOOST:</b> carteira FICTÍCIA própria, opções e laço próprios. Ele nunca ocupa token, vaga ou saldo do BOOST, e o BOOST não muda nada. Esta aba não compra na REAL.</p></div>
-          <div class="kpis" id="grK"></div></div>
+          <!-- 0.32.585 (dono, 01/12: "onde eu ligo o comprar sozinho? não vejo a opção"): os 2 botões ficam aqui no topo; no cartão de
+               baixo eles ficavam dentro da sanfona, que começa fechada -->
+          <div class="form" data-novo-ate="2026-12-15">
+            <div class="field"><label>Comprar sozinho (só FICTÍCIA do Graduando)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_on" aria-label="Graduando compra sozinho na fictícia">…</button></div>
+              <div class="hint">Verde = compra e vende sozinho na carteira fictícia própria do Graduando. Nunca na REAL.</div></div>
+            <div class="field"><label>Observar as curvas (estudo)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_watch_on" aria-label="Graduando observa as curvas">…</button></div>
+              <div class="hint">Não compra nada: só lê as curvas e monta o estudo.</div></div>
+          </div>
+          <div class="kpis" id="grK"></div>
+          <div class="hint" id="grDiag"></div></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Gasto de APIs: Graduando × BOOST</h2><div class="sub">quanto o laço de cada um consultou de cada serviço · conta do próprio servidor, as 24 h não zeram no reinício</div></div></header>
           <div class="kpis" id="grGastoK"></div>
           <div class="tw"><table><thead><tr><th>Serviço</th><th>Graduando 1 h</th><th>Graduando 24 h</th><th>BOOST 1 h</th><th>BOOST 24 h</th></tr></thead><tbody id="grGasto"></tbody></table></div>
@@ -1455,10 +1464,6 @@
           <div class="tw"><table><thead><tr><th>Token</th><th>Situação</th><th>Entrada</th><th>Resultado</th><th>Motivo</th><th></th></tr></thead><tbody id="grPos"></tbody></table></div></div>
         <div class="card" data-novo-ate="2026-12-15"><header><div><h2>Ligar e regras de entrada</h2><div class="sub">cada campo grava na hora · só admin · só FICTÍCIA</div></div></header>
           <div class="form">
-            <div class="field"><label>Comprar sozinho (FICTÍCIA)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_on" aria-label="Graduando compra sozinho na fictícia">…</button></div>
-              <div class="hint">Começa desligado. Desligado = só observa e monta o estudo.</div></div>
-            <div class="field"><label>Observar as curvas (estudo)</label><div class="row"><button class="btn sm tgl" data-toggle="pump_gr_watch_on" aria-label="Graduando observa as curvas">…</button></div>
-              <div class="hint">Não compra nada. Desligue em Configurações → Consultas → Graduando para parar as leituras do servidor.</div></div>
             <div class="field"><label>Saldo inicial da carteira</label><div class="row"><input class="in w80" type="number" min="0.1" step="1" data-cfg="pump_gr_wallet_sol" aria-label="Saldo inicial da carteira fictícia do Graduando"><span class="muted">SOL (vale ao zerar)</span></div></div>
             <div class="field"><label>Valor por entrada</label><div class="row"><input class="in w80" type="number" min="0.001" step="0.01" data-cfg="pump_gr_sol" aria-label="SOL por entrada do Graduando"><span class="muted">SOL</span></div></div>
             <div class="field"><label>Posições abertas ao mesmo tempo</label><div class="row"><input class="in w80" type="number" min="1" max="20" step="1" data-cfg="pump_gr_max_open" aria-label="Vagas do Graduando"><span class="muted">vagas próprias</span></div></div>

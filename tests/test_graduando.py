@@ -222,3 +222,35 @@ def test_tela_mostra_gasto_do_graduando_e_do_boost(tmp_path):
     b = {x["api"] + "|" + x["tipo"]: x["janelas"]["24"] for x in d["gasto"]["boost"]["servicos"]}
     assert g["Helius (RPC da Solana)|requisições"] == 3 and b["Helius (RPC da Solana)|requisições"] == 5
     assert d["gasto"]["helius_limite_mes"] == 1_000_000
+
+
+def test_diagnostico_conta_token_ignorado_e_sem_leitura():
+    """0.32.585 (dono: "uma hora e nada aparecendo"): a tela diz se os tokens chegam e por que somem."""
+    gr = Graduando(clock=lambda: 1000.0)
+    gr.on_create({"mint": M, "txType": "create"})                  # desligado: não entra, mas conta
+    assert gr.st["ignorados_off"] == 1 and not gr.items
+    gr.on = True
+    gr.on_create({"mint": M, "txType": "create"})
+    assert gr.st["criados"] == 1 and gr.st["novo_t"] == 1000.0
+
+    async def sem_conta(keys):
+        return [None for _ in keys]
+    gr.svc, gr.rpc = Svc(), sem_conta
+    gr.clock = lambda: 1200.0
+    run(gr.tick(1200.0))                                          # 200 s sem nenhuma leitura da curva: sai e conta
+    assert not gr.items and gr.st["sem_leitura"] == 1 and gr.st["voltas"] == 1
+
+
+def test_vigia_religa_o_laco_parado():
+    import time as _t
+
+    async def caso():
+        hub = types.SimpleNamespace(gr=Graduando(), _gr_beat=_t.time() - 300, _gr_task=None)
+        hub.gr_loop = lambda: asyncio.sleep(3600)
+        assert PumpHub.gr_watchdog(hub) is True and hub.gr.st["religado"] == 1
+        hub._gr_task.cancel()
+        hub._gr_beat = _t.time()
+        hub._gr_task = asyncio.get_running_loop().create_task(asyncio.sleep(3600))
+        assert PumpHub.gr_watchdog(hub) is False                  # laço dando volta: não mexe
+        hub._gr_task.cancel()
+    run(caso())

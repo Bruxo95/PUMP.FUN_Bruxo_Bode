@@ -115,13 +115,18 @@ class Graduando:
         self.seed = None                      # () → [{"mint", "symbol", "name", "creator"}] (lista "graduating" do Explorar)
         self.hot_from = HOT_PROG              # menor "entrar a partir de X%" − 15 entre os admins (o hub ajusta)
         self.on = False
+        # 0.32.585 (dono, 01/12: "uma hora e nada aparecendo"): diagnóstico na tela — tokens novos recebidos e quando, voltas do
+        # laço, último erro e quantos saíram sem leitura da curva (antes sumiam sem contar)
         self.st = {"criados": 0, "acompanhando": 0, "graduaram": 0, "morreram": 0, "consultas": 0, "erros": 0,
-                   "outra_moeda": 0, "ultima_t": None}
+                   "outra_moeda": 0, "ultima_t": None, "novo_t": None, "ignorados_off": 0, "voltas": 0, "sem_leitura": 0,
+                   "erro": None, "erro_t": None}
 
     # ------------------------------------------------------------------ entrada de tokens
     def on_create(self, ev: dict, t: float | None = None) -> None:
         if not self.on:
+            self.st["ignorados_off"] += 1
             return
+        self.st["novo_t"] = self.clock()
         m = str(ev.get("mint") or "")
         if not m or m in self.items:
             return
@@ -197,6 +202,7 @@ class Graduando:
                     del b["post"][:-80]
         self.st["acompanhando"] = len(self.items)
         self.st["ultima_t"] = now
+        self.st["voltas"] += 1
 
     async def _read(self, chunk: list, now: float) -> None:
         pda = getattr(self.svc, "curve_pda", None)
@@ -257,6 +263,8 @@ class Graduando:
         del b["s"][:-SAMPLES_MAX]
 
     def _finish(self, b: dict, now: float, why: str | None) -> None:
+        if why == "sem leitura":
+            self.st["sem_leitura"] += 1
         if not b.get("s"):
             return
         if not b.get("grad_t") and why in ("não andou", "parou"):
