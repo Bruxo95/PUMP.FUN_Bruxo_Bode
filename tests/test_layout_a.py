@@ -28,7 +28,7 @@ def test_light_layout_has_only_the_four_requested_menus():
 
 def test_light_live_screen_is_wallet_then_last_trades():
     # pedido do dono (29/11): carteira inteira com os dois botões embaixo, sem "Comprado agora", e os últimos trades abaixo
-    assert '$("bmTabs").after(agora, status, wal, ult);' in JS
+    assert '$("bmTabs").after(agora, next, status, wal, ult);' in JS
     assert "#bmWal :is(#bmWalS,.bmper)" not in LAVANDA
     assert 'laPosView() !== "boost" && VIEW === laPosView()) renderPositions();' in JS
 
@@ -55,14 +55,18 @@ def test_color_rules():
 
 
 def test_light_boost_is_simple_and_keeps_real_money_controls():
-    assert '!["tokens", "regras", "como"].includes(BMT)' in JS            # Ao vivo, Configuração e "?"
-    assert 'const LA_ESS = ["sol", "max_open", "no_stop", "stop_pct", "exit_pct"];' in JS
+    assert '!["tokens", "regras"].includes(BMT)' in JS                    # só Ao vivo e Configuração (30/11: sem "Como funciona")
+    assert '#navBoostSub [data-bmgo="como"]' in LAVANDA
+    assert "LA_ESS" not in JS and ".bmrow:not(" not in LAVANDA               # 30/11: a Configuração tem todas as regras
+    assert "dir.append(prot, ...outros); lado.append(regras, dir);" in JS
     assert 'btn("Vender", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }' in JS     # mesmo caminho, com a confirmação
     assert 'st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;' in JS          # REAL ligada aparece na fictícia
 
 
 def test_light_history_and_wallets_show_only_the_essentials():
-    assert 'if (LA && !["tr", "err"].includes(HIST.tab)) HIST.tab = "tr";' in JS
+    assert 'if (LA) Object.assign(HIST, { tab: "tr", res: "all", aba: "", w: "", h: 0 });' in JS   # sem filtro escondendo trade
+    assert ":is(#hTabs,#hPer,#hFil,#hRep,.origleg){display:none!important}" in LAVANDA and "laTrade" not in JS
+    assert 'historico: "#hTabs button"' not in LAYOUT
     assert 'if (LA && !["sim", "real", "ambas"].includes(WALT)) WALT = "sim";' in JS
     for fica in ("#realB", "#rwKeyCard", "#realOnlyCard"):                  # nunca somem as chaves e proteções da REAL
         assert fica + "{display:none" not in LAVANDA.replace(" ", "")
@@ -80,3 +84,14 @@ def test_theme_is_chosen_by_name_in_the_account_menu():
     assert "<b>Clássico</b>" in menu and "<b>Lavanda</b>" in menu
     assert menu.count('role="radio"') == 2 and 'data-layout-set="classico"' in menu and 'data-layout-set="a"' in menu
     assert "if (b.dataset.layoutSet === L)" in LAYOUT                      # tocar no tema em uso não recarrega a página
+
+
+def test_mobile_menu_opens_with_one_tap():
+    # pedido do dono (30/11): um toque na barra de baixo troca de tela e já mostra as partes; a barra continua tocável
+    assert "else abrirDepois = v;" in LAYOUT and "if (atual() === v) abrir(v);" in LAYOUT
+    assert "s.style.bottom = barra;" in LAYOUT
+
+
+def test_notification_count_is_readable():
+    # pedido do dono (30/11): o número das notificações em verde escuro
+    assert '.ntf .ntfc{display:inline-block' in LAVANDA and "background:#0f6b45;color:#fff" in LAVANDA

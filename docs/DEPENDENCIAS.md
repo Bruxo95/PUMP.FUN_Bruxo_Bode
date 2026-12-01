@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-12-01**; revisão documental **2.0**.
-Aplicação: **0.32.583 · 2026-12-01 · Graduando: tokens perto de completar a curva, à parte do BOOST (só fictícia)**.
-Referência Git na emissão: `6c8f5caa0de5ae3f65843e8859ae5afb7e92f0a6`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.584 · 2026-12-01 · Tema Lavanda: ajustes de 30/11 (celular, regras do BOOST, Histórico) e Graduando ligado na fictícia do dono**.
+Referência Git na emissão: `8ee3f36284af740760ac2f766c1a89a4fb2a67f0`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

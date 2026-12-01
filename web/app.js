@@ -1306,7 +1306,7 @@
   function bmTab(t) {
     if (t) { BMT = t; try { localStorage.setItem("pf_bmt", t); } catch (e) { /* */ } }
     if (!document.querySelector('#bmTabs [data-bmt="' + BMT + '"]')) BMT = "tokens";
-    if (LA && !["tokens", "regras", "como"].includes(BMT)) BMT = "tokens";   // as outras abas são só do clássico
+    if (LA && !["tokens", "regras"].includes(BMT)) BMT = "tokens";   // as outras abas são só do clássico
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => b.classList.toggle("on", b.dataset.bmt === BMT));
     document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => b.classList.toggle("on", b.dataset.bmgo === BMT));   // 0.32.545: submenu do menu lateral
     if (typeof navCrumb === "function" && VIEW === "boost") navCrumb();
@@ -1544,7 +1544,7 @@
     const TL = { tokens: (LA ? "Ao vivo · " : "BOOST · ") + (r.itens || []).filter((x) => (x.progress || 0) < 100 && (((x.sua || {}).estado !== "fora") || (x.sua_real && x.sua_real.estado && x.sua_real.estado !== "fora"))).length + " em análise", trades: "Seus trades do BOOST (" + (r.trades || []).filter((t) => !!t.real === RM).length + (RM ? " REAL" : " FICTÍCIA") + ")",
       dev: "DEV status (" + (R.vip_devs || 0) + " 👑 · " + (R.scam_devs || 0) + " 💀)" };
     document.querySelectorAll("#bmTabs [data-bmt]").forEach((b) => { if (TL[b.dataset.bmt]) b.textContent = TL[b.dataset.bmt]; });
-    if (LA) { const N = { tokens: "Ao vivo", regras: "Configuração", como: "?" }; document.querySelectorAll("#bmTabs [data-bmt]").forEach((x) => { if (N[x.dataset.bmt]) x.textContent = N[x.dataset.bmt]; }); }
+    if (LA) { const N = { tokens: "Ao vivo", regras: "Configuração" }; document.querySelectorAll("#bmTabs [data-bmt]").forEach((x) => { if (N[x.dataset.bmt]) x.textContent = N[x.dataset.bmt]; }); }
     // 0.32.560 (pedido do dono: a barra de partes do BOOST saiu da tela): o número de cada parte vai para o submenu do menu lateral
     document.querySelectorAll("#navBoostSub [data-bmgo]").forEach((b) => { const m = (TL[b.dataset.bmgo] || "").match(/(\d+)/); const nb = b.querySelector(".nb") || b.appendChild(Object.assign(document.createElement("b"), { className: "nb" })); nb.textContent = m ? m[1] : ""; });
     const F = $("bmF").value || "todos";
@@ -2053,8 +2053,7 @@
     return "";
   }
   document.addEventListener("toggle", (e) => {
-    const d = e.target; if (LA || !d.classList || !d.classList.contains("bmsec")) return;   // no A os blocos ficam abertos sem mudar o que o clássico lembra
-   
+    const d = e.target; if (!d.classList || !d.classList.contains("bmsec")) return;
     const S = bmOpenSet(); if (d.open) S.add(d.dataset.bms); else S.delete(d.dataset.bms);
     try { localStorage.setItem("pf_bms", JSON.stringify([...S])); } catch (err) { /* */ }
   }, true);
@@ -4666,7 +4665,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const pos = $("posCards").closest(".card"), hist = tela("historico"), adm = tela("admin");
     pos.classList.add("a-pos"); pos.dataset.nosanf = "1"; pos.querySelector("header h2").childNodes[0].textContent = "Comprado agora ";
     if (laPosView() === "boost") laSetupBoost(); else hist.prepend(pos);
-    hist.prepend($("hTabs"));
     adm.prepend($("admTabs"));
     laSetupCarteiras(tela("carteiras"));
   }
@@ -4694,12 +4692,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     ["wKpisS", "wKpis"].forEach((id) => { if ($(id)) new MutationObserver(enxuga).observe($(id), { childList: true }); });
   }
   // BOOST simples (pedido do dono, 29/11: "o BOOST bem simples, o complicado numa aba de configuração"): "Ao vivo" responde se
-  // está ligado, quanto ganhou e os últimos trades; "Configuração" fica com o essencial. O resto continua no visual clássico.
+  // está ligado, quais são os próximos trades, quanto ganhou e os últimos trades; "Configuração" fica com o essencial. O resto continua no visual clássico.
   function laSetupBoost() {
     const el = (tag, cls, html) => { const x = document.createElement(tag); x.className = cls; if (html) x.innerHTML = html; return x; };
     const status = $("bmStatusC"), wal = $("bmWal"), regras = $("bmRSBar").closest(".card"), next = $("bmNext");
     $("bmActC").classList.add("a-fora"); $("bmT").closest(".card").classList.add("a-fora");
-    document.querySelectorAll('section[data-view="boost"] .card[data-bmt="regras"]').forEach((c) => { if (c !== status && c !== regras && c !== next) c.classList.add("a-fora"); });
     status.dataset.bmt = "tokens"; status.dataset.nosanf = "1"; status.classList.add("a-liga");
     status.querySelector("header h2").textContent = "BOOST";
     const nome = (k, t) => { const b = status.querySelector('[data-toggle="' + k + '"]'); if (b) b.parentElement.querySelector("span").textContent = t; };
@@ -4712,26 +4709,26 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     ult.dataset.bmt = "tokens"; ult.dataset.nosanf = "1";
     // 0.32 · pedido do dono (29/11): a carteira ocupa a tela toda "como era antigamente" (com Histórico dos períodos e FICTÍCIA ×
     // REAL embaixo), sem o quadro "Comprado agora"; os últimos trades vêm abaixo, também na largura toda
-    wal.dataset.bmt = "tokens";
+    wal.dataset.bmt = "tokens"; next.dataset.bmt = "tokens";   // 30/11: "Próximos trades" no topo do Ao vivo
     // aviso que só aparece com compra REAL aberta (pedido do dono, 29/11: "sim, coloca"): é o único lugar do A para vendê-la
     const agora = el("div", "card a-agora", '<header><div><h2>⚠️ Comprado agora (dinheiro de verdade)</h2></div></header><div id="aAgora"></div>');
     agora.dataset.bmt = "tokens"; agora.dataset.nosanf = "1"; agora.hidden = true;
-    $("bmTabs").after(agora, status, wal, ult);
+    $("bmTabs").after(agora, next, status, wal, ult);
     // Configuração: as regras essenciais, a proteção (horário da REAL e modo pânico) e os próximos trades
     const prot = el("div", "card a-prot", '<header><div><h2>Proteção</h2><div class="sub">horário da REAL e modo pânico</div></div></header><div class="bmctl"></div>');
     prot.dataset.bmt = "regras"; prot.dataset.nosanf = "1";
     prot.lastElementChild.append(status.querySelector(".bmsched"), status.querySelector(".bmp-pan"));
-    regras.classList.add("a-regras"); regras.dataset.nosanf = "1"; regras.querySelector("header h2").textContent = "Configuração";
-    regras.querySelector("header .sub").textContent = "o essencial · os outros ajustes ficam no tema Clássico e continuam valendo";
-    const lado = el("div", "a-cfg"); lado.dataset.bmt = "regras"; regras.before(lado); lado.append(regras, prot);   // 0.32 (dono, 29/11): um quadro ao lado do outro
-    next.dataset.bmt = "regras"; lado.after(next);
+    // 0.32.568 (dono, 30/11: "coloca todas, elas são importantes"): a Configuração tem TODAS as regras do BOOST, em blocos que
+    // abrem e fecham, à esquerda; Proteção e carteiras ligadas ao DEV à direita
+    const outros = [...document.querySelectorAll('section[data-view="boost"] .card[data-bmt="regras"]')].filter((c) => c !== regras && c !== next);
+    regras.classList.add("a-regras"); regras.dataset.nosanf = "1";
+    const lado = el("div", "a-cfg"), dir = el("div", "a-dir"); lado.dataset.bmt = "regras";
+    regras.before(lado); dir.append(prot, ...outros); lado.append(regras, dir);
     const l = document.querySelector('#navBoostSub [data-bmgo="tokens"]'); if (l) l.textContent = "Ao vivo";
     const r = document.querySelector('#navBoostSub [data-bmgo="regras"]'); if (r) r.textContent = "Configuração";
     $("bmTabs").querySelector('[data-bmt="tokens"]').textContent = "Ao vivo";
     $("bmTabs").querySelector('[data-bmt="regras"]').textContent = "Configuração";
-    const como = $("bmTabs").querySelector('[data-bmt="como"]'); como.textContent = "?"; como.title = "Como funciona"; como.setAttribute("aria-label", "Como funciona");
   }
-  const LA_ESS = ["sol", "max_open", "no_stop", "stop_pct", "exit_pct"];
   const LA_ABERTA = new Set();                       // posições com "Detalhes" aberto (a lista é redesenhada a cada 2 s)
   const laNomes = (h) => (LA ? h.replace(/"Entrar sozinho(?: \(FICTÍCIA\))?"/g, '"Ligar o BOOST"').replace(/"Também na REAL"/g, '"Comprar na REAL"') : h);
   const laBoostTrades = (rm) => ((D && D.trades) || []).filter((t) => !!t.real === rm && (t.origem === "boostmig" || /boost/i.test(t.aba || "")))
@@ -4747,13 +4744,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     st.querySelector(".a-semmoeda").hidden = !(BM && BM.ws === false);
     st.querySelector(".a-panico").hidden = !c.pump_bm_panic_on;
     st.querySelector(".a-realon").hidden = rm || !c.pump_bm_real;
-    const regras = document.querySelector(".a-regras");
-    if (regras) {
-      regras.classList.toggle("a-propria", !!c.pump_bmr_on);              // só com regras próprias da REAL aparece a escolha
-      if (!c.pump_bmr_on && BMRS === "real") bmRealShow("sim");
-      regras.querySelectorAll(".bmrow").forEach((r) => r.classList.toggle("a-ess", LA_ESS.includes(bmKey(r))));
-      regras.querySelectorAll(".bmsec").forEach((d) => { const tem = !!d.querySelector(".a-ess"); d.classList.toggle("a-fora", !tem); if (tem && !d.open) d.open = true; });
-    }
     const L = laBoostTrades(rm).slice(0, 5);
     hSet("aUlt", L.length ? L.map((t) => '<div class="a-t"><b>' + esc(t.symbol || "?") + '</b><small class="muted">' + dt(t.closed_at) + '</small><span class="' + (t.pnl_sol > 0 ? "up" : "down") + '"><b>' + pc(t.pnl_pct) + "</b> " + sg(t.pnl_sol, " SOL") + "</span></div>").join("")
       : '<div class="empty">Nenhum trade do BOOST nesta carteira ainda.</div>');
@@ -4783,7 +4773,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   document.addEventListener("click", (e) => {
     if (!LA || !e.target.closest) return;
     if (e.target.closest("[data-areal]")) { document.querySelector('#modeSeg [data-mode="real"]').click(); return; }
-    if (e.target.closest("[data-aver]")) { const t = laBoostTrades(realMode())[0]; HIST.tab = "tr"; HIST.aba = (t && t.aba) || ""; HIST.w = ""; location.hash = "#historico"; }
+    if (e.target.closest("[data-aver]")) location.hash = "#historico";
   });
   function route() {
     let v = (location.hash || "#visao").slice(1);
@@ -7119,7 +7109,9 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   const hWho = (t) => { const w = t.wallet, n = (D.wallet_names || {})[w]; return '<div class="hc-t">' + (!w || w === "manual" ? '<span class="muted">' + esc(whoLabel(t)) + "</span>" : (n ? "<b>" + esc(n) + "</b> " : "") + pfW0(w, t) + (HIST_C[w] && HIST_C[w].n > 1 ? ' <span class="hc-n">' + HIST_C[w].n + " trades</span>" : "")) + "</div>"; };
   function renderHistory() {
     const rm = realMode(), W = (rm ? D.real_wallet : D.wallet) || {}, A = (D.trades || []).filter((t) => !!t.real === rm);
-    if (LA && !["tr", "err"].includes(HIST.tab)) HIST.tab = "tr";         // as outras abas (cópia de traders) são do clássico
+    // tema Lavanda (dono, 30/11: "do jeito que está o antigo, com os cards e dividido por período, sem esses filtros"): sem as
+    // faixas de filtro, nada pode ficar escolhido escondendo trade
+    if (LA) Object.assign(HIST, { tab: "tr", res: "all", aba: "", w: "", h: 0 });
     const res = (t) => HIST.res === "all" || (HIST.res === "win") === (t.pnl_sol > 0);
     const inH = (t) => !HIST.h || hAge(t) <= HIST.h;
     const T = A.filter((t) => res(t) && inH(t) && (!HIST.aba || t.aba === HIST.aba) && (!HIST.w || t.wallet === HIST.w)), V = T.slice(0, HIST.n);
@@ -7131,24 +7123,23 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // 0.32.444 (pedido do dono): o resumo virou quadrados, cada um com o valor em dólar
     const hasF = T.some((t) => t.fees_sol != null), gross = T.reduce((x, t) => x + (hGross(t) ?? (t.pnl_sol || 0)), 0), fees = T.reduce((x, t) => x + (t.fees_sol || 0), 0);
     const sq = (k, v, u, d) => '<div class="hsq"><small>' + k + "</small><b>" + v + "</b><span>" + (u || "") + (d ? " · " + d : "") + "</span></div>";
-    hSet("hSum", LA ? '<div class="hsqs">' + sq("Resultado", sg(soma(T), " SOL"), solUsd(soma(T)), inv ? pc(soma(T) / inv * 100) : "") +
-      sq("Trades", String(T.length), "", T.length ? f(g.length / T.length * 100, 0) + "% de acerto" : "") + sq("Ganhou", sg(soma(g), ""), solUsd(soma(g))) + sq("Perdeu", sg(soma(p), ""), solUsd(soma(p))) + "</div>" : '<div class="hsqs">' + sq("Trades", String(T.length), "", A.length < (W.count || 0) ? "últimos " + A.length + " de " + W.count : g.length + " ganharam") +
+    hSet("hSum", '<div class="hsqs">' + sq("Trades", String(T.length), "", A.length < (W.count || 0) ? "últimos " + A.length + " de " + W.count : g.length + " ganharam") +
       sq("Ganhou", sg(soma(g), ""), solUsd(soma(g))) + sq("Perdeu", sg(soma(p), ""), solUsd(soma(p))) +
       sq("Resultado", sg(soma(T), " SOL"), solUsd(soma(T)), inv ? pc(soma(T) / inv * 100) : "") +
       (hasF ? sq("Antes das taxas", sg(gross, ""), solUsd(gross)) + sq("Taxas pagas", s4(fees) + " SOL", solUsd(-fees)) : "") + "</div>");
     const abaPct = (L) => (soma0(L) ? pc(soma(L) / soma0(L) * 100) : "–");       // mesma base do resumo: os trades carregados no painel
     const ch = (attr, v, on, txt) => '<button class="btn sm chip' + (on ? " on" : "") + '" ' + attr + '="' + esc(v) + '">' + txt + "</button>";
-    hSet("hTabs", [["tr", "Trades", A.length], ["by", "Por trader", BY.length], ["mov", "Movimentos", (D.live || []).length], ["par", "Vendas parciais", PS.length], ["feed", "Feed ao vivo", (D.feed || []).length], ["err", "Erros", errs]].filter((x) => !LA || x[0] === "tr" || x[0] === "err").map((x) => ch("data-htab", x[0], HIST.tab === x[0], x[1] + " · " + x[2])).join(""));
-    document.querySelectorAll("[data-hp]").forEach((e) => { e.hidden = e.dataset.hp !== HIST.tab; });
-    const perTxt = (h) => { if (LA) return h + " h"; const L = A.filter((t) => hAge(t) <= h && (!HIST.aba || t.aba === HIST.aba)); return h + " h " + (L.length ? sg(soma(L), "") + " · " + abaPct(L) : "<span class=\"muted\">sem trade</span>"); };
-    hSet("hPer", ch("data-hh", "0", !HIST.h, LA ? "Tudo" : "Todo o período") + H_PER.map((h) => ch("data-hh", String(h), HIST.h === h, perTxt(h))).join(""));
-    hSet("hFil", [["all", "Todos"], ["win", "Ganhos"], ["loss", "Perdas"]].map((x) => ch("data-hres", x[0], HIST.res === x[0], x[1])).join("") + (LA && abas.length < 2 && !HIST.aba ? "" : '<span class="hsep"></span>' + ch("data-haba", "", !HIST.aba, "Todas as abas" + (LA ? "" : " " + abaPct(A))) + abas.map((x) => ch("data-haba", x, HIST.aba === x, esc(x) + (LA ? "" : " " + abaPct(A.filter((t) => t.aba === x))))).join("")));
+    hSet("hTabs", [["tr", "Trades", A.length], ["by", "Por trader", BY.length], ["mov", "Movimentos", (D.live || []).length], ["par", "Vendas parciais", PS.length], ["feed", "Feed ao vivo", (D.feed || []).length], ["err", "Erros", errs]].map((x) => ch("data-htab", x[0], HIST.tab === x[0], x[1] + " · " + x[2])).join(""));
+    document.querySelectorAll("[data-hp]").forEach((e) => { e.hidden = LA ? !(e.dataset.hp === "tr" || (e.dataset.hp === "err" && errs)) : e.dataset.hp !== HIST.tab; });   // Lavanda: erros embaixo, só quando houver
+    const perTxt = (h) => { const L = A.filter((t) => hAge(t) <= h && (!HIST.aba || t.aba === HIST.aba)); return h + " h " + (L.length ? sg(soma(L), "") + " · " + abaPct(L) : "<span class=\"muted\">sem trade</span>"); };
+    hSet("hPer", ch("data-hh", "0", !HIST.h, "Todo o período") + H_PER.map((h) => ch("data-hh", String(h), HIST.h === h, perTxt(h))).join(""));
+    hSet("hFil", [["all", "Todos"], ["win", "Ganhos"], ["loss", "Perdas"]].map((x) => ch("data-hres", x[0], HIST.res === x[0], x[1])).join("") + '<span class="hsep"></span>' + ch("data-haba", "", !HIST.aba, "Todas as abas " + abaPct(A)) + abas.map((x) => ch("data-haba", x, HIST.aba === x, esc(x) + " " + abaPct(A.filter((t) => t.aba === x)))).join(""));
     // 0.32.140 (pedido do dono): traders repetidos em todo o tempo e, abaixo, nas últimas 24 h; a conta vem do servidor, com todos os trades
     histTr(rm);
     const TR = HIST_T.key === HIST.aba + "|" + rm ? HIST_T.data : null, NW = {};
     ((TR && TR.todo) || []).forEach((b) => { NW[b.wallet] = { n: b.trades }; });
     const rp = (L) => L.filter((b) => b.trades >= 2).map((b) => '<button class="hrep' + (HIST.w === b.wallet ? " on" : "") + '" data-hw="' + esc(b.wallet) + '">' + (b.nome ? "<b>" + esc(b.nome) + "</b>" : "") + '<span class="mono">' + esc(shortW(b.wallet)) + "</span><span><b>" + b.trades + " trades</b> · " + b.acerto + "% · " + sg(b.saldo_sol, "") + "</span></button>").join("");
-    hSet("hRep", LA || !HIST.aba || !TR ? "" : '<div class="abg hrep-h"><b>Traders repetidos</b> <span class="muted">clique para ver só os trades dele</span>' + (ME && ME.role === "admin" ? '<span class="sp"></span><button class="btn sm" data-hrel="1">Gerar relatório</button>' : "") + "</div>" +
+    hSet("hRep", !HIST.aba || !TR ? "" : '<div class="abg hrep-h"><b>Traders repetidos</b> <span class="muted">clique para ver só os trades dele</span>' + (ME && ME.role === "admin" ? '<span class="sp"></span><button class="btn sm" data-hrel="1">Gerar relatório</button>' : "") + "</div>" +
       '<div class="hrep-s">Todo o tempo</div><div class="hreps">' + (rp(TR.todo) || '<span class="muted small">Nenhum trader com 2 trades ou mais.</span>') + '</div><div class="hrep-s">Últimas 24 h</div><div class="hreps">' + (rp(TR.h24) || '<span class="muted small">Nenhum trader com 2 trades ou mais nas últimas 24 h.</span>') + "</div>");
     HIST_C = NW; HIST_L = V;
     // 0.32.522 (pedido do dono, 28/11: "dividir também o histórico por período"): um período = um dia, fecha à meia-noite de
@@ -7160,15 +7151,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       return '<div class="hper ' + (d.p >= 0 ? "pos" : "neg") + '"><b>' + (k === hoje ? "Hoje" : "Período") + " " + dd + "/" + m + '</b><span class="muted">' + wd.charAt(0).toUpperCase() + wd.slice(1) + (k === hoje ? " · em andamento" : "") + '</span><span class="sp"></span>' +
         "<span>" + d.n + " trade" + (d.n > 1 ? "s" : "") + " · " + f(d.w / d.n * 100, 0) + '% de acerto</span><b class="hper-r">' + sg(d.p, " SOL") + '<small class="usdv">' + solUsd(d.p) + "</small>" + (d.inv ? " <small>" + pc(d.p / d.inv * 100) + "</small>" : "") + "</b></div>"; };
     let lastK = "";
-    hSet("hCards", V.map((t, i) => { const k = dayK(t), hd = k !== lastK ? perHead(k) : ""; lastK = k; if (LA) return hd + laTrade(t, i); return hd + '<div class="abc hc" data-htrade="' + i + '" role="button" tabindex="0"><div class="abc-t"><b>' + esc(t.symbol || "?") + '</b><span class="sp"></span><b class="hc-r">' + sg(t.pnl_sol, "") + '<small class="usdv">' + solUsd(t.pnl_sol) + "</small></b></div>" +
+    hSet("hCards", V.map((t, i) => { const k = dayK(t), hd = k !== lastK ? perHead(k) : ""; lastK = k; return hd + '<div class="abc hc" data-htrade="' + i + '" role="button" tabindex="0"><div class="abc-t"><b>' + esc(t.symbol || "?") + '</b><span class="sp"></span><b class="hc-r">' + sg(t.pnl_sol, "") + '<small class="usdv">' + solUsd(t.pnl_sol) + "</small></b></div>" +
       '<div class="hc-a">' + abaTag(t) + (t.bm_pct == null ? "" : " " + bmReforco(t)) + "</div>" + hWho(t) + '<div class="abc-d hc-m">' + esc(t.reason || "") + '</div><div class="abc-n"><div><small>%</small><b>' + pc(t.pnl_pct) + "</b></div><div><small>Aplicado → sem taxas*</small><b>" + hAplicTxt(t) + usdSub(hAplic(t), true) + "</b></div><div><small>Segurou</small><b>" + hms(t.hold_s) + "</b></div></div>" + hFees(hGross(t), t.fees_sol, t.pnl_sol) + '<div class="muted small">' + dt(t.closed_at) + "</div></div>"; }).join("") || '<p class="muted">' + (HIST.w ? "Os trades deste trader são mais antigos que os " + A.length + " carregados no painel." : "Nenhum trade com esse filtro.") + "</p>");
     $("hMore").hidden = T.length <= V.length; $("hMore").textContent = "Ver mais (" + (T.length - V.length) + " restantes)";
     hSet("hByC", BY.map((b) => '<div class="abc"><div class="abc-t"><div class="hc-w">' + abaTag(b.t) + hWho(b.t) + '</div><span class="sp"></span><b class="hc-r">' + sg(b.p, "") + '<small class="usdv">' + solUsd(b.p) + '</small></b></div><div class="abc-n"><div><small>%</small><b>' + (b.inv ? pc(b.p / b.inv * 100) : "–") + "</b></div><div><small>Trades</small><b>" + b.n + "</b></div><div><small>Acerto</small><b>" + f((b.w / b.n) * 100, 0) + "%</b></div></div>" + hFees(b.gn ? b.g : null, b.fn ? b.fee : null, b.p) + "</div>").join("") || '<p class="muted">Sem trades fechados ainda.</p>');
     if ($("tPart")) table("tPart", ["Quando", "Token", "Trader", "Vendeu", "Recebeu", "Motivo", "Transação"], PS, "Nenhuma venda parcial em posição aberta.");
   }
-  // layout A: cada trade em uma linha (moeda, hora e motivo, investido, tempo, resultado); tocar abre todos os detalhes
-  const laTrade = (t, i) => '<div class="a-h" data-htrade="' + i + '" role="button" tabindex="0"><b>' + esc(t.symbol || "?") + '</b><span class="a-h-m">' + new Date(t.closed_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) +
-    " · " + esc(t.reason || "") + '</span><span class="a-h-i">' + s4(t.sol_in) + ' SOL</span><span class="a-h-s">' + hms(t.hold_s) + '</span><span class="a-h-r ' + (t.pnl_sol > 0 ? "up" : "down") + '"><b>' + pc(t.pnl_pct) + "</b><small>" + sg(t.pnl_sol, " SOL") + "</small></span></div>";
   // 0.31.55 (pedido do dono): no Histórico também aparecem os erros e desistências (compra real recusada, preço suspeito…)
   const ERR_ACT = /^(REAL falhou|REAL não copiou|preço suspeito)$/;
   function renderErrs() {

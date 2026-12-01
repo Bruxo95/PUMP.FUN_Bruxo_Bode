@@ -29,7 +29,7 @@
   if (meta) meta.content = "#ffffff";
 
   // as partes de cada tela: no computador viram submenu à esquerda; no celular, a lista que sobe ao tocar no menu atual
-  const PARTES = { boost: "#bmTabs [data-bmt]", historico: "#hTabs button", carteiras: "#walTabs [data-wm]", admin: "#admTabs [data-admt]" };
+  const PARTES = { boost: "#bmTabs [data-bmt]", carteiras: "#walTabs [data-wm]", admin: "#admTabs [data-admt]" };
   const NOMES = { boost: "BOOST", historico: "Histórico", carteiras: "Carteiras", admin: "Administração" };
   const $ = (id) => document.getElementById(id);
   const atual = () => { const s = document.querySelector(".view:not([hidden])"); return s ? s.dataset.view : ""; };
@@ -38,7 +38,7 @@
   function itens(v) {
     return botoes(v).map((b, i) => {
       const x = document.createElement("button");
-      x.type = "button"; x.dataset.apart = v + ":" + i; x.textContent = texto(b) === "?" ? "Como funciona" : texto(b);
+      x.type = "button"; x.dataset.apart = v + ":" + i; x.textContent = texto(b);
       if (b.classList.contains("on")) x.className = "on";
       return x.outerHTML;
     }).join("");
@@ -63,9 +63,12 @@
     const s = $("aSheet"); if (!s || !botoes(v).length) return;
     $("aSheetT").textContent = NOMES[v] || "";
     $("aSheetL").innerHTML = itens(v);
+    // a lista fica logo acima da barra de baixo, que continua tocável: dá para pular de menu com um toque
+    const barra = ($("tabbar") ? $("tabbar").offsetHeight : 0) + "px";
+    s.dataset.v = v; s.style.bottom = barra; $("aScrim").style.bottom = barra;
     s.hidden = false; $("aScrim").hidden = false;
   }
-  let pend = false;
+  let pend = false, abrirDepois = "";
   const depois = () => { if (pend) return; pend = true; setTimeout(() => { pend = false; sync(); }, 0); };
   document.addEventListener("pf:render", depois);
   document.addEventListener("click", (e) => {
@@ -73,9 +76,19 @@
     if (t) { const [v, i] = t.dataset.apart.split(":"); const b = botoes(v)[+i]; fechar(); if (b) b.click(); depois(); return; }
     if (e.target.id === "aScrim" || (e.target.closest && e.target.closest("#aSheetX"))) { fechar(); return; }
     const tab = e.target.closest && e.target.closest("#tabbar a.so-a");
-    if (tab) { if (tab.dataset.tv === atual()) { e.preventDefault(); abrir(atual()); } else fechar(); }
+    if (tab) {
+      // um toque só (pedido do dono, 30/11: "tenho que clicar 2 vezes no mobile para abrir o menu"): o toque troca de tela e já
+      // mostra as partes dela; tocar de novo no mesmo menu fecha
+      const v = tab.dataset.tv, aberta = $("aSheet") && !$("aSheet").hidden && $("aSheet").dataset.v === v;
+      if (v === atual()) { e.preventDefault(); if (aberta) fechar(); else abrir(v); }
+      else abrirDepois = v;                       // abre quando a tela nova aparecer (hashchange)
+    }
     depois();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") fechar(); });
-  window.addEventListener("hashchange", () => { fechar(); depois(); });
+  window.addEventListener("hashchange", () => {
+    fechar(); depois();
+    const v = abrirDepois; abrirDepois = "";
+    if (v) setTimeout(() => { if (atual() === v) abrir(v); }, 80);     // espera o painel desenhar a tela e as partes dela
+  });
 })();

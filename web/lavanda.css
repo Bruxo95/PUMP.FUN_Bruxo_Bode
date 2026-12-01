@@ -80,7 +80,7 @@ html[data-layout="a"] .a-pos .poscards{display:grid;grid-template-columns:repeat
 html[data-layout="a"] .view[data-view="historico"]>.a-pos{margin-bottom:14px}
 
 html[data-layout="a"] .a-scrim{position:fixed;inset:0;background:rgba(60,52,140,.3);z-index:80}
-html[data-layout="a"] .a-sheet{position:fixed;left:0;right:0;bottom:0;z-index:81;background:#fff;border-radius:26px 26px 0 0;padding:16px 16px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(60,52,140,.22);max-height:80vh;overflow:auto}
+html[data-layout="a"] .a-sheet{position:fixed;left:0;right:0;bottom:0;z-index:81;background:#fff;border-radius:26px 26px 0 0;padding:16px 16px 18px;box-shadow:0 -12px 40px rgba(60,52,140,.22);max-height:70vh;overflow:auto}
 html[data-layout="a"] .a-sheet header{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:10px}
 html[data-layout="a"] #aSheetL{display:flex;flex-direction:column;gap:6px}
 html[data-layout="a"] #aSheetL button{min-height:48px;padding:0 14px;border:0;border-radius:14px;background:var(--bg);color:var(--text);font:700 14px var(--font);text-align:left;cursor:pointer}
@@ -120,8 +120,7 @@ html[data-layout="a"] #admTabs b.warn{background:#ffecc7;color:#6e4300}
 html[data-layout="a"] .sysbox{cursor:default}
 
 /* BOOST simples (pedido do dono, 29/11) */
-html[data-layout="a"] :is(.a-fora,#bmTabs [data-bmt="trades"],#bmTabs [data-bmt="dev"],#bmTabs [data-bmt="hist"],#navBoostSub [data-bmgo="trades"],#navBoostSub [data-bmgo="dev"],#navBoostSub [data-bmgo="hist"],#navBoostSub .nb){display:none!important}
-html[data-layout="a"] #bmTabs>[data-bmt="como"]{margin-left:auto;min-width:38px;justify-content:center;border-radius:50%;background:var(--bg)}
+html[data-layout="a"] :is(.a-fora,#bmTabs [data-bmt="trades"],#bmTabs [data-bmt="dev"],#bmTabs [data-bmt="hist"],#navBoostSub [data-bmgo="trades"],#navBoostSub [data-bmgo="dev"],#navBoostSub [data-bmgo="hist"],#bmTabs [data-bmt="como"],#navBoostSub [data-bmgo="como"],#navBoostSub .nb){display:none!important}
 html[data-layout="a"] body:has(.view[data-view="boost"]:not([hidden])) #cmpBar{display:none}
 html[data-layout="a"] .a-liga :is(#bmSub,#bmK,#bmPer,#bmCmp,#bmApiLim,.bmp-t){display:none!important}
 html[data-layout="a"] .a-liga>header{margin-bottom:0;display:flex;flex-direction:column;align-items:stretch}
@@ -145,60 +144,26 @@ html[data-layout="a"] .a-t{display:grid;grid-template-columns:minmax(0,1fr) auto
 html[data-layout="a"] .a-t:first-child{border-top:0}
 html[data-layout="a"] .a-t>span{text-align:right;min-width:150px}
 @media (max-width:480px){html[data-layout="a"] .a-t>span{min-width:0}html[data-layout="a"] .a-t small{font-size:11px}}
-/* Configuração: só o essencial; o resto continua valendo e é ajustado no clássico */
-html[data-layout="a"] .a-regras :is(#bmHistBtn,.bmmore,.bmnote,.bmoffbox,.bmsec>summary,.bmrow:not(.a-ess),.bmrsel .jtsw,#bmRSNote){display:none!important}
-html[data-layout="a"] .a-regras:not(.a-propria) .bmrsel{display:none!important}
-html[data-layout="a"] .a-regras .bmrules{display:flex;flex-direction:column;gap:0;border:0;padding:0}
-html[data-layout="a"] .a-regras .bmrules[hidden]{display:none!important}
-html[data-layout="a"] .a-regras .bmsec{border:0;background:none;padding:0;margin:0}
-html[data-layout="a"] .a-regras .bmsec-b{padding:0;border:0}
 html[data-layout="a"] .a-prot .bmctl{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 html[data-layout="a"] .a-liga>header>div:first-child{display:none}
 html[data-layout="a"] .a-liga :is(.bmctl,.bmp-on){margin:0;width:100%}
 html[data-layout="a"] .a-liga:has(#bmRealW:not([hidden])) #bmRealSt{display:none}
 html[data-layout="a"] .a-liga[data-mode="sim"] #bmRealW{display:none}
-html[data-layout="a"] .a-regras :is(.bmrules,.bmsec,.bmsec-b,.bmrow){width:100%;max-width:none;align-self:stretch;align-items:stretch;border-left:0!important}
-html[data-layout="a"] .a-regras .bmrow{align-items:center;justify-content:space-between}
 html[data-layout="a"] .a-prot .bmp-pan .bmp-t{display:none}
 
-/* Histórico enxuto */
-html[data-layout="a"] .view[data-view="historico"] :is(.origleg,#hRep){display:none!important}
-html[data-layout="a"] #hSum .hsqs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:100%}
-html[data-layout="a"] .absum{align-items:center}
-html[data-layout="a"] .absum #hSum{flex:1;min-width:0}
+/* Histórico como no antigo (cards divididos por período), sem as faixas de filtro (dono, 30/11) */
+html[data-layout="a"] .view[data-view="historico"] :is(#hTabs,#hPer,#hFil,#hRep,.origleg){display:none!important}
 html[data-layout="a"] .absum .hsq{border:0;background:var(--bg);border-radius:14px}
-html[data-layout="a"] #hCards{display:flex;flex-direction:column;gap:0;background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:6px 14px}
-html[data-layout="a"] #hCards:empty{display:none}
-html[data-layout="a"] #hCards .hper{margin:8px 0 2px;border:0;border-radius:12px;background:var(--soft)}
-html[data-layout="a"] .a-h{display:grid;grid-template-columns:110px minmax(0,1fr) 90px 100px 130px;gap:12px;align-items:center;padding:11px 6px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}
-html[data-layout="a"] .a-h:hover{background:var(--bg)}
-html[data-layout="a"] .a-h>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html[data-layout="a"] .a-h>span{color:var(--muted);font-size:13px}
-html[data-layout="a"] .a-h .a-h-m{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html[data-layout="a"] .a-h .a-h-i,html[data-layout="a"] .a-h .a-h-s{text-align:right}
-html[data-layout="a"] .a-h .a-h-r{text-align:right}
-html[data-layout="a"] .a-h .a-h-r.up{color:var(--up)}
-html[data-layout="a"] .a-h .a-h-r.down{color:var(--down)}
-html[data-layout="a"] .a-h-r b{display:block;font-size:15px}
-html[data-layout="a"] .a-h-r small{display:block;font-size:11.5px}
 /* Carteiras enxuta */
 html[data-layout="a"] :is(#walTabs [data-wm="espelho"],#walTabs [data-wm="hist"],#cfgTabs [data-ct="todas"],#cfgTabs [data-ct="share"],#cfgTabs [data-ct="cmp"],#cfgTabs [data-ct="consultas"],#rSync,.a-wal .realbox,.a-wal>p,.view[data-view="carteiras"] .shbtn){display:none!important}
 html[data-layout="a"] .a-nota{margin:-4px 2px 12px;font-size:12.5px}
 html[data-layout="a"] .view[data-view="carteiras"]{max-width:900px}
 @media (max-width:860px){
-  html[data-layout="a"] #hSum .hsqs{grid-template-columns:repeat(2,minmax(0,1fr))}
-  html[data-layout="a"] #hCards{padding:4px 10px}
-  html[data-layout="a"] .a-h{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
-  html[data-layout="a"] .a-h>b{grid-column:1;grid-row:1}
-  html[data-layout="a"] .a-h .a-h-m{grid-column:1;grid-row:2;white-space:normal;font-size:12px}
-  html[data-layout="a"] .a-h .a-h-r{grid-column:2;grid-row:1/3}
-  html[data-layout="a"] .a-h :is(.a-h-i,.a-h-s){display:none}
 }
 html[data-layout="a"] .view[data-view="carteiras"] :is([data-cfsh],#rHintTgl,#rwAmtCard,.a-wal .hint){display:none!important}
 html[data-layout="a"] .view[data-view="carteiras"] .card{margin-bottom:14px}
-html[data-layout="a"] .absum>[data-mtag]{display:none}
 /* Ao vivo em uma coluna só, na largura toda (pedido do dono, 29/11) */
-html[data-layout="a"] .view[data-view="boost"]>:is(.a-liga,#bmWal,.a-ult){width:100%;margin:0 0 14px}
+html[data-layout="a"] .view[data-view="boost"]>:is(#bmNext,.a-liga,#bmWal,.a-ult){width:100%;margin:0 0 14px}
 html[data-layout="a"] #bmWal .bmper{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 html[data-layout="a"] .a-liga .novo{padding-left:0}
 /* aviso de compra REAL aberta */
@@ -206,11 +171,6 @@ html[data-layout="a"] .view[data-view="boost"]>.a-agora{width:100%;margin:0 0 14
 html[data-layout="a"] .a-agora h2{color:#6e4300}
 html[data-layout="a"] #aAgora{display:flex;flex-direction:column;gap:10px}
 html[data-layout="a"] #aAgora .a-p{background:#fff}
-/* Configuração: os dois quadros lado a lado no computador e um embaixo do outro no celular */
-html[data-layout="a"] .a-cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;margin-bottom:14px}
-html[data-layout="a"] .a-cfg.ctoff{display:none!important}
-html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
-@media (max-width:1180px){html[data-layout="a"] .a-cfg{grid-template-columns:minmax(0,1fr)}}
 /* escolha do tema no menu da conta: vale nos dois temas */
 .menu .who{display:block}
 .menu .who :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -226,3 +186,16 @@ html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
 .tema .am{width:30px;height:30px;border-radius:9px;flex:none;border:1px solid var(--line2)}
 .tema .am-c{background:linear-gradient(135deg,#0a0a0a 0 62%,#22c55e 62%)}
 .tema .am-l{background:linear-gradient(135deg,#f6f5ff 0 45%,#6c63e6 45% 78%,#ffe2bd 78%)}
+/* Configuração do BOOST com todas as regras (30/11): regras à esquerda, proteção e o resto à direita; no celular, em fila */
+html[data-layout="a"] .a-cfg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px}
+html[data-layout="a"] .a-cfg.ctoff{display:none!important}
+html[data-layout="a"] .a-cfg>.card{margin:0;min-width:0}
+html[data-layout="a"] .a-dir{display:flex;flex-direction:column;gap:14px;min-width:0}
+html[data-layout="a"] .a-dir>.card{margin:0;min-width:0}
+html[data-layout="a"] .a-regras .bmrules.bmorg{grid-template-columns:minmax(0,1fr)}
+html[data-layout="a"] .a-regras .bmsec{background:var(--card)}
+html[data-layout="a"] .a-regras .bmsec>summary{min-height:52px}
+@media (max-width:1180px){html[data-layout="a"] .a-cfg{grid-template-columns:minmax(0,1fr)}}
+/* número das notificações (dono, 30/11: branco não dá para ver): verde escuro. A classe .ntfc também é a do cartão da lista, por isso o .ntf na frente */
+html[data-layout="a"] .ntf .ntfc{display:inline-block;min-width:22px;height:20px;line-height:20px;padding:0 6px;margin:0 0 0 8px;border:0;border-radius:99px;background:#0f6b45;color:#fff;font-size:11.5px;font-weight:800;text-align:center}
+@media (max-width:860px){html[data-layout="a"] .ntf .ntfc{position:absolute;top:-4px;right:-4px;margin:0}}
