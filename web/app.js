@@ -1582,7 +1582,11 @@
     };
     // 0.32.582 (pedido do dono): posição aberta do token (FICTÍCIA e REAL) com o botão Saída automática e, com ela OFF, Vender agora
     const bmPosRow = (x) => { const P = ((D && D.positions) || []).filter((p) => p.mint === x.mint && p.origem === "boostmig");
-      if (!P.length || (ME && ME.view_by)) return "";
+      if (ME && ME.view_by) return "";
+      // 0.32.590 (pedido do dono, 02/12): Comprar manual enquanto observa — valor da carteira, saída automática desligada
+      if (!P.length) return ((D && D.positions) || []).some((p) => p.mint === x.mint) || !(ME && ME.role === "admin") ? "" :
+        '<div class="bmpos" data-novo-ate="2026-12-16"><div class="bmpos-r"><button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") +
+        '" data-orig="boost_btn">Comprar (manual)</button><small class="muted">sem stops: vai para Posições e só sai quando você vender</small></div></div>';
       return '<div class="bmpos">' + P.map((p) => '<div class="bmpos-r"><span class="tag ' + (p.real ? "real" : "neutral") + '">' + (p.real ? "REAL" : "FICTÍCIA") + "</span> <b class=\"" +
         ((p.pnl_now_pct || 0) >= 0 ? "up" : "down") + '">' + (p.pnl_now_pct == null ? "–" : pc(p.pnl_now_pct)) + "</b> " + autoCtl(p) + "</div>").join("") + "</div>"; };
     const bmAtivo = (x) => { if ((x.progress || 0) >= 100) return false;
@@ -3727,7 +3731,7 @@
       const regras = "Stop −" + c0.pump_manual_stop_pct + "% · alvo " + (c0.pump_manual_tp_pct > 0 ? "+" + c0.pump_manual_tp_pct + "%" : "sem alvo") + (c0.pump_manual_trail_on ? " · stop móvel em +" + c0.pump_manual_trail_start + "% (−" + c0.pump_manual_trail_dist + " pts)" : "") + (c0.pump_manual_boost_on ? " · com Boost ON vende em +" + c0.pump_manual_boost_tp + "%" : "");
       BUY_MINT = t.dataset.buy; BUY_ORIG = t.dataset.orig || ""; BUY_ALL = null;
       $("buyMT").textContent = "Comprar " + (t.dataset.sym || "este token");
-      $("buyMS").textContent = regras;
+      $("buyMS").textContent = BUY_ORIG === "boost_btn" ? "Compra manual do BOOST: saída automática DESLIGADA (sem stop de perda, stop móvel, alvo ou tempo). Vai para Posições; lá você vende ou liga a saída automática." : regras;
       $("buyMB").innerHTML = "<p>Carteira fictícia: <b>" + c0.pump_manual_sol + " SOL</b></p><p>Carteira REAL: " + (real ? "<b>até " + c0.pump_real_max_sol + " SOL</b> (execução real ligada)" : '<span class="down">execução real desligada</span>') + "</p>";
       $("buyReal").disabled = $("buyBoth").disabled = !real;
       $("buyM").hidden = false; return;

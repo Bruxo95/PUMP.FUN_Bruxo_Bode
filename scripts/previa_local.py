@@ -70,6 +70,9 @@ def montar():
     http = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(404)))
     hub = PumpHub(cfg, http, db, SecretBox(cfg.encryption_key))
     app = create_app(hub, Auth(SB, cfg.supabase_anon_key, http, SECRET), cfg)
+    if os.environ.get("PREVIA_BOOST"):        # um token em análise no BOOST, só para ver o cartão (botão Comprar etc.)
+        b0 = hub.bm.on_migration({"mint": "GelatoMint".ljust(44, "1"), "pool": "pump-amm", "symbol": "GELATO"}, time.time() - 40)
+        b0["symbol"] = "GELATO"
 
     token = jwt.encode({"sub": UID, "email": "voce@exemplo.com", "aud": "authenticated", "role": "authenticated",
                         "iss": SB + "/auth/v1", "exp": int(time.time()) + 7 * 86400, "user_metadata": {"full_name": "Previa"}},

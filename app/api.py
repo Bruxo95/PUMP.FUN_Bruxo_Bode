@@ -697,8 +697,12 @@ def create_app(hub, auth, cfg) -> FastAPI:
         if target not in ("sim", "real", "both"):
             return {"error": "carteira inválida"}
         orig = str(body.get("origem") or "")
+        # 0.32.590 (pedido do dono, 02/12): o Comprar do cartão do BOOST compra o valor da carteira (botão Comprar) e a posição
+        # nasce com a saída automática DESLIGADA — compra manual, só sai quando ele vender em Posições
+        bm_btn = orig == "boost_btn"
         orig = orig if orig in ("barrado_btn", "lancamento") else ""   # 0.32.78: Comprar do Lançamento sem trader         # 0.32.29: rótulo "barrado que subiu (você comprou)"
-        r = pf.manual_buy(mint, target=target, origem=orig)  # 0.32.21: Comprar na fictícia, na real ou nas duas
+        rules = {**pf.manual_rules(), "manual_exit": True, "bm_btn": True} if bm_btn else None
+        r = pf.manual_buy(mint, target=target, origem=orig, pos_rules=rules)  # 0.32.21: Comprar na fictícia, na real ou nas duas
         if not r.get("error"):
             await audit(hub.db, pf.user_id, "compra manual", f"{mint[:6]}… · fictícia: {r.get('sim')} · real: {r.get('real') or 'desligada'}")
         return r
