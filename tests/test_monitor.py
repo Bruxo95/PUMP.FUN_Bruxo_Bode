@@ -81,37 +81,15 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def test_each_user_copies_only_the_traders_they_follow(setup):
-    a, b, mon = setup["a"], setup["b"], setup["mon"]
-    a.add_manual(WA)
-    b.add_manual(WB)
-    assert mon.watch_set() == {WA, WB} and mon.followers(WA) == [a] and mon.followers(WB) == [b]
-    ma, mb = "MintA".ljust(40, "1") + "pump", "MintB".ljust(40, "1") + "pump"
-    _run(mon.handle_tx(WA, "s1", time.time(), tx(WA, ma, 10, 8.999995, None, 1_000_000, "s1")))
-    assert [p["mint"] for p in a.positions()] == [ma] and b.positions() == []
-    assert [e["wallet"] for e in a.live] == [WA] and not b.live and not b.feed
-    _run(mon.handle_tx(WB, "s2", time.time(), tx(WB, mb, 5, 3.999995, None, 2_000_000, "s2")))
-    assert [p["mint"] for p in b.positions()] == [mb] and [p["mint"] for p in a.positions()] == [ma]
-    # mercado público é um só: os dois enxergam os mesmos tokens e as carteiras vistas
-    assert a.market is b.market is mon.market and ma in a.tokens and mb in b.tokens
-    # venda do trader de A fecha só a posição de A
-    _run(mon.handle_tx(WA, "s3", time.time(), tx(WA, ma, 9, 10.999995, 1_000_000, 0, "s3")))
-    assert not a.positions() and a.trades()[0]["pnl_sol"] > 0 and len(b.positions()) == 1 and not b.trades()
 
 
-def test_same_trader_copied_by_both_users_counted_once(setup):
-    a, b, mon = setup["a"], setup["b"], setup["mon"]
-    a.add_manual(WA)
-    b.add_manual(WA)
-    b.cfg.pump_copy_sol = 0.5                                  # cada um com a sua configuração
-    m = "Both".ljust(40, "1") + "pump"
-    _run(mon.handle_tx(WA, "s1", time.time(), tx(WA, m, 10, 8.999995, None, 1_000_000, "s1")))
-    pa, pb = a.positions(), b.positions()
-    assert len(pa) == 1 and len(pb) == 1 and pa[0]["sol_in"] < pb[0]["sol_in"]
-    assert pa[0]["id"] != pb[0]["id"] or a.store is not b.store
-    st = mon.market.wallets[WA]
-    assert len(st["trades"]) == 1 and abs(st["pos"][m]["cost"] - 1.0) < 1e-6       # lido uma vez só
-    assert mon.market.rpc_status["parsed"] == 1
+
+
+def _abre(mon, e, m):
+    """0.32.591: a Cópia de traders saiu; a posição de teste abre pelo botão Comprar (mesmo motor de stops)."""
+    mon.market.tokens.setdefault(m, {}).update(price=1e-6, symbol="T", last_t=time.time())
+    r = e.manual_buy(m, target="sim")
+    assert not r.get("error") and any(p["mint"] == m for p in e.positions()), r
 
 
 def test_price_drop_stops_only_who_holds_the_token(setup):
@@ -119,8 +97,8 @@ def test_price_drop_stops_only_who_holds_the_token(setup):
     a.add_manual(WA)
     b.add_manual(WB)
     ma, mb = "StopA".ljust(40, "1") + "pump", "StopB".ljust(40, "1") + "pump"
-    _run(mon.handle_tx(WA, "s1", time.time(), tx(WA, ma, 10, 8.999995, None, 1_000_000, "s1")))
-    _run(mon.handle_tx(WB, "s2", time.time(), tx(WB, mb, 10, 8.999995, None, 1_000_000, "s2")))
+    _abre(mon, a, ma)
+    _abre(mon, b, mb)
     seen = []
 
     async def curve(ms, public_first=False):
@@ -137,11 +115,11 @@ def test_price_drop_stops_only_who_holds_the_token(setup):
 def test_trailing_fast_loop_covers_all_users(setup):
     a, b, mon = setup["a"], setup["b"], setup["mon"]
     for e in (a, b):
-        e.add_manual(WA)
         e.cfg.pump_extra_slip_pct = 0.0
     b.cfg.pump_trail_fast_s = 0.5
     m = "Trail".ljust(40, "1") + "pump"
-    _run(mon.handle_tx(WA, "s1", time.time(), tx(WA, m, 10, 8.999995, None, 1_000_000, "s1")))
+    _abre(mon, a, m)
+    _abre(mon, b, m)
     px0 = mon.market.tokens[m]["price"]
     mon.market.tokens[m]["price"] = px0 * 1.6
     mon.check_stops([m])                                               # liga o stop móvel nos dois
@@ -157,28 +135,6 @@ def test_trailing_fast_loop_covers_all_users(setup):
     assert "stop móvel" in a.trades()[0]["reason"] and "stop móvel" in b.trades()[0]["reason"]
 
 
-def test_notifications_only_queue_followed_wallets_and_bots_are_dropped(setup):
-    a, b, mon = setup["a"], setup["b"], setup["mon"]
-    a.add_manual(WA)
-    mon._tx_q = asyncio.Queue()
-    mon._subs = {1: WA, 2: WB}
-
-    def note(sub, sig, logs=("Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke",)):
-        mon.on_notification({"method": "logsNotification", "params": {"subscription": sub, "result": {"value": {
-            "signature": sig, "err": None, "logs": list(logs)}}}})
-    note(1, "x1")
-    note(2, "x2")                                                      # ninguém copia WB: só status
-    note(1, "x1")                                                      # repetida: ignora
-    assert mon._tx_q.qsize() == 1 and mon.market.activity[WB]["pump"] == 1
-    a.cfg.pump_copy_other = False
-    note(1, "x3", logs=("Program JUP6 invoke",))                       # fora da pump.fun e A não copia "fora"
-    assert mon._tx_q.qsize() == 1
-    for i in range(30):                                                # robô: dezenas de trades por minuto
-        note(1, f"bot{i}")
-    assert mon.market.activity[WA].get("bot_until", 0) > time.time()
-    a.refresh_followed(force=True)
-    assert WA not in a.followed and any("parece robô" in e["msg"] for e in a.events)
-    assert not any("robô" in e["msg"] for e in b.events)
 
 
 def test_leaderboard_cached_per_settings_and_key_is_personal(setup):
@@ -212,7 +168,8 @@ def test_real_queues_are_separate_per_user(setup):
             return ""
     a.real = FakeReal()
     m = "Real".ljust(40, "1") + "pump"
-    _run(mon.handle_tx(WA, "s1", time.time(), tx(WA, m, 10, 8.999995, None, 1_000_000, "s1")))
+    mon.market.tokens.setdefault(m, {}).update(price=1e-6, symbol="T", last_t=time.time())
+    a.manual_buy(m, target="both")
     assert a._rq is not None and a._rq.qsize() == 1 and m in a._real_buying
     assert (b._rq is None or b._rq.qsize() == 0) and not b._real_buying and b.cfg.pump_real_enabled is False
 
@@ -228,57 +185,10 @@ def test_tick_updates_sol_price_and_prunes_without_touching_followed(setup):
     assert WA in mon.market.wallets and "Old".ljust(44, "1") not in mon.market.wallets
 
 
-def test_top_trader_going_online_fills_free_slot_right_away(setup):
-    a, b, mon = setup["a"], setup["b"], setup["mon"]
-    a.cfg.pump_only_online = True
-    a.leaderboard = [{"wallet": WA, "eligible": True, "rank": 1, "winrate": 70.0, "trades": 2000}]
-    a.refresh_followed(force=True)
-    assert a.followed == []                                            # ainda não negociou
-    a._rank_at = b._rank_at = time.time()
-    mon._tx_q = asyncio.Queue()
-    mon._subs = {1: WA}
-    mon.on_notification({"method": "logsNotification", "params": {"subscription": 1, "result": {"value": {
-        "signature": "on1", "err": None, "logs": ["Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke"]}}}})
-    assert a._rank_at == 0 and b._rank_at != 0                         # só quem tem o trader no top e vaga
-    a.refresh_followed()
-    assert a.followed == [WA]
 
 
-def test_read_failures_are_logged_with_reason_for_the_status_screen(setup):
-    """0.32.7 (pedido do dono): cada leitura que falha ou atrasa fica registrada com o motivo."""
-    import time as _t
-    a, mon = setup["a"], setup["mon"]
-    a.add_manual(WA)
-
-    async def fail(sig, why=None, low=False):
-        why.append("HTTP 429 (limite do RPC)")
-        return None
-    mon.svc._get_tx = fail
-    _run(mon.handle_tx(WA, "sigfail", _t.time()))
-    _run(mon.handle_tx(WA, "sigold", _t.time() - 500))
-    r = mon.rpc_report("falha")
-    assert r["linhas"][0]["sig"] == "sigfail" and r["linhas"][0]["copiada"] is True
-    assert r["motivos"][0]["motivo"] == "HTTP 429 (limite do RPC)"
-    assert mon.rpc_report("atrasado")["linhas"][0]["sig"] == "sigold"
 
 
-def test_wallet_nobody_copies_is_rate_limited_but_copied_is_not(setup):
-    """0.32.8: em 28/10 uma carteira de estudo ocupava quase toda a leitura; quem não é copiado lê até 6 por minuto."""
-    a, mon = setup["a"], setup["mon"]
-    a.study = [WB]
-    a.add_manual(WA)
-    mon._tx_q = asyncio.Queue()
-    mon._subs = {1: WA, 2: WB}
-
-    def note(sub, sig):
-        mon.on_notification({"method": "logsNotification", "params": {"subscription": sub, "result": {"value": {
-            "signature": sig, "err": None, "logs": ["Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke"]}}}})
-    for i in range(10):
-        note(2, f"s{i}")
-    assert mon._tx_q.qsize() == mon.LOW_PER_MIN and mon.market.rpc_status["limited"] == 10 - mon.LOW_PER_MIN
-    for i in range(5):
-        note(1, f"c{i}")
-    assert mon._tx_q.qsize() == mon.LOW_PER_MIN + 5
 
 
 def test_rpc_429_sets_shared_cooldown_and_low_priority_tries_less(tmp_path):
@@ -310,40 +220,6 @@ def test_rpc_429_sets_shared_cooldown_and_low_priority_tries_less(tmp_path):
     assert pf.market.rpc_cool_until > time.time()
 
 
-def test_pumpportal_account_trades_copy_without_rpc_and_no_double(setup):
-    """0.32.18 (pedido do dono): com pump_pp_copy, o trade da carteira copiada chega pronto pela PumpPortal, é copiado
-    uma vez só (o mesmo trade lido depois pelo RPC não repete) e a carteira deixa de gastar leitura do RPC."""
-    a, mon, hub = setup["a"], setup["mon"], setup["hub"]
-    a.add_manual(WA)
-    a.role = "admin"
-    assert mon.pp_wanted() == set()                          # sem chave do sistema e opção desligada
-    hub.system_keys["pumpportal_api_key"] = "pp-teste"
-    a.cfg.pump_pp_copy = True
-    assert mon.pp_wanted() == {WA}
-    mon._pp_subs = {WA}
-    mint = "PPcopy".ljust(40, "1") + "pump"
-    ev = {"signature": "ppsig1", "mint": mint, "traderPublicKey": WA, "txType": "buy", "solAmount": 1.0,
-          "tokenAmount": 1e6, "vSolInBondingCurve": 30, "vTokensInBondingCurve": 3e7, "marketCapSol": 900}
-
-    async def go():
-        mon._pp_trade(WA, ev)
-        mon._pp_trade(WA, ev)                                 # repetido: ignora
-        await asyncio.gather(*list(mon.__dict__.get("_pp_tasks") or []))
-        await mon.handle_tx(WA, "ppsig1", time.time(), tx(WA, mint, 10, 8.999995, None, 1_000_000, "ppsig1"))
-    _run(go())
-    assert len([p for p in a.positions() if p["mint"] == mint]) == 1
-    assert mon.market.status["acct_dup"] == 1 and mon.market.rpc_status["dup"] == 1
-    mon._tx_q = asyncio.Queue()
-    mon._subs = {1: WA}
-    mon.on_notification({"method": "logsNotification", "params": {"subscription": 1, "result": {"value": {
-        "signature": "ppsig2", "err": None, "logs": ["Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke"]}}}})
-    assert mon._tx_q.qsize() == 0 and mon.market.rpc_status["pp_skip"] == 1
-    # 0.32.105: PumpPortal assinada mas sem entregar: a transação continua sendo lida pelo RPC (não perde a cópia)
-    mon.market.status["acct_last"] = time.time() - mon.PP_FRESH_S - 1
-    n0 = mon.market.rpc_status.get("queued", 0)
-    mon.on_notification({"method": "logsNotification", "params": {"subscription": 1, "result": {"value": {
-        "signature": "ppsig3", "err": None, "logs": ["Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke"]}}}})
-    assert mon.market.rpc_status["queued"] == n0 + 1 and mon.market.rpc_status["pp_skip"] == 1
 
 
 def test_pumpportal_drop_goes_back_to_rpc_at_once(setup, monkeypatch):
@@ -420,7 +296,6 @@ def test_pumpportal_silenciosa_reconecta(setup, monkeypatch):
             return False
     monkeypatch.setitem(sys.modules, "websockets", _ty.SimpleNamespace(connect=lambda *a, **k: CM()))
     monkeypatch.setattr(type(mon), "PP_SILENT_S", 0.05)
-    monkeypatch.setattr(mon, "_pp_sync", lambda ws: asyncio.sleep(0))
     real_wait = asyncio.wait_for
 
     async def wf(aw, timeout):

@@ -2,33 +2,6 @@
 from tests.test_api import UA, UB, env, tok  # noqa: F401  (fixture env)
 
 
-def test_share_explore_config_by_part_needs_accept(env):
-    c, hub, db = env["c"], env["hub"], env["db"]
-    A, B = tok(UA), tok(UB, "b@x.com")
-    c.post("/api/pump/settings", json={"pump_ex_auto_min_pressure": 75, "pump_ar_stop_pct": 40, "pump_copy_sol": 0.3}, headers=A)
-    db.set_role(UB, "admin")
-    c.get("/api/pump", headers=B)
-    other = hub.engines[UB]
-    r = c.post("/api/pump/explore/share", json={"to": UB, "part": "filtros"}, headers=A).json()
-    assert r["ok"] and other.cfg.pump_ex_auto_min_pressure == 60       # nada muda antes de aceitar
-    of = c.get("/api/pump/config/offers", headers=B).json()["offers"]
-    assert len(of) == 1 and "filtros" in of[0]["parte"] and "pump_ex_auto_min_pressure" in of[0]["nomes"]
-    assert of[0]["valores"]["pump_ex_auto_min_pressure"] == 75                        # a tela mostra seu valor → enviado
-    assert c.get("/api/pump/config/offers", headers=A).json()["offers"] == []          # só quem recebe vê
-    assert c.post(f"/api/pump/config/offers/{of[0]['id']}", json={"accept": True}, headers=A).json()["error"]
-    r = c.post(f"/api/pump/config/offers/{of[0]['id']}", json={"accept": True}, headers=B).json()
-    assert r["ok"] and other.cfg.pump_ex_auto_min_pressure == 75 and other.cfg.pump_ar_stop_pct == 25
-    ap = c.get("/api/pump/config/applied", headers=B).json()["applied"]                 # 0.31.31: antes × enviado
-    assert ap[0]["valores"]["pump_ex_auto_min_pressure"] == 75 and ap[0]["antes"]["pump_ex_auto_min_pressure"] == 60
-    assert c.get("/api/pump/config/applied", headers=A).json()["applied"] == []
-    assert not any(UB in (a["detalhe"] or "") for a in c.get("/api/audit", headers=A).json())   # nome, não o código
-    assert c.get("/api/pump/config/offers", headers=B).json()["offers"] == []
-    c.post("/api/pump/explore/share", json={"to": UB, "part": "protecoes"}, headers=A)
-    of = c.get("/api/pump/config/offers", headers=B).json()["offers"]
-    c.post(f"/api/pump/config/offers/{of[0]['id']}", json={"accept": False}, headers=B)
-    assert other.cfg.pump_ar_stop_pct == 25 and other.cfg.pump_copy_sol != 0.3        # recusou: nada muda
-    assert c.post("/api/pump/explore/share", json={"to": UB, "part": "chaves"}, headers=A).json()["error"]
-    assert c.post("/api/pump/explore/share", json={"to": UA, "part": "tudo"}, headers=A).json()["error"]
 
 
 def test_share_config_section_and_all_without_real_or_telegram(env):
@@ -74,8 +47,3 @@ def test_admin_copies_user_config_and_sees_trades(env):
     assert c.get(f"/api/admin/users/{UA}/trades", headers=B).status_code == 403
 
 
-def test_share_is_admin_only(env):
-    c = env["c"]
-    B = tok(UB, "b@x.com")
-    assert c.post("/api/pump/explore/share", json={"to": UA, "part": "tudo"}, headers=B).status_code == 403
-    assert c.post("/api/pump/config/share", json={"to": UA, "all": True}, headers=B).status_code == 403

@@ -25,16 +25,3 @@ def test_causes_and_trader_recommendation():
     assert len(a["traders"]) == 1                                         # quem está no lucro não entra
 
 
-def test_reports_route_and_daily_report_keep_the_causes(env):
-    c, hub = env["c"], env["hub"]
-    c.get("/api/pump", headers=tok(UA))
-    pf = hub.engines[UA]
-    now = time.time()
-    for i in range(4):
-        pf._save_trade({"wallet": HOLDER, "symbol": f"T{i}", "mint": "M" * 40, "sol_in": 0.1005, "pnl_sol": -0.02, "pnl_pct": -20.0,
-                        "reason": "tempo máximo (6 h)", "hold_s": 21600, "closed_at": _iso(now - 60), "real": False})
-    r = c.get("/api/pump/reports?days=0", headers=tok(UA)).json()
-    assert r["autopsy"]["causes"][0]["causa"] == "parado" and r["autopsy"]["traders"][0]["wallet"] == HOLDER
-    d = c.get("/api/pump/daily", headers=tok(UA)).json()["report"]
-    assert d["loss_causes"][0]["causa"] == "parado" and any(s["tipo"] == "causa_parado" for s in d["suggestions"])
-    assert "Por que ficou no vermelho" in c.get("/api/pump/daily/ai", headers=tok(UA)).text

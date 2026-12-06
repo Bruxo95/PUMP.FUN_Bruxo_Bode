@@ -192,8 +192,6 @@ def test_system_keys_let_everyone_view_and_personal_key_wins(env):
     assert all(v["configured"] for v in view.json()["keys"].values()) and SYS not in view.text
     assert SYS not in json.dumps(db.tables["app_secrets"])                       # no banco só a cifra
     # B não tem chave nenhuma: vê o ranking pela chave do sistema, sem nunca ver a chave
-    d = c.post("/api/pump/leaderboard", json={"days": 7}, headers=B).json()
-    assert d["count"] == 3 and SYS not in json.dumps(d)
     snap = c.get("/api/pump", headers=B)
     assert snap.json()["lb_status"]["own_key"] is False and SYS not in snap.text
     sec = c.get("/api/secrets", headers=B).json()["keys"]

@@ -27,10 +27,6 @@ def test_requests_inside_a_tagged_loop_count_for_that_tab():
     assert tela[("Helius (RPC da Solana)", "créditos")] == 1
 
 
-def test_every_background_loop_is_tagged():
-    src = inspect.getsource(hubmod.PumpHub.start) if hasattr(hubmod.PumpHub, "start") else ""
-    assert src.count("run_as(") >= 20 and "asyncio.create_task(self." not in src
-    assert inspect.getsource(monitor.SharedMonitor.start).count("run_as") >= 3
 
 
 def test_bnb_is_another_project_and_is_not_counted():

@@ -48,16 +48,3 @@ def test_module_decides_nothing():
     assert "manual_buy" not in src and "_sell(" not in src and "save_settings" not in src
 
 
-def test_routes_and_history_saved_once(env):
-    c, hub = env["c"], env["hub"]
-    A = tok(UA)
-    c.get("/api/pump", headers=A)
-    pf = hub.engines[UA]
-    pf._save_trade({"wallet": W1, "symbol": "X", "mint": "M" * 40, "sol_in": 0.1, "pnl_sol": 0.01, "pnl_pct": 10, "reason": "alvo",
-                    "hold_s": 60, "opened_at": "2026-11-02T10:00:00+00:00", "closed_at": datetime.now(timezone.utc).isoformat(), "real": False})
-    r = c.get("/api/pump/trader-hist", headers=A).json()
-    assert r["traders"][0]["wallet"] == W1 and r["traders"][0]["trades"] == 1
-    d = c.get(f"/api/pump/trader-hist/w/{W1}", headers=A).json()
-    assert d["ficticia"]["trades_lista"][0]["symbol"] == "X"
-    assert c.get("/api/pump/trader-hist/w/nao-e-carteira", headers=A).status_code == 400
-    assert asyncio.run(hub.th_save(pf)) == 1 and asyncio.run(hub.th_save(pf)) == 0   # guarda e não repete sem mudança

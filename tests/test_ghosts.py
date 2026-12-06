@@ -42,23 +42,6 @@ def test_ghost_variants_share_entry_and_exit_differently(tmp_path):
     assert pf.ghosts.stats == {} and pf.ghosts.dirty
 
 
-def test_ghosts_route_reports_mesa_and_persistence(env):
-    c, hub, db = env["c"], env["hub"], env["db"]
-    r = c.get("/api/pump/ghosts", headers=tok(UA)).json()
-    assert r["yours"]["trades"] == 0 and len(r["variants"]) == len(VARIANTS) and r["best"] is None
-    assert c.get("/api/pump/ghosts", headers=tok(UB, "b@x.com")).status_code == 403
-    assert c.get("/api/pump/ghosts").status_code == 401
-    rep = c.get("/api/pump/reports?days=0", headers=tok(UA)).json()
-    assert rep["mesa"] == {"trades": 0}
-    pf = hub.engines[UA]
-    pf.ghosts.stats = {"base": {"trades": 2, "wins": 1, "pnl_sol": 0.01, "invested_sol": 0.2, "best_sum": 40.0, "recent": []}}
-    pf.ghosts.since, pf.ghosts.dirty = "2026-10-26T00:00:00+00:00", True
-    assert asyncio.run(hub.save_ghosts()) == 1 and not pf.ghosts.dirty
-    assert db.tables["ghost_stats"][0]["data"]["stats"]["base"]["trades"] == 2
-    hub.engines.pop(UA)
-    again = c.get("/api/pump/ghosts", headers=tok(UA)).json()
-    base = next(v for v in again["variants"] if v["id"] == "base")
-    assert base["trades"] == 2 and base["roi_pct"] == 5.0 and again["best"] == "base"
 
 
 def test_reports_mesa_counts_profit_given_back():

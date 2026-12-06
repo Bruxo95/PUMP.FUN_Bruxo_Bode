@@ -111,81 +111,10 @@ def test_pump_track_tokens_rotates_subscriptions(tmp_path):
     assert len(sub) == 5 and len(uns) == 2 and len(pf.sub_tokens) == 3
 
 
-def test_pump_leaderboard_solanatracker_drives_followed(tmp_path):
-    import httpx as _h
-    from app.keystore import KeyRing
-    pf = _pump(tmp_path)
-    seen = {}
-
-    def h(req):
-        seen["url"] = str(req.url)
-        seen["key"] = req.headers.get("x-api-key")
-        tr = [{"wallet": f"Top{i}".ljust(44, "1"), "period": {"realized": 50000 - i * 1000, "roi": 120, "tradingDays": 6},
-               "winRate": 0.62, "counts": {"trades": 300, "tokensTraded": 80}, "tokens": {"closed": 70},
-               "timing": {"lastTrade": 1792700000000}, "identity": {"name": f"KOL {i}"}} for i in range(12)]
-        tr[1]["identity"] = {"bot": {"name": "Axiom bot"}}
-        return _h.Response(200, json={"traders": tr, "pagination": {"hasMore": False}})
-
-    pf.http = _h.AsyncClient(transport=_h.MockTransport(h))
-    asyncio.run(pf.refresh_leaderboard(force=True))
-    assert pf.lb_status["error"] == "sem chave da Solana Tracker" and not pf.leaderboard
-    pf.keys = KeyRing()
-    pf.keys.set("solanatracker_api_key", "st-" + "x" * 30)
-    asyncio.run(pf.refresh_leaderboard(force=True))
-    assert "platform=pumpfun-app" in seen["url"] and "days=7" in seen["url"] and seen["key"].startswith("st-")
-    assert len(pf.leaderboard) == 12 and pf.leaderboard[0]["winrate"] == 62
-    assert not pf.leaderboard[1]["eligible"]
-    assert len(pf.followed) == 10 and pf.leaderboard[1]["wallet"] not in pf.followed
-    assert pf.followed[0] == pf.leaderboard[0]["wallet"]
-    pf.add_manual(_W)
-    assert pf.followed[0] == _W and len(pf.followed) == 10
-    snap = pf.snapshot()
-    assert snap["lb_status"]["source"] == "leaderboard" and snap["followed"][1]["source"] == "leaderboard"
-    assert "st-" + "x" * 30 not in json.dumps(snap)
 
 
-def test_pump_live_monitor_entries_exits_only_followed(tmp_path):
-    pf = _pump(tmp_path)
-    pf.add_manual(_W)
-    m = "MintLive".ljust(40, "1")
-    pf.on_message(_ev("buy", _W, m, 1.0, 1e6, 30, 3e7, signature="sig1"))
-    pf.on_message(_ev("buy", "Stranger".ljust(40, "1"), m, 1.0, 1e6, 30, 3e7))      # não copiado: fora do monitor
-    tp = pf.trader_positions()
-    assert len(tp) == 1 and tp[0]["wallet"] == _W and abs(tp[0]["invested_sol"] - 1.0) < 1e-9
-    pf.on_message(_ev("sell", _W, m, 0.75, 5e5, 30, 3e7 / 1.5, newTokenBalance=5e5))   # vende metade a 1,5×
-    pf.on_message(_ev("sell", _W, m, 0.8, 5e5, 30, 3e7 / 1.6, newTokenBalance=0))
-    snap = pf.snapshot()
-    acts = [e["action"] for e in snap["live"]]
-    assert acts == ["saiu", "vendeu parte", "entrou"]
-    assert all(e["wallet"] == _W for e in snap["live"])
-    assert abs(snap["live"][1]["pnl_pct"] - 50.0) < 0.5 and snap["live"][1]["sold_pct"] == 50
-    assert snap["trader_pos"] == [] and m in pf.sub_tokens
 
 
-def test_pump_free_rpc_parse_trade_and_copy(tmp_path):
-    """Monitor grátis: transação da Solana (getTransaction jsonParsed) → evento de compra/venda do trader."""
-    from app.pumpfun import SOL_MINT
-    pf = _pump(tmp_path, paid=False)
-    assert pf._flush_subs() == []                       # sem chave paga: nada de streams pagos da PumpPortal
-    pf.add_manual(_W)
-    mint = "MintRpc".ljust(44, "1")
-
-    def tx(sol_pre, sol_post, tok_pre, tok_post, sig, wsol=None):
-        pre_t = [{"owner": _W, "mint": mint, "uiTokenAmount": {"uiAmountString": str(tok_pre)}}] if tok_pre is not None else []
-        post_t = [{"owner": _W, "mint": mint, "uiTokenAmount": {"uiAmountString": str(tok_post)}}]
-        return {"blockTime": 1, "transaction": {"signatures": [sig], "message": {"accountKeys": [{"pubkey": _W}, {"pubkey": "X"}]}},
-                "meta": {"err": None, "fee": 5000, "preBalances": [int(sol_pre * 1e9), 0], "postBalances": [int(sol_post * 1e9), 0],
-                         "preTokenBalances": pre_t, "postTokenBalances": post_t}}
-    ev = pf.parse_trade(tx(10, 8.999995, None, 1_000_000, "s1"), _W)       # comprou 1 SOL de token
-    assert ev["txType"] == "buy" and abs(ev["solAmount"] - 1.0) < 1e-6 and ev["tokenAmount"] == 1_000_000
-    msgs = pf.on_message(ev)
-    assert msgs and "copiou" in msgs[0] and len(pf.positions()) == 1
-    ev = pf.parse_trade(tx(9, 10.999995, 1_000_000, 0, "s2"), _W)          # vendeu tudo por 2 SOL
-    assert ev["txType"] == "sell" and ev["newTokenBalance"] == 0 and abs(ev["solAmount"] - 2.0) < 1e-6
-    pf.on_message(ev)
-    assert not pf.positions() and pf.trades()[0]["pnl_sol"] > 0
-    assert [e["action"] for e in pf.snapshot()["live"]] == ["saiu", "entrou"]
-    assert pf.parse_trade({"meta": {"err": {"x": 1}}, "transaction": {}}, _W) is None
 
 
 def test_pump_rpc_ignores_stablecoin_and_non_pump_trades(tmp_path):
@@ -212,18 +141,6 @@ def test_pump_rpc_ignores_stablecoin_and_non_pump_trades(tmp_path):
     assert not pf.positions() and pf.wallet()["equity_sol"] == 5.0
 
 
-def test_pump_hyperactive_wallet_is_marked_bot_and_replaced(tmp_path):
-    import time as _t
-    from collections import deque as _dq
-    pf = _pump(tmp_path, paid=False)
-    pf.leaderboard = [{"wallet": f"W{i}".ljust(44, "1"), "eligible": True, "rank": i + 1, "winrate": 70.0} for i in range(12)]
-    pf.refresh_followed(force=True)
-    bot = pf.followed[0]
-    now = _t.time()
-    pf.activity[bot] = {"n": _dq([now] * 50, maxlen=600), "pn": _dq([now] * 40, maxlen=600), "pump": 40, "other": 0}
-    assert pf._is_bot(bot, now) and pf.activity_view(bot)["status"] == "robô"
-    pf.refresh_followed()
-    assert bot not in pf.followed and len(pf.followed) == 10 and pf.leaderboard[10]["wallet"] in pf.followed
 
 
 def test_pump_only_copies_traders_with_winrate_above_50(tmp_path):
@@ -323,25 +240,6 @@ def test_pump_copy_delay_skips_quick_flips_and_copies_holders(tmp_path):
     assert len(pos) == 1 and pos[0]["mint"] == b and pos[0]["price_in"] > 1.2e-6          # entrou no preço de agora
 
 
-def test_pump_copies_trades_outside_pumpfun(tmp_path):
-    """Trader copiado comprou um token fora da pump.fun (Raydium etc.): copia no fictício com taxa de DEX, sem
-    PumpPortal; no real só se 'Real fora da pump.fun' estiver ligado."""
-    from app.pumpfun import USDC
-    pf = _pump(tmp_path, paid=False, pump_extra_slip_pct=0.0, pump_other_slip_pct=0.0)
-    pf.add_manual(_W)
-    tok = "Ray".ljust(44, "1")                                   # não termina em 'pump'
-    pf.tokens[tok] = {"symbol": "RAYX", "liq_usd": 500000.0, "main_dex": "raydium", "price": 1e-3}
-    assert not pf.is_pump(tok) and pf._other_block(tok) is None
-    assert pf._other_block(USDC)
-    pf.tokens["Small".ljust(44, "1")] = {"liq_usd": 1000.0}
-    assert "liquidez" in pf._other_block("Small".ljust(44, "1"))
-    pf.on_message({"txType": "buy", "traderPublicKey": _W, "mint": tok, "solAmount": 1.0, "tokenAmount": 1000.0,
-                   "newTokenBalance": 1000.0, "other": True})
-    p = pf.positions()[0]
-    assert p["venue_in"] == "DEX raydium" and p["fee_parts"]["portal"] == 0.0
-    assert abs(p["fee_parts"]["platform"] - 0.1 * 0.003) < 1e-9
-    pf.cfg.pump_copy_other = False
-    assert pf._other_block(tok) == "cópia fora da pump.fun desligada"
 
 
 def test_pump_hold_until_profit_when_trader_exits_at_loss(tmp_path):
@@ -522,55 +420,8 @@ def test_pump_token_and_trader_filters(tmp_path):
     assert pf.followed == ["Rich".ljust(44, "1")]
 
 
-def test_pump_trailing_positions_get_fast_price_checks(tmp_path):
-    """Só as posições com stop móvel ligado entram no laço rápido; o stop é checado logo após o preço novo."""
-    pf = _pump(tmp_path, paid=False, pump_extra_slip_pct=0.0, pump_trail_start_pct=20.0, pump_trail_dist_pct=10.0)
-    pf.add_manual(_W)
-    a, b = "Fast".ljust(40, "1") + "pump", "Slow".ljust(40, "1") + "pump"
-    pf.on_message(_ev("buy", _W, a, 1.0, 1e6, 30, 3e7))
-    pf.on_message(_ev("buy", _W, b, 1.0, 1e6, 30, 3e7))
-    pf.tokens[a]["price"] = 1.5e-6
-    pf._check_stops(a, 0)                                         # liga o stop móvel só em A
-    seen = []
-
-    async def curve(ms, public_first=False):
-        seen.append((list(ms), public_first))
-        pf.tokens[a]["price"] = 1.2e-6                            # despencou entre as leituras
-        return []
-    pf._curve_prices = curve
-    pf.cfg.pump_trail_fast_s = 0.3
-
-    async def run_once():
-        t = asyncio.create_task(pf.trail_fast_loop())
-        await asyncio.sleep(0.2)
-        t.cancel()
-    asyncio.run(run_once())
-    assert seen and seen[0] == ([a], True)
-    assert [p["mint"] for p in pf.positions()] == [b] and "stop móvel" in pf.trades()[0]["reason"]
 
 
-def test_pump_pause_trader_manual_and_auto_after_two_stops(tmp_path):
-    pf = _pump(tmp_path, paid=False, pump_extra_slip_pct=0.0, pump_stop_pct=40.0, pump_hold_until_profit=False,
-               pump_trail_enabled=False)
-    pf.leaderboard = [{"wallet": f"T{i}".ljust(44, "1"), "eligible": True, "rank": i + 1, "winrate": 70.0}
-                      for i in range(12)]
-    pf.refresh_followed(force=True)
-    w = pf.followed[0]
-    # pausa manual: sai dos copiados, entra o próximo; compras dele não são copiadas
-    pf.pause(w)
-    assert w not in pf.followed and len(pf.followed) == 10 and pf.is_paused(w)
-    assert pf.on_message(_ev("buy", w, "Px".ljust(40, "1") + "pump", 1.0, 1e6, 30, 3e7)) == []
-    pf.resume(w)
-    assert w in pf.followed and not pf.is_paused(w)
-    # automática: 2 stops de perda em 24 h → pausa 24 h
-    for k in range(2):
-        m = f"Stop{k}".ljust(40, "1") + "pump"
-        pf.on_message(_ev("buy", w, m, 1.0, 1e6, 30, 3e7))
-        pf.tokens[m]["price"] = 0.5e-6
-        pf._check_stops(m, 0)
-    p = pf.paused().get(w)
-    assert p and p["until"] and "2 stops" in p["reason"] and w not in pf.followed
-    assert pf.snapshot()["paused"][0]["wallet"] == w
 
 
 # ---------------------------------------------------------------- Jupiter: troca USDC → SOL

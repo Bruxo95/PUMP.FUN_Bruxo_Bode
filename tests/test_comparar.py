@@ -14,35 +14,8 @@ def _iso(t):
     return datetime.fromtimestamp(t, timezone.utc).isoformat()
 
 
-def test_compare_after_copy_and_save_for_ai(env):
-    c, hub, db = env["c"], env["hub"], env["db"]
-    A, B = tok(UA), tok(UB, "b@x.com")
-    c.get("/api/pump", headers=B)
-    assert c.post(f"/api/admin/users/{UB}/copy-config", json={}, headers=A).json()["ok"]   # A copiou a config de B
-    x, y = hub.engines[UB], hub.engines[UA]
-    _t(x, "AAA", "A" * 40, 0.05)
-    _t(x, "BBB", "B" * 40, 0.02)
-    _t(y, "AAA", "A" * 40, -0.01, "stop de perda")
-    _t(y, "CCC", "C" * 40, -0.03, "stop de perda")
-    lst = c.get("/api/pump/compare", headers=A).json()
-    assert lst["copias"] and lst["copias"][0]["eu_sou"] == "copiou"
-    oid = lst["copias"][0]["id"]
-    r = c.get(f"/api/pump/compare/{oid}", headers=A).json()
-    assert r["x"]["trades"] == 2 and r["y"]["trades"] == 2 and r["x"]["pnl_sol"] == 0.07
-    assert [g["token"] for g in r["comum"]] == ["AAA"] and r["so_x"][0]["token"] == "BBB" and r["so_y"][0]["token"] == "CCC"
-    assert any("tokens que você não pegou" in s for s in r["conclusoes"])
-    assert "PERGUNTA PARA A IA" in c.get(f"/api/pump/compare/{oid}/ai", headers=A).json()["texto"]
-    assert c.post(f"/api/pump/compare/{oid}/save", json={}, headers=A).json()["ok"]
-    assert c.get("/api/pump/compare", headers=A).json()["salvas"][0]["x"]["trades"] == 2
-    assert c.get(f"/api/pump/compare/{oid}", headers=B).status_code == 403                 # só admin
 
 
-def test_compare_hides_other_accounts_copies(env):
-    c, db = env["c"], env["db"]
-    A = tok(UA)
-    db.tables["config_offers"].append({"id": 999, "de_user": UB, "para_user": UB, "status": "aceita", "valores": {},
-                                       "respondido_em": "2026-10-27T10:00:00+00:00"})
-    assert c.get("/api/pump/compare/999", headers=A).json()["error"]
 
 
 def test_origin_change_creates_update_offer_with_effect(env):
@@ -108,36 +81,8 @@ def test_config_users_lists_who_uses_my_config(env):
     assert c.get("/api/pump/config/users", headers=A).json()["users"] == []
 
 
-def test_compare_explorar_only_with_times_and_chance(env):
-    c, hub = env["c"], env["hub"]
-    A, B = tok(UA), tok(UB, "b@x.com")
-    c.get("/api/pump", headers=B)
-    c.post(f"/api/admin/users/{UB}/copy-config", json={}, headers=A)
-    x, y = hub.engines[UB], hub.engines[UA]
-    for pf, sym, m, pnl in ((x, "AAA", "A" * 40, 0.05), (x, "BBB", "B" * 40, 0.02), (y, "AAA", "A" * 40, 0.04)):
-        pf._save_trade({"wallet": "manual", "symbol": sym, "mint": m, "sol_in": 0.05, "pnl_sol": pnl, "pnl_pct": pnl * 2000,
-                        "reason": "alvo", "real": False, "origem": "explorar",
-                        "opened_at": _iso(time.time() - (60 if pf is x else 45)), "closed_at": _iso(time.time() + 5)})
-    _t(x, "CPY", "C" * 40, 0.09)                                            # cópia de trader: fora da conta do Explorar
-    oid = c.get("/api/pump/compare", headers=A).json()["copias"][0]["id"]
-    r = c.get(f"/api/pump/compare/{oid}?origem=explorar", headers=A).json()
-    assert r["chance"]["de_x_que_y_fez"] == 50.0 and r["chance"]["de_y_que_x_fez"] == 100.0
-    m = r["comum"][0]
-    assert m["token"] == "AAA" and m["atraso_s"] == 15 and m["abriu_x"] and m["abriu_y"] and m["fechou_y"]
 
 
-def test_compare_tells_why_the_copy_did_not_enter(env):
-    c, hub = env["c"], env["hub"]
-    A, B = tok(UA), tok(UB, "b@x.com")
-    c.get("/api/pump", headers=B)
-    c.post(f"/api/admin/users/{UB}/copy-config", json={}, headers=A)
-    x, y = hub.engines[UB], hub.engines[UA]
-    _t(x, "R1R", "R" * 40, 0.9)
-    y._funnel_note({"mint": "R" * 40, "symbol": "R1R", "pred": {"verdict": "chance alta"}}, "aprendi com os erros: faixa bloqueada", time.time())
-    oid = c.get("/api/pump/compare", headers=A).json()["copias"][0]["id"]
-    r = c.get(f"/api/pump/compare/{oid}", headers=A).json()
-    assert r["so_x"][0]["por_que_nao"].startswith("aprendi com os erros")
-    assert y.funnel_dump()["R" * 40]["why"].startswith("aprendi")
 
 
 

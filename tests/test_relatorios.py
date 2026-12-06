@@ -28,14 +28,3 @@ def test_reports_group_by_trader_exit_and_skip_reason():
     assert old["total"]["trades"] == 0                                                          # fora do período
 
 
-def test_reports_route_is_per_user(env):
-    from tests.test_api import UA, UB, tok
-    c, hub = env["c"], env["hub"]
-    import asyncio
-    pa = asyncio.run(hub.engine(UA))
-    env["db"].set_role(UB, "admin")  # telas do menu Usar ou descartar: só admin (0.17.4)
-    pa._save_trade(_t("W", 0.5, "alvo (+50%)"))
-    ra = c.get("/api/pump/reports?days=0", headers=tok(UA)).json()
-    rb = c.get("/api/pump/reports?days=0", headers=tok(UB, "b@x.com")).json()
-    assert ra["total"]["trades"] == 1 and rb["total"]["trades"] == 0                            # B não vê os de A
-    assert c.get("/api/pump/reports").status_code == 401

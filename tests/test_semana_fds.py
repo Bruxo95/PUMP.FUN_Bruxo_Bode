@@ -41,20 +41,6 @@ def test_module_decides_nothing():
     assert "manual_buy" not in src and "_sell(" not in src and "save_settings" not in src
 
 
-def test_route_and_closed_blocks_are_saved_once(env):
-    c, hub = env["c"], env["hub"]
-    A = tok(UA)
-    c.get("/api/pump", headers=A)
-    pf = hub.engines[UA]
-    pf._save_trade({"wallet": W1, "symbol": "X", "mint": "M" * 40, "sol_in": 0.1, "pnl_sol": 0.01, "pnl_pct": 10, "reason": "alvo",
-                    "hold_s": 60, "closed_at": "2026-10-31T12:00:00+00:00", "real": False})
-    r = c.get("/api/pump/weekparts", headers=A).json()
-    assert r["blocos"][0]["key"] == "2026-10-31-fds" and r["resumo"]["fds"]["trades"] == 1
-    assert asyncio.run(hub.week_save(pf, now=1_800_000_000)) == 1          # o bloco fechado é guardado
-    assert asyncio.run(hub.week_save(pf, now=1_800_000_000)) == 0          # e não duplica
-    g = c.get("/api/pump/weekparts", headers=A).json()["guardados"]
-    assert g and g[0]["key"] == "2026-10-31-fds"
-    assert "semanas" in c.get("/api/pump/result-tabs", headers=A).json()
 
 
 def test_weekday_and_hour_by_entry_time_and_daily_series():

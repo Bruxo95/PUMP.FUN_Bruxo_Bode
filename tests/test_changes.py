@@ -42,17 +42,6 @@ def test_pdf_and_ai_text_of_the_daily_report(env):
     assert c.get("/api/pump/daily/pdf", headers=tok(UB, "b@x.com")).status_code == 403
 
 
-def test_changes_route_lists_reports_with_pdf(env):
-    c = env["c"]
-    r = c.get("/api/pump/changes", headers=tok(UA)).json()
-    first = r["changes"][0]
-    assert first["versao"] and "real" in first and "texto" not in first
-    one = c.get("/api/pump/changes/" + first["nome"], headers=tok(UA)).json()
-    assert one["texto"]
-    p = c.get("/api/pump/changes/" + first["nome"] + "?pdf=1", headers=tok(UA))
-    assert p.status_code == 200 and p.content.startswith(b"%PDF")
-    assert c.get("/api/pump/changes/nao-existe", headers=tok(UA)).status_code == 404
-    assert c.get("/api/pump/changes", headers=tok(UB, "b@x.com")).status_code == 403
 
 
 def test_pdf_writer_handles_accents_and_pages():

@@ -86,31 +86,6 @@ def test_auto_missing_table_never_becomes_an_empty_safe_history(env):
     assert pf.auto_ready
 
 
-def test_auto_trades_route_is_admin_scoped_and_manual_base_screen_excludes_explore(env):
-    c, db = env["c"], env["db"]
-    assert c.get("/api/pump/auto-trades").status_code == 401
-    assert c.get("/api/pump/auto-trades", headers=tok(UB)).status_code == 403
-    assert c.post("/api/pump/settings", headers=tok(UB), json={"pump_ex_auto_on": True}).status_code == 403
-    assert c.post("/api/pump/settings", headers=tok(UB), json={"pump_ar_sol": 0.05}).status_code == 403
-    assert c.post("/api/pump/settings", headers=tok(UB), json={"pump_copy_sol": 0.1}).json()["applied"]
-    pf = engine(env)
-    p = buy(pf)
-    flush(env, pf)
-    result = c.get("/api/pump/auto-trades?origem=explorar", headers=tok(UA)).json()
-    assert len(result["items"]) == 1 and result["items"][0]["open"]
-    assert result["items"][0]["estimated"] and result["items"][0]["pnl_sol"] < 0
-    assert result["summary"]["period"]["closed"] == 0 and result["summary_mode"] == "simulado"
-    assert c.get("/api/pump/base", headers=tok(UA)).json()["mine"] == []
-    db.set_role(UB, "admin")
-    assert c.get("/api/pump/auto-trades?origem=explorar&user_id=" + UA, headers=tok(UB)).json()["items"] == []
-    assert c.get("/api/pump/auto-trades?origem=outra", headers=tok(UA)).status_code == 422
-    assert c.get("/api/pump/auto-trades?days=100000", headers=tok(UA)).status_code == 422
-    pf._sell(p, 1.0, 2e-6, "alvo", time.time() - 1)
-    flush(env, pf)
-    result = c.get("/api/pump/auto-trades", headers=tok(UA)).json()
-    assert result["summary"]["day"]["closed"] == 1 and result["readiness"]["closed_sim"] == 1
-    assert not result["readiness"]["recommended"]
-    assert all(call[2].get("user_id") in (UA, UB) for call in db.calls if call[0] == "select" and call[1] == "auto_trades")
 
 
 def test_auto_after_exit_keeps_token_in_prices_and_saves_only_fresh_15m_and_60m_samples(env):
@@ -138,29 +113,6 @@ def test_auto_after_exit_keeps_token_in_prices_and_saves_only_fresh_15m_and_60m_
     assert M not in mon.held()["trader"]
 
 
-def test_explore_monitor_requires_current_source_fresh_prices_and_active_admin(env):
-    from app.explore import parse
-    from app.monitor import SharedMonitor
-    from tests.test_explore import G, _sample
-    pf = engine(env)
-    pf.cfg.pump_ex_auto_on = True
-    now = time.time()
-    env["hub"].explore.update(parse(_sample()), now)
-    mon = SharedMonitor(env["hub"])
-    requests = []
-    async def curve(mints, public_first=False):
-        requests.extend(mints)
-        for mint in mints:
-            pf.tokens.setdefault(mint, {}).update(price=1e-6, last_t=now, mcap_sol=40)
-        return []
-    mon.svc._curve_prices = curve
-    assert asyncio.run(mon.explore_auto_once(now)) == 1 and requests == [G]
-    assert pf.positions()[0]["origem"] == "explorar"
-    assert asyncio.run(mon.explore_auto_once(now + 301)) == 0
-    env["db"].set_role(UA, "user")  # alteração externa ao cache do motor
-    env["hub"].explore.at = now
-    assert asyncio.run(mon.explore_auto_once(now)) == 0
-    assert pf.role == "user" and pf.cfg.pump_ex_auto_on is False
 
 
 def test_demotion_updates_loaded_engine_and_disables_explore_auto(env):

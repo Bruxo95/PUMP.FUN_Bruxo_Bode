@@ -11,22 +11,8 @@ def _row(age_min):
             "created": (time.time() - age_min * 60) * 1000}
 
 
-def test_max_age_off_by_default_and_blocks_when_on(tmp_path):
-    pf = _pump(tmp_path)
-    assert pf.cfg.pump_ex_max_age_min == 0
-    assert "máximo" not in str(pf.explore_entry_reason(_row(40)))
-    pf.cfg.pump_ex_max_age_min = 10
-    assert "máximo 10" in pf.explore_entry_reason(_row(40))
-    assert "máximo" not in str(pf.explore_entry_reason(_row(5)))
 
 
-def test_explore_min_age_own_setting(tmp_path):
-    pf = _pump(tmp_path)
-    m = "Aged".ljust(40, "1") + "pump"
-    assert "mínimo 20" in str(pf.auto_safety(m, 5, "explorar"))
-    pf.cfg.pump_ex_min_age_min = 0
-    assert "mínimo" not in str(pf.auto_safety(m, 5, "explorar"))
-    assert "mínimo 20" in str(pf.auto_safety(m, 5, "base"))          # a Base continua esperando 20 min
 
 
 def test_age_is_a_learning_feature():

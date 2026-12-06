@@ -46,11 +46,12 @@ def test_stop_during_load_does_not_overwrite_saved_data():
     h.boot_info = {"carregando": True}
     salvou = []
 
-    async def save():
+    async def save(*a):
         salvou.append(1)
-    h.save_ghosts = h.save_lab = save
+    h.save_auto = save
+    h.engines = {"u": type("E", (), {"store": type("S", (), {"flush": staticmethod(save)})(), "_real_task": None})()}
     asyncio.run(h.stop())
-    assert salvou == []
+    assert salvou == [1]                               # flush do banco sim; salvar o estado com dados pela metade, não
     h.boot_info = {"carregando": False}
     asyncio.run(h.stop())
-    assert salvou == [1, 1]
+    assert salvou == [1, 1, 1]

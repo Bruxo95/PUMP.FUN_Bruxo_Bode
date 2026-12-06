@@ -18,16 +18,6 @@ def test_big_gain_stays_in_totals_and_is_only_marked():
     assert api_item(rows[0], 0)["suspeito"] and not api_item(rows[1], 0)["suspeito"]
 
 
-def test_funnel_counts_blocked_and_entered(tmp_path):
-    pf = _pf(tmp_path)
-    b = "Barr".ljust(40, "1") + "pump"
-    pf.tokens[b] = {"price": 1e-6}
-    pf._funnel_note({"mint": b, "symbol": "BAR", "pred": {"verdict": "chance alta"}}, "pressão 40% abaixo de 60%", 100.0)
-    pf._funnel_note({"mint": A, "symbol": "ESP", "pred": {"verdict": "chance alta"}}, None, 100.0)
-    pf.tokens[b]["price"] = 2e-6                                          # o barrado dobrou depois
-    f = pf.explore_funnel(now=200.0)
-    assert f["vistos"] == 2 and f["entrou"] == 1 and f["barrados"] == 1 and f["chance_alta"] == 2
-    assert f["motivos"][0]["motivo"] == "pressão 40% abaixo de 60%" and f["subiram_50"] == 1
 
 
 def test_mirror_pairs_real_next_to_sim(tmp_path):

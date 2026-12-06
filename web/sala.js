@@ -1520,8 +1520,11 @@
 
   async function load() {
     try {
-      const js = HOOD ? await hoodData(S.real) : await BB._api("/api/pump?ev=999999999999");
+      // 0.32.591: a Sala também manda a marca dos trades que já tem; o servidor só reenvia quando mudam (tudo de novo a cada 30 s)
+      const full = !S.tv || Date.now() - (S.tvAt || 0) > 30000;
+      const js = HOOD ? await hoodData(S.real) : await BB._api("/api/pump?ev=999999999999" + (full ? "" : "&tv=" + encodeURIComponent(S.tv)));
       if (js.error) throw new Error(js.error);
+      if (!HOOD) { if (js.trades_same && S.trades0) js.trades = S.trades0; else { S.trades0 = js.trades || []; S.tvAt = Date.now(); } S.tv = js.trades_ver || ""; }
       // 0.32.553 (dono, 29/11: "MC entrada 2,7K, agora 2,3K, na pump.fun 30K"): a Sala fica aberta horas na live e continuava com o
       // código antigo depois de um deploy (a conta do MC tinha mudado na 0.32.548). Versão nova no servidor = recarrega a Sala.
       if (js.version) { if (!S.ver0) S.ver0 = js.version; else if (js.version !== S.ver0 && !S.reloading) { S.reloading = true; setTimeout(() => location.reload(), 3000); } }

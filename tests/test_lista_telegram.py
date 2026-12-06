@@ -42,21 +42,6 @@ def test_dev_sale_with_loss_feeds_the_blacklist(tmp_path):
     assert pf.market.blacklist[_DEV]["tipo"] == "dev"
 
 
-def test_blacklist_routes_are_admin_only_and_persist(env):
-    c, hub, db = env["c"], env["hub"], env["db"]
-    A, B = tok(UA), tok(UB, "b@x.com")
-    assert c.post("/api/pump/blacklist", json={"endereco": _DEV, "tipo": "dev"}, headers=B).status_code == 403
-    assert c.post("/api/pump/blacklist", json={"endereco": "x;drop", "tipo": "dev"}, headers=A).json()["error"]
-    assert c.post("/api/pump/blacklist", json={"endereco": _DEV, "tipo": "dev", "motivo": "rug"}, headers=A).json()["ok"]
-    assert db.tables["blacklist"][0]["endereco"] == _DEV and db.tables["blacklist"][0]["motivo"] == "rug"
-    r = c.get("/api/pump/blacklist", headers=A).json()
-    assert r["count"] == 1 and r["items"][0]["endereco"] == _DEV and r["on"] is False
-    hub.market.blacklist.clear()
-    asyncio.run(hub.load_blacklist())
-    assert _DEV in hub.market.blacklist
-    assert c.post("/api/pump/blacklist", json={"endereco": _DEV, "action": "remove"}, headers=A).json()["ok"]
-    assert db.tables["blacklist"] == [] and _DEV not in hub.market.blacklist
-    assert c.get("/api/pump/blacklist", headers=B).status_code == 403
 
 
 def test_telegram_keys_are_validated_and_messages_filtered(env):

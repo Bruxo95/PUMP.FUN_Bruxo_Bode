@@ -95,21 +95,6 @@ def test_mirror_off_keeps_old_rule(tmp_path):
     assert not pf._real_buying
 
 
-def test_explore_last_slot_of_the_hour_still_goes_real():
-    """R1R2L1R2 (27/10): a fictícia recém-aberta não pode bloquear a real, e a real não ocupa vaga da fictícia."""
-    from tests.test_auto_explorar import A as EA, B as EB, _row, _run
-    from tests.test_auto_protecoes import _complete, _zero_fees
-    pf = _zero_fees(pump_ar_max_h=1, pump_ar_max_open=1)
-    pf.cfg.pump_real_enabled = True
-    pf.real = FakeReal()
-    import time
-    t = time.time()
-    assert _run(pf, t=t) == [EA]
-    kind, it = pf._rq.get_nowait()
-    assert kind == "buy" and it["mint"] == EA and it["sim_id"] is not None   # última vaga da hora: a real vai junto
-    _complete(pf._real_buy(it))
-    assert pf.real.calls and pf.real.calls[0][0] == "buy"
-    assert pf.auto_guard(EB, t) == "limite de 1 posições automáticas abertas"  # só a fictícia ocupa a vaga
 
 
 def test_mirror_buys_even_if_price_ran_and_misses_are_explained(tmp_path):
@@ -202,20 +187,3 @@ def test_suspect_price_is_only_noted(tmp_path):
     assert len(notes) == 1 and "76×" in notes[0]["reason"] and [x for x in pf.positions() if x["mint"] == A]
 
 
-def test_explore_real_toggle_and_own_amount():
-    """0.32.32 (pedido do dono): 'Também na carteira REAL' nas Proteções das automáticas e valor próprio na real."""
-    from tests.test_auto_explorar import A as EA, _run
-    from tests.test_auto_protecoes import _complete, _zero_fees
-    import time
-    pf = _zero_fees(pump_ar_max_h=5, pump_ar_max_open=5, pump_real_max_sol=0.05, pump_ar_real_sol=0.02)
-    pf.cfg.pump_real_enabled = True
-    pf.real = FakeReal()
-    assert _run(pf, t=time.time()) == [EA]
-    kind, it = pf._rq.get_nowait()
-    _complete(pf._real_buy(it))
-    assert pf.real.calls[0] == ("buy", EA, 0.02)                     # valor da real das automáticas
-    pf2 = _zero_fees(pump_ex_real_on=False)
-    pf2.cfg.pump_real_enabled = True
-    pf2.real = FakeReal()
-    assert _run(pf2, t=time.time()) == [EA]
-    assert pf2._rq is None or pf2._rq.qsize() == 0                    # desligado: só a fictícia

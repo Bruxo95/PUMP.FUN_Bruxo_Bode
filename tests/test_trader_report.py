@@ -44,19 +44,6 @@ def test_module_decides_nothing():
         assert proibido not in src
 
 
-def test_routes_save_and_list_the_report(env):
-    c, hub = env["c"], env["hub"]
-    A = tok(UA)
-    c.get("/api/pump", headers=A)
-    pf = hub.engines[UA]
-    pf._save_trade({"wallet": "W" * 32, "symbol": "X", "mint": "M" * 40, "sol_in": 0.1, "pnl_sol": 0.01, "pnl_pct": 10, "reason": "alvo", "hold_s": 60, "closed_at": datetime.now(timezone.utc).isoformat(), "real": False})
-    r = c.get("/api/pump/traders-aba?aba=Top traders", headers=A).json()
-    assert r["todo"][0]["trades"] == 1 and r["h24"][0]["trades"] == 1
-    assert c.post("/api/pump/trader-report", json={"aba": "Top traders"}, headers=A).json()["total"]["trades"] == 1
-    b = c.get("/api/pump/trader-report/base", headers=A).json()
-    assert len(b["relatorios"]) == 1 and b["traders"][0]["trades"] == 1
-    assert c.get("/api/pump/trader-report/item?id=" + b["relatorios"][0]["id"], headers=A).json()["aba"] == "Top traders"
-    assert c.post("/api/pump/trader-report", json={"aba": "inventada"}, headers=A).status_code == 400
 
 
 def test_report_lists_each_trade_of_the_trader():

@@ -962,21 +962,6 @@ class PumpFun:
     LB_SHARED_PER_MIN = 6                       # soma de todas as contas usando a chave do sistema
     _lb_shared_calls: deque = deque()
 
-    async def refresh_leaderboard_user(self) -> str | None:
-        """Atualização pedida pelo painel. Devolve o motivo quando precisa esperar (nada é consultado)."""
-        now = time.time()
-        wait = self.LB_USER_COOLDOWN_S - (now - self._lb_at)
-        if wait > 0:
-            return f"o ranking acabou de ser atualizado; tente de novo em {int(wait) + 1} s"
-        if self.lb_key() and not self.lb_key_own():
-            q = PumpFun._lb_shared_calls
-            while q and now - q[0] > 60:
-                q.popleft()
-            if len(q) >= self.LB_SHARED_PER_MIN:
-                return "muitas atualizações com a chave do sistema agora; tente em 1 minuto (ou use sua chave)"
-            q.append(now)
-        await self.refresh_leaderboard(force=True)
-        return None
 
     async def refresh_leaderboard(self, force: bool = False) -> None:
         key = self.lb_key()
@@ -1257,13 +1242,6 @@ class PumpFun:
                 "motivos": motivos, "gargalo": motivos[0]["motivo"] if motivos else None,
                 "itens": [{"s": x["s"], "motivo": x["w"]} for x in toks if x["w"]][:40]}
 
-    def rlog_pending(self) -> list[dict]:
-        out = []
-        for rec in (self.__dict__.get("_rlog") or {}).values():
-            if rec.get("dirty"):
-                rec["dirty"] = False
-                out.append(self.rlog_summary(rec))
-        return out
 
     def _copy_note(self, who: str, outcome: str, t: float | None = None, mint: str | None = None) -> None:
         """0.31.78 (pedido do dono: "não há cópia dos top traders nas últimas 24 h"): cada compra de trader seguido que o
@@ -1275,27 +1253,6 @@ class PumpFun:
         n = self.__dict__["_rlog_n"] = self.__dict__.get("_rlog_n", 0) + 1         # cada compra vista é um item
         self.rlog("copia", f"{who}:{n}", short(who), None if outcome == "copiou" else outcome, t)
 
-    def copy_diag(self, hours: float = 24, now: float | None = None) -> dict:
-        now = time.time() if now is None else now
-        rows = [x for x in self.__dict__.get("_copy_diag") or [] if now - x[0] <= hours * 3600]
-        motivos, ex, por = {}, {}, {}
-        for _t, who, out in rows:
-            key = re.sub(r"[-+]?\d+(?:[.,]\d+)?", "#", out)[:90]
-            motivos[key] = motivos.get(key, 0) + 1
-            ex.setdefault(key, out)
-            p = por.setdefault(who, {"wallet": who, "vistas": 0, "copiadas": 0, "motivo": {}})
-            p["vistas"] += 1
-            if out == "copiou":
-                p["copiadas"] += 1
-            else:
-                p["motivo"][ex[key]] = p["motivo"].get(ex[key], 0) + 1
-        for p in por.values():
-            p["principal"] = max(p["motivo"].items(), key=lambda kv: kv[1])[0] if p["motivo"] else None
-            p.pop("motivo")
-        return {"desde_reinicio": round((now - (rows[0][0] if rows else now)) / 3600, 1), "vistas": len(rows),
-                "copiadas": sum(1 for r in rows if r[2] == "copiou"), "seguidos": len(self.followed),
-                "motivos": sorted(({"motivo": ex[k], "n": n} for k, n in motivos.items()), key=lambda m: -m["n"])[:12],
-                "traders": sorted(por.values(), key=lambda p: -p["vistas"])[:30]}
 
     def study_lucro_wallets(self) -> list[str]:
         """0.32.211 (pedido do dono): carteiras do estudo que deram lucro na cópia simulada de 30 dias (lista refeita pelo hub a
@@ -3104,14 +3061,6 @@ class PumpFun:
                 await asyncio.sleep(backoff)
                 backoff = min(60.0, backoff * 2)
 
-    # ------------------------------------------------------------------ monitor grátis (RPC da Solana)
-    async def aux_loops(self) -> None:
-        for p in self.positions():                 # depois de reiniciar, nenhuma venda está "em andamento"
-            if p.get("selling"):
-                p["selling"] = False
-                self._save_pos(p)
-        await asyncio.gather(self.rpc_run(), *(self.tx_worker() for _ in range(4)), self.price_loop(), self.tick_loop(),
-                             self.real_loop(), self.trail_fast_loop())
 
     async def tick_loop(self) -> None:
         while True:
@@ -3121,112 +3070,7 @@ class PumpFun:
                 log.warning("Pump.fun tick: %s", e)
             await asyncio.sleep(2)
 
-    def _ws_url(self) -> str:
-        return str(self._c("pump_rpc_ws", SOL_WS) or SOL_WS)
 
-    async def rpc_run(self) -> None:
-        """Uma conexão WebSocket com a Solana; uma assinatura logsSubscribe (mentions) por carteira copiada.
-        Cada transação confirmada da carteira chega na hora; os detalhes vêm de getTransaction (grátis)."""
-        import websockets
-        backoff = 2.0
-        if self._tx_q is None:
-            self._tx_q = asyncio.Queue(maxsize=2000)
-        while True:
-            if not getattr(self.cfg, "pump_enabled", True):
-                self.rpc_status.update(ws=False, error="desligado")
-                await asyncio.sleep(5)
-                continue
-            try:
-                async with websockets.connect(self._ws_url(), open_timeout=15, ping_interval=20,
-                                              max_size=2 ** 22) as ws:
-                    connected_time = time.time()
-                    self.rpc_status.update(ws=True, connected_at=now_iso(), error=None)
-                    log.info("Pump.fun: monitor de carteiras conectado (Solana RPC)")
-                    self._rpc_subs, pending, nid = {}, {}, 100
-                    while True:
-                        if time.time() - connected_time > 30.0:
-                            backoff = 2.0
-                        # copiados + todos do top (só para o status online; trades só dos copiados viram cópia)
-                        lb_wallets = {r["wallet"] for r in self.leaderboard[:20] if r.get("wallet")}
-                        want = set(self.followed) | lb_wallets
-                        have = set(self._rpc_subs.values()) | set(pending.values())
-                        for w in sorted(want - have):
-                            nid += 1
-                            pending[nid] = w
-                            await ws.send(json.dumps({"jsonrpc": "2.0", "id": nid, "method": "logsSubscribe",
-                                                      "params": [{"mentions": [w]}, {"commitment": "confirmed"}]}))
-                            await asyncio.sleep(0.05)
-                        for sid, w in list(self._rpc_subs.items()):
-                            if w not in want:
-                                nid += 1
-                                del self._rpc_subs[sid]
-                                await ws.send(json.dumps({"jsonrpc": "2.0", "id": nid, "method": "logsUnsubscribe",
-                                                          "params": [sid]}))
-                                await asyncio.sleep(0.05)
-                        self.rpc_status["subs"] = len(self._rpc_subs)
-                        try:
-                            raw = await asyncio.wait_for(ws.recv(), 2.0)
-                        except asyncio.TimeoutError:
-                            continue
-                        try:
-                            msg = json.loads(raw)
-                        except ValueError:
-                            continue
-                        if "id" in msg and msg.get("id") in pending:
-                            w = pending.pop(msg["id"])
-                            if "result" in msg:
-                                self._rpc_subs[msg["result"]] = w
-                            else:
-                                self.rpc_status["error"] = str(msg.get("error"))[:120]
-                            continue
-                        if msg.get("method") == "logsNotification":
-                            prm = msg.get("params") or {}
-                            w = self._rpc_subs.get(prm.get("subscription"))
-                            val = ((prm.get("result") or {}).get("value")) or {}
-                            sig = val.get("signature")
-                            self.rpc_status["notifs"] += 1
-                            if not w or not sig or sig in self._seen_sigs:
-                                continue
-                            self._seen_sigs.append(sig)
-                            act = self.activity.setdefault(w, {"last": None, "n": deque(maxlen=600), "pump": 0,
-                                                               "pump_last": None, "other": 0, "pn": deque(maxlen=600)})
-                            now = time.time()
-                            act["last"] = now
-                            act["n"].append(now)
-                            if self._is_bot(w, now):
-                                continue
-                            if val.get("err"):
-                                continue
-                            logs = " ".join(val.get("logs") or [])
-                            if w not in self.followed:           # só observando (status online do top)
-                                if any(pid in logs for pid in PUMP_PROGRAMS):
-                                    act["pump"] += 1
-                                    act["pump_last"] = now
-                                    act.setdefault("pn", deque(maxlen=600)).append(now)
-                                else:
-                                    act["other"] += 1
-                                continue
-                            # só transações que passam pela pump.fun/PumpSwap viram consulta (o resto — SOL↔USDC,
-                            # transferências, outras DEXs — é descartado aqui, sem gastar consulta nenhuma)
-                            if not any(pid in logs for pid in PUMP_PROGRAMS):
-                                act["other"] += 1
-                                if not getattr(self.cfg, "pump_copy_other", True):
-                                    continue
-                            else:
-                                act["pump"] += 1
-                                act["pump_last"] = now
-                                act.setdefault("pn", deque(maxlen=600)).append(now)
-                            try:
-                                self._tx_q.put_nowait((w, sig, now))
-                            except asyncio.QueueFull:
-                                self.rpc_status["dropped"] = self.rpc_status.get("dropped", 0) + 1
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                self.rpc_status.update(ws=False, error=f"{type(e).__name__}: {str(e)[:120]}")
-                log.warning("Pump.fun: monitor de carteiras caiu (%s) — reconectando em %.0f s", str(e)[:100], backoff)
-                await asyncio.sleep(backoff)
-                backoff = min(60.0, backoff * 2)
 
     async def _get_tx(self, sig: str, why: list | None = None, low: bool = False) -> dict | None:
         """`why` (0.32.7): recebe o motivo de cada tentativa que falhou, para a tela de falhas de leitura do monitor.
@@ -3356,23 +3200,6 @@ class PumpFun:
                 "marketCapSol": abs(sol) / abs(tok) * 1e9 if tok else None,   # pump.fun: 1 bilhão de tokens
                 "source": "rpc", "blockTime": tx.get("blockTime")}
 
-    def _is_bot(self, w: str, now: float) -> bool:
-        """Robô de alta frequência (sniper/MEV/spam): mais de N transações pump.fun por minuto, ou centenas de
-        transações (mesmo falhas) por minuto. Impossível copiar: sai da cópia por 1 h e entra o próximo do top."""
-        a = self.activity.get(w) or {}
-        if a.get("bot_until", 0) > now:
-            return True
-        lim_p = float(self._c("pump_max_tx_min", 10))
-        pn = sum(1 for x in a.get("pn") or [] if now - x <= 60)
-        n = sum(1 for x in a.get("n") or [] if now - x <= 60)
-        if pn > lim_p or n > lim_p * 12:
-            a["bot_until"] = now + 3600
-            a["bot_reason"] = f"robô: {pn} trades pump.fun/min, {n} transações/min"
-            if w in self.followed:
-                self._emit(f"Pump.fun: {short(w)} parece robô ({a['bot_reason']}) — fora da cópia por 1 h")
-            self._rank_at = 0                          # refaz a lista de copiados já
-            return True
-        return False
 
     def activity_view(self, w: str) -> dict:
         a = self.activity.get(w) or {}
@@ -3708,202 +3535,12 @@ class PumpFun:
         cache[origem] = (t, st)
         return st
 
-    def learned_for_entry(self, origem: str) -> dict:
-        """0.31.85: faixas que barram a entrada. Com o cérebro congelado numa evolução (o dono voltou para ela), valem as
-        faixas guardadas na foto daquela evolução; o estudo e a Base geral continuam mostrando o aprendizado atual."""
-        fz = self.brain_freeze
-        if fz and origem == "explorar":
-            return {"bloqueios": list(fz.get("bloqueios") or []), "congelado": fz.get("numero")}
-        st = self.learned(origem)
-        if getattr(self.cfg, "pump_ar_learn_wilson", False):
-            # 0.31.99, item 3: bloqueia só quando o acerto máximo provável (Wilson 90%) fica abaixo de 50% e a média é ruim
-            return dict(st, bloqueios=[x for x in st.get("faixas") or [] if x.get("bloq_wilson")])
-        return st
 
-    def explore_entry_reason(self, row: dict) -> str | None:
-        """Filtros da lista Quase graduando; dado obrigatório ausente não libera entrada."""
-        if not isinstance(row, dict) or not isinstance(row.get("mint"), str) or not self.valid_addr(row["mint"]):
-            return "endereço do token inválido"
-        if row.get("cat") not in (None, "graduating"):
-            return "só entra na lista Quase graduando"
-        if self.graduated(row["mint"]):
-            return "token já graduou desde a lista do Explorar"
-        pred = row.get("pred") if isinstance(row.get("pred"), dict) else {}
-        possivel = pred.get("verdict") == "possível" and getattr(self.cfg, "pump_ex_possivel_on", False)   # 0.31.99, item 2
-        if pred.get("verdict") != "chance alta" and not possivel:
-            return "veredito não é chance alta"
-        if row.get("rugged"):
-            return "token marcado como rug"
-        creator = row.get("creator") or (self.tokens.get(row["mint"]) or {}).get("creator")
-        if creator and creator in self.market.blacklist:
-            return "criador na lista negra"
-        history = self.market.creator_stats.get(creator or "") or {}
-        if (self._auto_num(history.get("rugs")) or 0) >= 2:
-            return "criador com 2 ou mais tokens despencados"
-        pressure, holders = self._auto_num(row.get("pressure")), self._auto_num(row.get("holders"))
-        curve, change = self._auto_num(row.get("curve_pct")), self._auto_num(row.get("chg_5m"))
-        if pressure is None or not 0 <= pressure <= 100 or pressure < float(self._c("pump_ex_auto_min_pressure", 60)):
-            return "pressão de compra ausente ou abaixo do mínimo"
-        if holders is None or holders < 0 or holders < int(self._c("pump_ex_auto_min_holders", 100)):
-            return "holders ausentes ou abaixo do mínimo"
-        if row.get("risk") is not None:
-            risk = self._auto_num(row["risk"])
-            if risk is None or not 0 <= risk <= int(self._c("pump_ex_auto_max_risk", 6)):
-                return "risco inválido ou acima do máximo"
-        if curve is None or not float(self._c("pump_ex_auto_curve_min", 60)) <= curve <= float(self._c("pump_ex_auto_curve_max", 95)):
-            return "curva ausente ou fora da faixa"
-        if change is None or not 0 <= change <= float(self._c("pump_ex_auto_max_chg5", 150)):
-            return "variação em 5 min ausente ou fora da faixa"
-        created = self._auto_num(row.get("created"))
-        age = None
-        if created:
-            age = (time.time() - (created / 1000 if created > 1e12 else created)) / 60
-        # 0.32.36 (sugestão do Bruxo): idade máxima do token no Explorar; sem a idade, não entra (dado obrigatório)
-        mx = float(self._c("pump_ex_max_age_min", 0) or 0)
-        if mx:
-            if age is None:
-                return "idade do token ausente (limite de idade ligado)"
-            if age > mx:
-                return f"token com {age:.0f} min de vida (máximo {mx:.0f} no Explorar)"
-        row = dict(row, age_min=age)                       # a idade também entra no aprender com os erros
-        if getattr(self.cfg, "pump_ar_learn", True):
-            from .autolearn import blocked_reason
-            why = blocked_reason(self.learned_for_entry("explorar"), row)
-            if why:
-                return why
-        return self.auto_safety(row["mint"], age, "explorar")
 
-    def explore_auto_check(self, lists: dict, t: float | None = None) -> list[str]:
-        if not getattr(self.cfg, "pump_ex_auto_on", False) or getattr(self, "role", None) != "admin":
-            return []
-        t = time.time() if t is None else t
-        out = []
-        for row in (lists.get("graduating") or [])[:40]:
-            why = self.explore_entry_reason(row)
-            if why:
-                self._funnel_note(row, why, t)
-                continue
-            mint = row["mint"]
-            guard = self.auto_guard(mint, t)
-            if guard:
-                self._funnel_note(row, guard, t)
-                self._auto_blocked(guard, mint, "explorar", t)
-                continue
-            pred = row["pred"]
-            info = {"veredito": pred["verdict"], "chance": self._auto_num(pred.get("chance")),
-                    **{k: copy.deepcopy(row.get(k)) for k in ("pressure", "holders", "curve_pct", "risk", "chg_5m", "boost")},
-                    "creator": row.get("creator") or (self.tokens.get(mint) or {}).get("creator"),
-                    "score": self._auto_num(row.get("score")), "why": copy.deepcopy(pred.get("why") or []), "source": "explorar"}
-            from .explore import extra_info
-            info.update(extra_info(row, self.tokens.get(mint), t))            # 0.31.81: item A (só anotação)
-            result = self.manual_buy(mint, t, auto="automático: chance alta", origem="explorar", info=info)
-            self._funnel_note(row, None if result.get("auto_id") else (result.get("error") or result.get("sim") or "não entrou"), t)
-            if result.get("auto_id"):
-                out.append(mint)
-        return out
 
-    def explore_cycle_note(self, source_at: float, n_list: int, n_fresh: int, stamp: float) -> dict | None:
-        """0.31.88 (pedido do dono: "log de análise do que foi feito ou não, salvo"): um registro por lista do Explorar
-        (a cada 5 min): quantos tokens vieram, quantos tinham preço recente (só esses são analisados), o que cada um
-        decidiu e o motivo mais comum. Atualizado a cada volta (~20 s) enquanto a lista vale; devolve o registro só
-        quando mudou, para gravar no banco."""
-        import json
-        import re
-        cyc = self.__dict__.setdefault("_ex_cycles", {})
-        rec = cyc.get(source_at) or {"lista_em": source_at, "voltas": 0, "na_lista": 0, "com_preco": 0, "tok": {}}
-        rec["voltas"] += 1
-        rec["na_lista"], rec["com_preco"] = max(rec["na_lista"], n_list), max(rec["com_preco"], n_fresh)
-        for mint, g in (getattr(self, "_ex_funnel", None) or {}).items():
-            if g.get("t") == stamp:
-                rec["tok"][mint] = {"s": g.get("symbol"), "v": g.get("chance"), "w": g.get("why"), "e": bool(g.get("entrou"))}
-        toks = rec["tok"].values()
-        motivos: dict[str, list] = {}
-        for x in toks:
-            if x["w"]:
-                k = re.sub(r"[-+]?\d+(?:[.,]\d+)?", "#", str(x["w"]))[:90]
-                motivos.setdefault(k, [0, str(x["w"])[:140]])[0] += 1
-        out = {"lista_em": source_at, "analisados": len(rec["tok"]), "na_lista": rec["na_lista"], "com_preco": rec["com_preco"],
-               "sem_preco": max(0, rec["na_lista"] - rec["com_preco"]),
-               "chance_alta": sum(1 for x in toks if x["v"] == "chance alta"),
-               "entrou": sorted({x["s"] or "?" for x in toks if x["e"]}),
-               "motivos": sorted(({"motivo": v[1], "n": v[0]} for v in motivos.values()), key=lambda m: -m["n"])[:12],
-               "chance_alta_barrados": [{"symbol": x["s"], "mint": m, "motivo": str(x["w"])[:140]}
-                                        for m, x in rec["tok"].items() if x["v"] == "chance alta" and x["w"]][:40]}
-        out["gargalo"] = out["motivos"][0]["motivo"] if out["motivos"] else None
-        sig = json.dumps(out, sort_keys=True, default=str)
-        changed = sig != rec.get("_sig")
-        rec["_sig"] = sig
-        cyc[source_at] = rec
-        for k in sorted(cyc)[:-3]:
-            cyc.pop(k, None)
-        return out if changed else None
 
-    def _funnel_note(self, row: dict, why: str | None, t: float) -> None:
-        """0.31.38 — sugestão do Bruxo + aprendizagem do bot: funil do filtro do Explorar (só memória, 24 h). Guarda a
-        última decisão de cada token e o preço da primeira vez que foi visto, para mostrar quantos foram barrados por
-        cada motivo e se os barrados subiram ou caíram depois (o filtro está barrando os bons?)."""
-        fn = getattr(self, "_ex_funnel", None)
-        if fn is None:
-            fn = self._ex_funnel = {}
-        mint = row.get("mint")
-        if not mint:
-            return
-        g = fn.get(mint) or {"first_t": t, "symbol": row.get("symbol") or short(mint), "px0": (self.tokens.get(mint) or {}).get("price"),
-                             "chance": (row.get("pred") or {}).get("verdict")}
-        if row.get("vol24_usd") is not None:
-            g["vol"] = row.get("vol24_usd")            # 0.32.21: volume 24 h (US$) para a entrada dos barrados que sobem
-        if g.get("px0") is None:
-            g["px0"] = (self.tokens.get(mint) or {}).get("price")
-        if g.get("why") is None and g.get("t") and why is not None and g.get("entrou"):
-            pass                                           # já entrou: não volta a contar como barrado
-        else:
-            g["why"], g["entrou"] = why, (why is None) or g.get("entrou", False)
-        g["t"] = t
-        fn[mint] = g
-        # 0.31.86 (pedido do dono, item A): TODO token barrado vira sombra, também os barrados pelo veredito. Só as de
-        # "chance alta" entram no aprender com os erros (o resto mede se o veredito acerta, em estudo separado).
-        if why and self.shadow_hook is not None:
-            try:
-                self.shadow_hook(row, why, t)
-            except Exception as e:
-                log.warning("entrada sombra: %s", str(e)[:120])
-        self._funnel_dirty = True
-        if len(fn) > 3000:
-            for k in sorted(fn, key=lambda k: fn[k]["t"])[:500]:
-                fn.pop(k, None)
 
-    def funnel_dump(self, now: float | None = None) -> dict:
-        """0.31.41: o funil vai junto com os fantasmas para o banco (ghost_stats) e sobrevive ao reinício; só 24 h."""
-        now = time.time() if now is None else now
-        fn = {k: v for k, v in (getattr(self, "_ex_funnel", None) or {}).items() if now - v.get("t", 0) < 86400}
-        keep = sorted(fn, key=lambda k: fn[k].get("t", 0), reverse=True)[:800]
-        return {k: fn[k] for k in keep}
 
-    def explore_funnel(self, now: float | None = None) -> dict:
-        import re
-        now = time.time() if now is None else now
-        fn = {k: v for k, v in (getattr(self, "_ex_funnel", None) or {}).items() if now - v["t"] < 86400}
-        self._ex_funnel = fn
-        motivos, barr, exemplo = {}, [], {}
-        for mint, g in fn.items():
-            if g.get("entrou"):
-                continue
-            key = re.sub(r"[-+]?\d+(?:[.,]\d+)?", "#", str(g.get("why") or "outro"))[:90]
-            motivos[key] = motivos.get(key, 0) + 1
-            exemplo.setdefault(key, str(g.get("why") or "outro")[:120])     # 0.31.67: mostra o texto real, sem "#"
-            px, px0 = (self.tokens.get(mint) or {}).get("price"), g.get("px0")
-            if px and px0:
-                barr.append({"mint": mint, "symbol": g.get("symbol"), "chg_pct": round((px / px0 - 1) * 100, 1), "motivo": g.get("why"),
-                             "hi": g.get("hi"), "lo": g.get("lo"), "auto_st": g.get("auto_st"),
-                             "seguranca": not self._bar_soft(g), "suspeito": bool(g.get("suspeito"))})
-        barr.sort(key=lambda b: -b["chg_pct"])
-        # 0.32.31: a lista vai até o gatilho da entrada automática (antes só +50%) e mostra até 30
-        alta = [b for b in barr if b["chg_pct"] >= min(50.0, float(self._c("pump_bar_min_gain", 50)))]
-        return {"vistos": len(fn), "chance_alta": sum(1 for g in fn.values() if g.get("chance") == "chance alta"),
-                "entrou": sum(1 for g in fn.values() if g.get("entrou")), "barrados": len(fn) - sum(1 for g in fn.values() if g.get("entrou")),
-                "motivos": sorted(({"motivo": exemplo.get(k, k), "n": v} for k, v in motivos.items()), key=lambda m: -m["n"])[:12],
-                "barrados_com_preco": len(barr), "subiram_50": len(alta), "cairam_30": sum(1 for b in barr if b["chg_pct"] <= -30),
-                "top_subiram": alta[:30], "cedo": self.barred_sim()}
 
     # 0.32.21: motivos de barragem que são SEGURANÇA — esses nunca entram, mesmo subindo
     BAR_HARD = ("lista negra", "rug", "criador", "risco", "bundle", "carteiras novas", "lixo", "suspeito", "mayhem", "dev ")
@@ -3985,134 +3622,8 @@ class PumpFun:
                 if not g.get("entrou") and self._bar_soft(g) and now - float(g.get("first_t") or 0) < 4 * 3600]
         return [m for _, m in sorted(live, reverse=True)[:40]]
 
-    def barred_track(self, now: float | None = None) -> None:
-        """0.32.22 (pedido do dono: "entrar bem cedo, a maioria subiu mas também teve queda"): para cada barrado (não por
-        segurança), guarda o pico e a pior queda desde que foi visto e simula entrar quando ele sobe +10/+20/+30/+50%,
-        saindo pelas regras do botão Comprar (stop, alvo, stop móvel) ou em 30 min, já descontando ~4% de taxas.
-        Só mede: nada é comprado aqui. O resultado mostra qual gatilho teria dado lucro."""
-        from .auto_trades import SUSPECT_PCT
-        now = time.time() if now is None else now
-        r = self.manual_rules()
-        stop, tp = float(r["stop_pct"]), float(r["tp_pct"] or 0)
-        ton, tst, tdi = bool(r["trail_on"]), float(r["trail_start"]), float(r["trail_dist"])
-        for mint, g in list((getattr(self, "_ex_funnel", None) or {}).items()):
-            if g.get("entrou") or not self._bar_soft(g):
-                continue
-            tk = self.tokens.get(mint) or {}
-            px, px0 = tk.get("price"), g.get("px0")
-            if not px or not px0 or now - float(tk.get("last_t") or 0) > 120:
-                continue
-            chg = (px / px0 - 1) * 100
-            # 0.32.30 (HOUSECOIN +5.505% com "pior queda" +4.182%, 28/10): alta de 20× ou mais é quase sempre preço errado
-            # (curva cotada em outra moeda). O token sai da simulação e da entrada automática.
-            if chg >= SUSPECT_PCT or g.get("suspeito"):
-                g["suspeito"] = True
-                continue
-            g["hi"] = round(max(chg, g.get("hi", chg)), 1)
-            g["lo"] = round(min(chg, g.get("lo", chg)), 1)
-            v = g.setdefault("v", {})
-            for T in self.BAR_TRIGGERS:
-                k = str(T)
-                tr = v.get(k)
-                if tr is None:
-                    if chg >= T and now - float(g.get("first_t") or now) < 5400:
-                        v[k] = {"in": px, "t": now, "peak": 0.0}
-                    continue
-                if "out" in tr:
-                    continue
-                ret = (px / tr["in"] - 1) * 100
-                tr["peak"] = max(tr["peak"], ret)
-                why = None
-                if ret <= -stop:
-                    why = "stop"
-                elif tp and ret >= tp:
-                    why = "alvo"
-                elif ton and tr["peak"] >= tst and ret <= tr["peak"] - tdi:
-                    why = "stop móvel"
-                elif now - tr["t"] >= 1800:
-                    why = "30 min"
-                if why:
-                    tr.update(out=round(ret - self.BAR_FEES_PCT, 1), why=why, t_out=now)
 
-    def barred_sim(self) -> list[dict]:
-        rows = []
-        for T in self.BAR_TRIGGERS:
-            tr = [(g.get("v") or {}).get(str(T)) for g in (getattr(self, "_ex_funnel", None) or {}).values() if not g.get("suspeito")]
-            done = [x for x in tr if x and "out" in x]
-            opn = [x for x in tr if x and "out" not in x]
-            wins = sum(1 for x in done if x["out"] > 0)
-            rows.append({"gatilho": T, "entradas": len(done), "abertas": len(opn), "ganhos": wins,
-                         "acerto": round(wins / len(done) * 100) if done else None,
-                         "media_pct": round(sum(x["out"] for x in done) / len(done), 1) if done else None,
-                         "soma_005": round(sum(x["out"] for x in done) / 100 * 0.05, 4) if done else None})
-        return rows
 
-    def barred_auto(self, now: float | None = None) -> list[dict]:
-        """0.32.21 (pedido do dono: "essas moedas que foram barradas e subiram já entrar automático, no fictício, nunca no
-        real, explicando o motivo"): token do Explorar barrado por um filtro que NÃO é de segurança, que já subiu +X% desde
-        que foi visto (e volume ≥ $Y, se configurado), entra na FICTÍCIA com as regras do botão Comprar. Um por token.
-        0.32.31 (pedido do dono: "tem alguns que não foram, eles sempre devem ir na fictícia"): cada barrado guarda o que o
-        automático fez com ele (`auto_st`: entrou / por que não), só marca como feito quando a compra saiu de verdade e tem
-        limite de posições próprio (não disputa as vagas das cópias)."""
-        c = self.cfg
-        if not getattr(c, "pump_bar_auto_on", False) or getattr(self, "role", None) != "admin":
-            return []
-        from .auto_trades import SUSPECT_PCT
-        now = time.time() if now is None else now
-        done = self.__dict__.setdefault("_bar_done", {})
-        per_h = int(self._c("pump_bar_max_h", 4))
-        hour = [x for x in done.values() if now - x < 3600]
-        gain, vol_min = float(self._c("pump_bar_min_gain", 50)), float(self._c("pump_bar_min_vol_usd", 20000))
-        sim_pos = {p["mint"]: p for p in self.positions() if not p.get("real")}
-        out = []
-        for mint, g in list((getattr(self, "_ex_funnel", None) or {}).items()):
-            if g.get("entrou"):
-                continue
-            if now - float(g.get("t") or 0) > 3 * 3600:     # 0.32.33: 1 h → 3 h depois que saiu da lista do Explorar
-                if mint not in done and self._bar_soft(g):
-                    g["auto_st"] = "fora: saiu da lista do Explorar há mais de 3 h"
-                continue
-            if mint in done:
-                g["auto_st"] = "entrou"
-                continue
-            why = str(g.get("why") or "")
-            if not why or any(h in why.lower() for h in self.BAR_HARD):
-                continue
-            px, px0 = (self.tokens.get(mint) or {}).get("price"), g.get("px0")
-            if not px or not px0:
-                continue
-            chg = (px / px0 - 1) * 100
-            if chg >= SUSPECT_PCT or g.get("suspeito"):
-                g["auto_st"] = "fora: alta de 20× ou mais (preço provavelmente errado)"
-                continue
-            vol = g.get("vol")
-            if chg < gain:
-                continue
-            if vol_min > 0 and (vol is None or float(vol) < vol_min):
-                g["auto_st"] = f"esperando: volume 24 h abaixo de ${vol_min:,.0f}"
-                continue
-            if mint in sim_pos:
-                g["auto_st"] = "já tem na fictícia (comprado antes)"
-                continue
-            if now - float((self.tokens.get(mint) or {}).get("last_t") or 0) > 180:
-                g["auto_st"] = "esperando preço atualizado"
-                continue
-            if len(hour) + len(out) >= per_h:
-                g["auto_st"] = f"esperando: limite de {per_h} entradas por hora"
-                continue
-            motivo = (f"barrado que subiu: estava fora por \"{why[:70]}\", mas subiu {chg:+.0f}% desde que foi visto"
-                      + (f" e tem ${float(vol):,.0f} de volume em 24 h" if vol is not None else "")
-                      + " — entrou só na fictícia para teste")
-            r = self.manual_buy(mint, t=now, auto=motivo, origem="barrado",
-                                target="both" if getattr(c, "pump_bar_real", False) else "sim",
-                                amt_sol=float(self._c("pump_bar_sol", 0.05)))
-            if str(r.get("sim") or "").startswith("comprou"):
-                done[mint] = now
-                g["auto_st"] = "entrou"
-                out.append({"mint": mint, "symbol": g.get("symbol"), "chg": round(chg, 1), "r": r})
-            else:
-                g["auto_st"] = "não entrou: " + str(r.get("error") or r.get("sim") or "?")[:80]
-        return out
 
     FOLLOW_RULES = ("stop_pct", "tp_pct", "trail_on", "trail_start", "trail_dist", "boost_tp", "tp1_pct", "tp1_frac",
                     "max_hold_s", "smart", "press_min", "exit_grad", "manual")
@@ -4336,16 +3847,6 @@ class PumpFun:
         return {"t": now, "active": bool(recent), "amount_24h": sum(int(b.get("amount") or 0) for b in recent),
                 "boosts_total": len(bs), "last_boost": last or None, "paid": paid}
 
-    async def fetch_explore(self, key: str) -> dict | None:
-        """Explorar (0.28.0): listas novos / quase graduando / graduados da Solana Tracker (ver app/explore.py)."""
-        from .explore import URL, parse
-        if not key:
-            return None
-        r = await self.http.get(URL, params={"limit": 40, "reduceSpam": "true"},
-                                headers={"x-api-key": key, "Accept": "application/json"}, timeout=20)
-        if r.status_code != 200:
-            raise RuntimeError(f"Solana Tracker respondeu HTTP {r.status_code}")
-        return parse(r.json())
 
     async def fetch_boost(self, mint: str) -> dict | None:
         try:
@@ -4364,95 +3865,9 @@ class PumpFun:
             b["active"], b["pair_active"] = True, int(self.tokens[mint]["boost_active"])
         return b
 
-    def auto_check(self, rising: list[dict], t: float | None = None) -> list[str]:
-        """Compra automática da Base da pump.fun (0.27.0, pedido do dono: "não vamos estar online"). Roda no servidor a
-        cada ~20 s. Entra com os valores do botão Comprar quando o token (até X min de vida, sem veredito lixo/suspeito)
-        está com Boost ON e/ou com previsão "chance alta". No máx. N por hora e uma vez por token."""
-        if not getattr(self.cfg, "pump_auto_on", False):
-            return []
-        t = t or time.time()
-        done = self.__dict__.setdefault("_auto_done", {})
-        recent = [x for x in done.values() if t - x < 3600]
-        out = []
-        for x in rising:
-            mint, pred = x["mint"], x.get("pred") or {}
-            lab = x.get("symbol") or short(mint)
-            if len(recent) >= int(self._c("pump_auto_max_h", 5)):
-                self.rlog("base", mint, lab, f"limite de {int(self._c('pump_auto_max_h', 5))} compras por hora", t)   # 0.31.89
-                break
-            if mint in done:
-                continue
-            if pred.get("verdict") in ("lixo", "suspeito"):
-                self.rlog("base", mint, lab, f"veredito {pred.get('verdict')}", t)
-                continue
-            if x.get("age_min", 99) > float(self._c("pump_auto_max_age", 45)):
-                self.rlog("base", mint, lab, f"token velho demais (mais de {float(self._c('pump_auto_max_age', 45)):g} min)", t)
-                continue
-            safe = self.auto_safety(mint, x.get("age_min"))
-            if safe:
-                self.rlog("base", mint, lab, safe, t)
-                continue                                    # 0.31.0: idade mínima, carteiras novas, trader bom
-            why = []
-            if getattr(self.cfg, "pump_auto_boost", True) and (x.get("boost") or {}).get("active"):
-                why.append("Boost ON")
-            if getattr(self.cfg, "pump_auto_chance", False) and pred.get("verdict") == "chance alta":
-                why.append(f"chance alta ({pred.get('chance') or 0:.0f}%)")
-            if not why:
-                self.rlog("base", mint, lab, "sem gatilho (nem Boost ON nem chance alta ligada)", t)
-                continue
-            done[mint] = t
-            r = self.manual_buy(mint, t, auto="automático: " + " + ".join(why))
-            if r.get("error") or (r.get("sim") or "").startswith(("já tem", "limite", "saldo")):
-                self.rlog("base", mint, lab, r.get("error") or r.get("sim"), t)
-                if r.get("error"):
-                    done.pop(mint, None)                    # sem preço ainda: tenta de novo na próxima volta
-                continue
-            self.rlog("base", mint, lab, None, t)
-            recent.append(t)
-            out.append(mint)
-        return out
 
-    def elite_auto(self, s: dict, t: float | None = None) -> dict | None:
-        """Maiores traders (0.31.2): compra sozinho no sinal, com as proteções das automáticas (pump_ar_*)."""
-        if getattr(self, "role", "admin") != "admin":
-            return None
-        r = self._elite_auto(s, t)
-        # 0.31.89: log de análise de cada sinal (entrou ou por que não)
-        lab = s.get("symbol") or short(s["mint"])
-        why = ("compra automática desligada" if r is None and not getattr(self.cfg, "pump_el_auto_on", False)
-               else "sinal fora das regras (compra grande desligada ou poucas carteiras)" if r is None
-               else None if r.get("auto_id") else (r.get("error") or r.get("sim") or "não entrou"))
-        self.rlog("elite", str(s.get("id") or s["mint"]), lab, why, t)
-        return r
 
-    def _elite_auto(self, s: dict, t: float | None = None) -> dict | None:
-        if not getattr(self.cfg, "pump_el_auto_on", False):
-            return None
-        big = s.get("reason", "").startswith("compra grande")
-        if big and not getattr(self.cfg, "pump_el_auto_big", False):
-            return None
-        if not big and len(s.get("wallets") or []) < int(self._c("pump_el_auto_min_wallets", 2)):
-            return None
-        fr = (self.tokens.get(s["mint"]) or {}).get("fresh")
-        if fr and getattr(self.cfg, "pump_ar_fresh_on", True) and fr["pct"] >= float(self._c("pump_ar_fresh_max_pct", 30)):
-            return {"error": "muitas carteiras novas entre os maiores detentores"}
-        info = {"veredito": "sinal dos maiores traders", "chance": None, "wallets": list(s.get("wallets") or []),
-                "names": list(s.get("names") or []), "sinal": s.get("id"), "why": [s.get("reason")], "sol_traders": s.get("sol")}
-        return self.manual_buy(s["mint"], t, auto="maiores traders: " + ", ".join((s.get("names") or [])[:3]),
-                               origem="elite", info=info)
 
-    def elite_sell(self, w: str, mint: str, name: str, t: float | None = None) -> list[str]:
-        """Um trader do sinal vendeu: as compras automáticas desse sinal saem junto (opção pump_el_follow_sell)."""
-        if not getattr(self.cfg, "pump_el_follow_sell", True):
-            return []
-        t = time.time() if t is None else t
-        px = (self.tokens.get(mint) or {}).get("price")
-        out = []
-        for p in self.positions():
-            if p.get("origem") == "elite" and p["mint"] == mint and not p.get("selling") \
-                    and w in ((p.get("auto_info") or {}).get("wallets") or []):
-                out.append(self._sell(p, 1.0, px or p.get("price_now"), f"trader da elite vendeu ({name})", t))
-        return [m for m in out if m]
 
     # 0.32.41: origens com vagas próprias (opção do limite, padrão, texto do aviso)
     OWN_SLOTS = {"barrado": ("pump_bar_max_open", 20, " dos barrados"), "bruxo": ("pump_bx_max_open", 5, " da Aba do Bruxo"),
@@ -4544,18 +3959,6 @@ class PumpFun:
         self.__dict__.setdefault("_bx_done", {})[s["mint"]] = t
         return None
 
-    def bruxo_sell(self, w: str, mint: str, name: str, t: float | None = None) -> list[str]:
-        """O top trader do sinal vendeu: a posição da Aba do Bruxo sai junto (pump_bx_follow_sell)."""
-        if not getattr(self.cfg, "pump_bx_follow_sell", True):
-            return []
-        t = time.time() if t is None else t
-        px = (self.tokens.get(mint) or {}).get("price")
-        out = []
-        for p in self.positions():
-            if p.get("origem") == "bruxo" and p["mint"] == mint and not p.get("selling") \
-                    and w in ((p.get("bruxo") or {}).get("wallets") or []):
-                out.append(self._sell(p, 1.0, px or p.get("price_now"), f"top trader do sinal vendeu ({name})", t))
-        return [m for m in out if m]
 
     def manual_rules(self) -> dict:
         """Stop, alvo e stop móvel que o botão Comprar grava na posição (configurados na Base da pump.fun)."""
@@ -4766,35 +4169,7 @@ class PumpFun:
             return f"risco {rk['score']}/10 acima do máximo {mx}" + (f" ({', '.join(rk['warn'][:2])})" if rk.get("warn") else "")
         return None
 
-    async def risk_check(self, mint: str, key: str) -> None:
-        return await apiusage.for_mints([mint], self._risk_check_run(mint, key))     # 0.32.220
 
-    async def _risk_check_run(self, mint: str, key: str) -> None:
-        """Busca a nota de risco do token (cache de 10 min; falha tenta de novo em 1 min). Só com chave."""
-        tk = self.tokens.setdefault(mint, {"created_t": time.time()})
-        if not key or time.time() < (tk.get("risk_next") or 0):
-            return
-        tk["risk_next"] = time.time() + 60
-        try:
-            r = await self.http.get(TOKEN_URL + mint, headers={"x-api-key": key, "Accept": "application/json"}, timeout=8)
-            if r.status_code != 200:
-                return
-            rk = (r.json() or {}).get("risk") or {}
-        except Exception:
-            return
-        risks = [x for x in rk.get("risks") or [] if isinstance(x, dict)]
-        score = rk.get("score")
-        try:
-            rs = await self.http.get(STATS_URL + mint, headers={"x-api-key": key, "Accept": "application/json"}, timeout=8)
-            tk["flow"] = self.parse_flow(rs.json()) if rs.status_code == 200 else tk.get("flow")
-        except Exception:
-            pass
-        tk["risk"] = {"score": int(score) if isinstance(score, (int, float)) else None, "rugged": bool(rk.get("rugged")),
-                      "danger": [str(x.get("name"))[:60] for x in risks if x.get("level") == "danger"],
-                      "warn": [str(x.get("name"))[:60] for x in risks if x.get("level") == "warn"], "t": time.time()}
-        tk["risk_next"] = time.time() + 600
-        if tk["risk"]["rugged"] and tk.get("creator"):
-            self.blacklist_add(tk["creator"], "dev", f"token {tk.get('symbol') or short(mint)} deu rug (Solana Tracker)")
 
     async def holders_check(self, mint: str) -> None:
         return await apiusage.for_mints([mint], self._holders_check_run(mint))       # 0.32.220
@@ -4856,89 +4231,9 @@ class PumpFun:
         tk["holders_top"] = (top[1:] if graduated else top)[:12]
         tk["holder_owners"] = [h["owner"] for h in (top[1:] if graduated else top)][:20]   # 0.31.0: carteiras novas
 
-    async def fresh_check(self, mint: str, now: float | None = None) -> dict | None:
-        """Carteiras novas entre os 20 maiores detentores (0.31.0, pedido do dono: "muita carteira nova = robô inflando
-        a moeda"). Nova = menos de 25 transações na vida e a primeira há menos de 72 h (RPC grátis; cache de 3 min).
-        A pump.fun mostra o total de "Carteira nova" de TODOS os detentores; aqui só dá para olhar os 20 maiores."""
-        now = time.time() if now is None else now
-        tk = self.tokens.setdefault(mint, {"created_t": now})
-        if now - float((tk.get("fresh") or {}).get("t") or 0) < 180:
-            return tk.get("fresh")
-        await self.holders_check(mint)
-        owners = list(tk.get("holder_owners") or [])[:20]
-        if not owners:
-            return None
-        urls = [SOL_HTTP]                          # 0.32.238: RPC público grátis (antes o Helius: ~20 consultas por token)
-        fresh = checked = 0
-        for w in owners:
-            sigs = None
-            for u in urls:
-                try:
-                    r = await self.http.post(u, json={"jsonrpc": "2.0", "id": 1, "method": "getSignaturesForAddress",
-                                                      "params": [w, {"limit": 25}]}, timeout=8)
-                    js = r.json()
-                    if isinstance(js.get("result"), list):
-                        sigs = js["result"]
-                        break
-                except Exception:
-                    continue
-            if sigs is None:
-                continue
-            checked += 1
-            first = min([float(s.get("blockTime") or now) for s in sigs] or [now])
-            if len(sigs) < 25 and now - first < 72 * 3600:
-                fresh += 1
-        if not checked:
-            return None
-        tk["fresh"] = {"n": fresh, "of": checked, "pct": round(fresh / checked * 100, 1), "t": now}
-        return tk["fresh"]
 
-    def smart_in(self, mint: str) -> list[str]:
-        """Traders bons que estão no token agora (0.31.0, "triangulação" pedida pelo dono): carteiras que você copia,
-        aptas do ranking e carteiras em estudo, com saldo do token visto pelo monitor."""
-        good = set(self.followed) | set(getattr(self, "study", None) or [])
-        good |= {r["wallet"] for r in self.leaderboard if r.get("eligible") and r.get("wallet")}
-        return sorted(w for w in good if (((self.wallets.get(w) or {}).get("pos") or {}).get(mint) or {}).get("tok", 0) > 0)
 
-    def auto_safety(self, mint: str, age_min: float | None, origem: str = "base") -> str | None:
-        """Travas extras de TODA entrada automática (Base e Explorar), 0.31.0. No Explorar (0.31.11, pedido do dono: "tem
-        muita chance alta e nada foi feito") o trader bom só é exigido com pump_ex_auto_need_smart, e carteira nova ainda
-        não checada não trava (muita carteira nova já checada continua travando)."""
-        mn = float(self._c("pump_ar_min_age_min", 20) or 0)
-        if origem == "explorar" and float(self._c("pump_ex_min_age_min", -1)) >= 0:
-            mn = float(self._c("pump_ex_min_age_min", -1))     # 0.32.36: idade mínima própria do Explorar
-        if mn and age_min is not None and age_min < mn:
-            return f"token com {age_min:.0f} min de vida (mínimo {mn:.0f})"
-        if getattr(self.cfg, "pump_ar_fresh_on", True):
-            fr = (self.tokens.get(mint) or {}).get("fresh")
-            if not fr and origem != "explorar":
-                return "esperando checar as carteiras novas dos maiores detentores"
-            if not fr:
-                fr = {"pct": 0.0, "n": 0, "of": 0}
-            if fr["pct"] >= float(self._c("pump_ar_fresh_max_pct", 30)):
-                return f"{fr['n']} de {fr['of']} maiores detentores são carteiras novas (robôs)"
-        need_smart = getattr(self.cfg, "pump_ar_smart_on", True) if origem != "explorar" else \
-            getattr(self.cfg, "pump_ex_auto_need_smart", False)
-        if need_smart:
-            n = len(self.smart_in(mint))
-            need = int(self._c("pump_ar_smart_min", 1))
-            if n < need:
-                return f"nenhum trader bom no token ainda ({n} de {need})"
-        return None
 
-    def _other_block(self, mint: str) -> str | None:
-        """Pode copiar este token FORA da pump.fun? (Raydium, Meteora, Orca… via Jupiter)"""
-        if not getattr(self.cfg, "pump_copy_other", True):
-            return "cópia fora da pump.fun desligada"
-        if mint in QUOTES or mint in NO_COPY:
-            return "não é trade de token"
-        liq = (self.tokens.get(mint) or {}).get("liq_usd")
-        mn = float(self._c("pump_other_min_liq_usd", 20000))
-        if liq is None:
-            return "sem pool conhecida"
-        if liq < mn:
-            return f"liquidez ${liq:,.0f} < ${mn:,.0f}"
-        return None
 
     def is_pump(self, mint: str) -> bool:
         """Token da pump.fun: endereço termina em 'pump' (padrão da pump.fun) ou a DexScreener mostra pool
@@ -4949,54 +4244,6 @@ class PumpFun:
             return True
         return bool(set((self.tokens.get(mint) or {}).get("dexes") or []) & PUMP_DEX)
 
-    async def tx_worker(self) -> None:
-        while self._tx_q is None:
-            await asyncio.sleep(0.5)
-        while True:
-            w, sig, t0 = await self._tx_q.get()
-            if time.time() - t0 > 120:                  # atrasou demais: copiar agora não faz sentido
-                self.rpc_status["stale"] = self.rpc_status.get("stale", 0) + 1
-                continue
-            try:
-                tx = await self._get_tx(sig)
-                if not tx:
-                    self.rpc_status["tx_errors"] += 1
-                    continue
-                ev = self.parse_trade(tx, w, self.sol_usd)
-                if not ev:
-                    continue
-                self.rpc_status["parsed"] += 1
-                self.rpc_status["last_event"] = time.time()
-                tk0 = self.tokens.get(ev["mint"]) or {}
-                if not tk0.get("symbol") or tk0.get("liq_usd") is None or time.time() - (tk0.get("last_t") or 0) > 30:
-                    await self._fetch_prices([ev["mint"]])
-                if not self.is_pump(ev["mint"]):
-                    why = self._other_block(ev["mint"])
-                    if why:
-                        # fora da pump.fun e não copiável (cópia fora desligada, staking, pool pequena…)
-                        self.rpc_status["ignored"] = self.rpc_status.get("ignored", 0) + 1
-                        ig = self.rpc_status.setdefault("ignored_by", {})
-                        ig[w] = ig.get(w, 0) + 1
-                        continue
-                    ev["marketCapSol"] = (self.tokens.get(ev["mint"]) or {}).get("mcap_sol")
-                    ev["other"] = True
-                    oc = self.rpc_status.setdefault("other_by", {})
-                    oc[w] = oc.get(w, 0) + 1
-                if ev["txType"] == "buy" and w in self.followed:
-                    tk1 = self.tokens.get(ev["mint"]) or {}
-                    if time.time() - (tk1.get("vol_t") or 0) > 20:
-                        await self._fetch_prices([ev["mint"]], set_price=not self.is_pump(ev["mint"]))
-                    try:
-                        await self.holders_check(ev["mint"])
-                        if getattr(self.cfg, "pump_risk_check", True):
-                            await self.risk_check(ev["mint"], self.lb_key())
-                    except Exception:
-                        pass
-                for m in self.on_message(ev):
-                    self._emit(m)
-            except Exception as e:
-                self.rpc_status["tx_errors"] += 1
-                log.warning("Pump.fun: transação %s: %s", sig[:12], e)
 
     async def _fetch_prices(self, mints: list[str], set_price: bool = True) -> None:
         # 0.32.220: o gasto das APIs desta consulta fica dividido entre as moedas consultadas
@@ -5207,31 +4454,6 @@ class PumpFun:
             tk["last_t"], tk["price_src"] = now, "cotação Jupiter (venda da posição)"
         return rest
 
-    async def trail_fast_loop(self) -> None:
-        """Posições com STOP MÓVEL ligado: preço on-chain a cada ~1 s (curva da pump.fun ou pool da PumpSwap) e
-        checagem do stop — só para essas posições (as outras seguem no ritmo normal de ~3 s)."""
-        while True:
-            dt = float(self._c("pump_trail_fast_s", 1.0))
-            try:
-                ms = list(dict.fromkeys(p["mint"] for p in self.positions()
-                                        if p.get("trail_peak") is not None and not p.get("selling")))
-                if ms and dt > 0:
-                    pump = [m for m in ms if self.is_pump(m)]
-                    rest = await self._curve_prices(pump, public_first=True) if pump else []
-                    rest += [m for m in ms if m not in pump]
-                    # graduados: cotação Jupiter no máx. a cada 3 s por token (não sobrecarrega as outras abas)
-                    due = [m for m in rest if time.time() - (self.tokens.get(m) or {}).get("jq_t", 0) >= 3]
-                    for m in due:
-                        self.tokens.setdefault(m, {})["jq_t"] = time.time()
-                    if due:
-                        await self._pumpswap_prices(due, public_first=True)
-                    for m in ms:
-                        for msg in self._check_stops(m, time.time()):
-                            self._emit(msg)
-                    self.rpc_status["trail_fast_at"] = now_iso()
-            except Exception as e:
-                self.rpc_status["trail_fast_error"] = str(e)[:100]
-            await asyncio.sleep(max(0.3, dt) if dt > 0 else 5)
 
     async def _curve_prices(self, mints: list[str], public_first: bool = False) -> list[str]:
         # 0.32.220: o gasto das APIs desta consulta fica dividido entre as moedas consultadas
@@ -6143,28 +5365,21 @@ class PumpFun:
             return "Maiores traders (80%+)"
         return "Top traders"
 
-    def snapshot(self) -> dict:
+    def trades_ver(self) -> str:
+        """0.32.591: marca da lista de trades (quantos e o último). O painel manda a que tem; igual = não reenvia os trades."""
+        L = getattr(self.store, "_trades", None)
+        if L is None:
+            L = self.trades(1)
+            return f"x:{len(L)}:{(L[0] if L else {}).get('id')}"
+        return f"{len(L)}:{(L[0] if L else {}).get('id')}:{(L[0] if L else {}).get('closed_at')}"
+
+    def snapshot(self, tv: str | None = None) -> dict:
+        """Estado da conta para o painel (lido a cada 2 s). 0.32.591 (pedido do dono, 06/12: "boa performance e rapidez nas
+        consultas"): sem a Cópia de traders (ranking, Top traders, ao vivo dos copiados) e sem reenviar os trades quando o
+        painel já tem a mesma lista (`tv`); antes iam ~300 trades (~450 KB) a cada 2 s."""
         c = self.cfg
-        rk = self.ranking_cache or self.ranking(100)
-        fol = set(self.followed)
-        man = set(self.manual)
-        stats_by_w = {r["wallet"]: r for r in rk}
-        lbmap = {r["wallet"]: r for r in self.leaderboard}
-        copied = {}
-        for t in self.trades(5000):
-            d = copied.setdefault(t["wallet"], {"n": 0, "pnl_sol": 0.0, "wins": 0})
-            d["n"] += 1
-            d["pnl_sol"] += t["pnl_sol"]
-            d["wins"] += t["pnl_sol"] > 0
-        followed = []
-        for w in self.followed:
-            r = stats_by_w.get(w) or {"wallet": w, "short": short(w)}
-            lbr = lbmap.get(w)
-            followed.append({**r, "manual": w in man, "ia_sim": self._sim_only_base(w), "prova": self.needs_proof(w), "copied": copied.get(w), "lb": lbr,
-                             "ignored": (self.rpc_status.get("ignored_by") or {}).get(w, 0),
-                             "other_copied": (self.rpc_status.get("other_by") or {}).get(w, 0),
-                             "act": self.activity_view(w),
-                             "source": "manual" if w in man else "leaderboard" if lbr else "ranking"})
+        ver = self.trades_ver()
+        same = bool(tv) and tv == ver
         for p in (pos := self.positions()):
             px = self._bm_px(p, (self.tokens.get(p["mint"]) or {}).get("price"))   # 0.32.578: BOOST = preço do pool
             if px:
@@ -6204,25 +5419,19 @@ class PumpFun:
                     p["bm"] = None
         return {"enabled": getattr(c, "pump_enabled", True), "copy_enabled": getattr(c, "pump_copy_enabled", True),
                 "rpc": dict(self.rpc_status), "paid_stream": self._paid(),
-                "status": {**self.status, "followed": len(self.followed), "tracked_tokens": len(self.sub_tokens),
+                "status": {**self.status, "followed": 0, "tracked_tokens": len(self.sub_tokens),
                            "wallets_seen": len(self.wallets)},
-                "paused": [{"wallet": w, "short": short(w), **v,
-                            "act": self.activity_view(w), "lb": lbmap.get(w), "copied": copied.get(w)}
-                           for w, v in self.paused().items()],
-                "wallet_names": dict(self.market.__dict__.get("trader_names") or {}),
-                "leaderboard": [r | {"followed": r["wallet"] in fol, "manual": r["wallet"] in man,
-                                     "paused": r["wallet"] in self.paused(),
-                                     "act": self.activity_view(r["wallet"]),
-                                     "online": self.is_online(r["wallet"]),
-                                     "top_active": r["wallet"] in self.top_active} for r in self.leaderboard],
-                "lb_status": {**self.lb_status, "key_set": bool(self.lb_key()),
-                              "source": "leaderboard" if self.leaderboard else "ranking próprio"},
+                "paused": [], "wallet_names": {}, "leaderboard": [],
+                "lb_status": {**self.lb_status, "key_set": bool(self.lb_key()), "source": "ranking próprio"},
                 "tab_gate": self.tab_gate_view(),      # 0.32.325: trava por tela (o que cada tela já provou na fictícia)
-                "followed": followed, "ranking": [r | {"followed": r["wallet"] in fol} for r in rk[:50]],
+                "followed": [], "ranking": [],
                 "manual": self.manual, "banned": self.banned,
-                "positions": [dict(p, aba=self.aba_of(p), entrou_porque=self.entry_why(p)) for p in pos], "trades": [dict(x, aba=self.aba_of(x)) for x in self.trades(300)],
-                "feed": list(self.feed)[:150], "recent_closed": [dict(x, aba=self.aba_of(x)) for x in self.recent_closed()],
-                "live": [e for e in list(self.live) if e["wallet"] in fol][:200], "trader_pos": self.trader_positions(),
+                "positions": [dict(p, aba=self.aba_of(p), entrou_porque=self.entry_why(p)) for p in pos],
+                "trades_ver": ver, "trades_same": same,
+                **({} if same else {"trades": [dict(x, aba=self.aba_of(x)) for x in self.trades(300)],
+                                    "recent_closed": [dict(x, aba=self.aba_of(x)) for x in self.recent_closed()]}),
+                "feed": list(self.feed)[:150],
+                "live": [], "trader_pos": [],
                 "wallet": self.wallet(), "real_wallet": self.wallet(real=True), "curve": self.curve(),
                 "real_curve": self.curve(real=True), "pending": [{"wallet": k[0], "mint": k[1], "in_s": round(v["due"] - time.time())}
                                                           for k, v in self._pending.items()], "real_pending": {"buying": sorted(self._real_buying),

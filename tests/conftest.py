@@ -108,3 +108,16 @@ def _sem_stop_de_ganho_nos_testes_antigos(monkeypatch, request):
     spec = settings.USER_KEYS["pump_runup_max_pct"]                  # 0.32.332: filtro de entrada no topo ligado por padrão
     monkeypatch.setitem(settings.USER_KEYS, "pump_runup_max_pct", (spec[0], 0.0) + tuple(spec[2:]))
     yield
+
+
+@pytest.fixture(autouse=True)
+def _motor_de_copia_nos_testes(monkeypatch, request):
+    """0.32.591 (pedido do dono, 06/12): as telas da Limpeza saíram e no servidor as consultas delas ficam sempre desligadas
+    (consultas.REMOVIDAS). O motor de posições continua o mesmo do original e os testes de referência (tests/test_pump.py)
+    seguem medindo ele com a cópia ligada; o teste da regra nova (test_reformulacao.py) usa o padrão de verdade."""
+    if "test_reformulacao" in request.node.nodeid:
+        yield
+        return
+    from app import consultas
+    monkeypatch.setattr(consultas, "REMOVIDAS", frozenset())
+    yield

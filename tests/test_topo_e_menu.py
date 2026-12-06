@@ -15,11 +15,6 @@ def test_deixar_igual_atualiza_na_hora():
     assert "D.cfg[k] = v" in f and "cxaDraw()" in f
 
 
-def test_usar_ou_descartar_dentro_da_limpeza_e_gaveta():
-    h = pathlib.Path("web/app.html").read_text(encoding="utf-8")
-    i = h.index('id="navLimpSub"'); sub = h[i:h.index("</div>", i)]
-    assert 'id="navGrp"' in sub
-    assert "if (NAV_KEEP) NAV_KEEP = false; else closeDrawer();" in JS
 
 
 def test_sala_recarrega_com_versao_nova():

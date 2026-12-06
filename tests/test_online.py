@@ -57,15 +57,6 @@ def test_manual_wallet_stays_even_if_inactive(tmp_path):
     assert pf.followed == [man, L[2]]                          # manual fica mesmo sem atividade
 
 
-def test_leaderboard_last_trade_counts_after_restart(tmp_path):
-    pf = _pump(tmp_path, paid=False, pump_only_online=True, pump_online_min=10, pump_top_n=5)
-    pf.leaderboard = _lb(3)
-    pf.leaderboard[0]["last_trade"] = int((time.time() - 120) * 1000)                       # ms, 2 min atrás
-    pf.leaderboard[1]["last_trade"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3 * 3600))
-    pf.refresh_followed(force=True)
-    assert pf.followed == [pf.leaderboard[0]["wallet"]]
-    snap_lb = {r["wallet"]: r for r in pf.snapshot()["leaderboard"]}
-    assert snap_lb[pf.leaderboard[0]["wallet"]]["online"] and not snap_lb[pf.leaderboard[1]["wallet"]]["online"]
 
 
 def test_turning_rule_off_restores_original_behavior(tmp_path):
@@ -75,21 +66,6 @@ def test_turning_rule_off_restores_original_behavior(tmp_path):
     assert pf.followed == [r["wallet"] for r in pf.leaderboard[:2]]
 
 
-def test_active_top_traders_get_own_slots_even_with_many_manuals(tmp_path):
-    """0.32.43: carteiras manuais não tiram as vagas dos N top traders ativos."""
-    pf = _pump(tmp_path, paid=False, pump_only_online=True, pump_online_min=10, pump_top_n=2)
-    mans = [f"Man{c}".ljust(44, "1") for c in "ABCDE"]
-    for w in mans:
-        pf.add_manual(w)
-    pf.leaderboard = _lb(4)
-    L = [r["wallet"] for r in pf.leaderboard]
-    _online(pf, L[1])
-    _online(pf, L[2])
-    _online(pf, L[3])
-    pf.refresh_followed(force=True)
-    assert pf.followed[:5] == mans and pf.followed[5:] == [L[1], L[2]] and pf.top_active == [L[1], L[2]]
-    snap = {r["wallet"]: r for r in pf.snapshot()["leaderboard"]}
-    assert snap[L[1]]["top_active"] and not snap[L[3]]["top_active"] and not snap[L[0]]["online"]
 
 
 def test_creator_dev_buy_shows_as_created_not_copied(tmp_path):

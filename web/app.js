@@ -21,7 +21,6 @@
   // 0.32.490 (pedido do dono): dólar embaixo de um valor sem sinal (investido, taxas pagas)
   const usdN = (sol) => { const p = (D && D.sol_usd) || 0; return p && sol != null && isFinite(sol) ? "$" + f(Math.abs(sol * p), 2) : ""; };
   const usdSub = (sol, neutro) => { const v = neutro ? usdN(sol) : solUsd(sol); return v ? '<small class="usdv">' + v + "</small>" : ""; };
-  const usdS = (v) => (v == null ? "–" : '<span class="' + cls(v) + '">' + (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + f(Math.abs(v), 0) + "</span>");
   const uk = (v) => (v == null ? "–" : v >= 1e6 ? "$" + f(v / 1e6, 2) + " M" : v >= 1e3 ? "$" + f(v / 1e3, 1) + " mil" : "$" + f(v, 0));
   // 0.32.51 (pedido do dono): preço pequeno com os zeros contados, como na pump.fun/DexScreener — 0,0₆3831 = 0,0000003831
   const ex = (n) => { n = Number(n); if (!n || !isFinite(n)) return "–";
@@ -71,26 +70,10 @@
   let SA_LOG = [], BUY_MINT = "", BUY_ORIG = "", BUY_ALL = null, LN_OPEN = [], POS_DET = null, POS_ID = null, STC_W = "", STAI_ID = "";
   // 0.32.48 (pedido do dono): histórico dos relatórios para o ChatGPT e o estado de cada um
   const SAI_TAG = { gerado: "neutral", esperando: "pause", resposta: "pause", analisado: "win" };
-  async function loadStudyAi() {
-    if (!$("saiT")) return;
-    const r = await BB.api("/api/pump/study/ai/reports"); if (r.error) { $("saiSub").textContent = r.error; return; }
-    const nv = r.novas || [];
-    $("saiNew").innerHTML = nv.length ? '<div class="decbox"><b>' + nv.length + " carteira(s) nova(s) sem relatório.</b> O próximo sai sozinho com " + r.auto_min +
-      ' (ou depois de 24 h). <button class="btn sm primary" id="saiNewGo">Gerar agora com as novas</button></div>' : '<p class="muted small">Todas as carteiras do estudo já estão em algum relatório.</p>';
-    table("saiT", ["Gerado", "Carteiras", "Como", "Estado", ""], (r.items || []).map((x) => [dt(x.em), String(x.carteiras.length) + "<small>" + x.carteiras.slice(0, 3).map((w) => w.slice(0, 4) + "…" + w.slice(-4)).join(", ") + (x.carteiras.length > 3 ? "…" : "") + "</small>",
-      x.auto ? "automático" : "você gerou", '<span class="tag ' + (SAI_TAG[x.status] || "neutral") + '">' + esc(x.status_txt) + "</span>" + (x.resposta_em ? "<small>resposta em " + dt(x.resposta_em) + "</small>" : x.copiado_em ? "<small>copiado em " + dt(x.copiado_em) + "</small>" : ""),
-      '<button class="btn sm" data-saio="' + esc(x.id) + '">Abrir</button>']), "Nenhum relatório ainda.");
-  }
   // 0.32.53: a resposta do ChatGPT também pode vir de um arquivo (.md/.txt), lido aqui no navegador
   document.addEventListener("change", async (ev) => { if (ev.target.id !== "staiF") return; const fl = ev.target.files && ev.target.files[0]; if (!fl) return;
     if (fl.size > 4 * 1024 * 1024) { toast("Arquivo grande demais (máx. 4 MB)."); return; }
     $("staiR").value = await fl.text(); $("staiRM").textContent = "Arquivo " + fl.name + " carregado · clique em Salvar resposta"; ev.target.value = ""; });
-  async function openStudyAi(id) {
-    const r = await BB.api("/api/pump/study/ai/reports/" + encodeURIComponent(id)); if (r.error) { toast(r.error); return; }
-    STAI_ID = r.id; $("staiT").value = r.texto || ""; $("staiR").value = r.resposta || ""; $("staiRM").textContent = "";
-    $("staiMT").textContent = "Relatório " + r.id + " · " + (r.carteiras || []).length + " carteira(s)"; $("staiMS").textContent = r.status_txt;
-    $("staiAn").hidden = !r.analise; $("staiAnT").textContent = r.analise || ""; $("staiM").hidden = false; loadStudyAi();
-  }
   // 0.32.220 (pedido do dono): quantas requisições de cada API esta moeda gastou desde que a posição abriu
   const nreq = (v) => v >= 100 ? f(v, 0) : v >= 10 ? f(v, 1) : f(v, 2);
   function apiUsedHtml(u, fechada) {
@@ -157,20 +140,6 @@
     return y.ia_sim || !(D.real || {}).enabled || !((cfg() || {}).pump_real_mirror ?? true) ? "sim" : "both"; };
   const copyTag = (st) => '<a href="#estudo" class="tag win" data-gomine="1" title="Ir para Seu resultado copiando">' +
     (st === "both" ? "copiando · REAL e FICTÍCIA" : "copiando · só FICTÍCIA") + " ↓</a>";
-  function openSaRate(valor) {
-    // 0.32.16 (pedido do dono): carteiras julgadas que têm esta característica, com a nota
-    const seen = new Set();
-    const rows = SA_LOG.map((x, i) => [x, i]).filter(([x]) => (x.acao === "aprovou" || x.acao === "descartou") && (x.features || []).includes(valor) && !seen.has(x.wallet) && seen.add(x.wallet));
-    $("saMT").textContent = valor;
-    $("saMS").textContent = rows.filter(([x]) => x.acao === "aprovou").length + " aprovadas · " + rows.filter(([x]) => x.acao === "descartou").length + " descartadas · em ordem da nota · últimas 60 decisões";
-    $("saMB").innerHTML = '<div class="tbl-wrap"><table id="saLT"></table></div>';
-    table("saLT", ["Nota", "Carteira", "Decisão", "Resumo", "Por quê", ""], rows.map(([x, i]) => { const d = x.digest || {}, st = copyState(x.wallet);
-      return [scoreTag(d), pfW(x.wallet, x), '<span class="tag ' + (x.acao === "aprovou" ? "win" : "loss") + '">' + esc(x.acao) + "</span>",
-        x.digest ? (d.n_acertos || 0) + " acertos · " + (d.n_erros || 0) + " erros" + (d.pump_pct == null ? "" : " · " + d.pump_pct + "% pump.fun") : '<span class="muted">sem histórico</span>',
-        '<span class="wrapcell">' + esc(x.motivo || "") + "</span>", '<span class="nowrap"><button class="btn sm" data-sadet="' + i + '">Ver tudo</button>' + (st ? " " + copyTag(st) : "") + "</span>"]; }),
-      "Nenhuma carteira julgada com esta característica nas últimas 60 decisões.");
-    $("saM").hidden = false; $("saMX").focus();
-  }
   function openSaList(acao) {
     const NOME = { adicionou: "Adicionadas", aprovou: "Aprovadas", descartou: "Descartadas" }, seen = new Set();
     const rows = SA_LOG.map((x, i) => [x, i]).filter(([x]) => x.acao === acao && !seen.has(x.wallet) && seen.add(x.wallet));
@@ -316,39 +285,6 @@
   // 0.31.40 (pedido do dono em 2026-10-27): no Explorar, a chance de fazer os mesmos trades da conta copiada e os
   // trades depois da cópia com o horário de cada um e a diferença
   let XC = { r: null, f: "comum" };
-  async function loadExCopy() {
-    const o = APPLIED.find((a) => Object.keys(a.valores || {}).some((k) => k.startsWith("pump_ex_auto_") || k.startsWith("pump_ar_")));
-    if (!o || !$("exCopyCard")) { if ($("exCopyCard")) $("exCopyCard").hidden = true; return; }
-    const mode = realMode(); XC.mode = mode;
-    const r = await BB.api("/api/pump/compare/" + encodeURIComponent(o.id) + "?origem=explorar&real=" + (mode ? 1 : 0));
-    if (r.error || mode !== realMode()) { if (r.error) $("exCopyCard").hidden = true; return; }
-    XC.r = r; $("exCopyCard").hidden = false; renderExCopy();
-  }
-  const difT = (s) => s == null ? "–" : (s === 0 ? "mesmo segundo" : (s > 0 ? "você " : "você ") + hms(Math.abs(s)) + (s > 0 ? " depois" : " antes"));
-  const hora = (iso) => iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–";
-  function renderExCopy() {
-    const r = XC.r; if (!r) return;
-    const x = r.x, y = r.y, c = r.chance || {}, pct = (v) => v == null ? "–" : f(v, 0) + "%";
-    $("exCopyT").textContent = "Configuração copiada de " + x.nome + ": você × " + x.nome + (r.real ? " · carteira REAL" : " · carteira fictícia");
-    $("exCopyS").textContent = "desde " + dt(r.desde) + " · só compras automáticas do Explorar · " + (r.drift_y.length ? "a sua mudou em " + r.drift_y.length + " opção(ões) depois" : "a sua continua idêntica");
-    const at = (r.comum || []).filter((m) => m.atraso_s != null).map((m) => m.atraso_s).sort((a, b) => a - b), med = at.length ? at[Math.floor(at.length / 2)] : null;
-    kpis("exCopyK", [["Chance de fazer os mesmos trades", pct(c.de_x_que_y_fez), (c.em_comum || 0) + " de " + (c.tokens_x || 0) + " tokens de " + esc(x.nome) + " você também fez", "hit"],
-      ["Você fez e " + esc(x.nome) + " também", pct(c.de_y_que_x_fez), (c.em_comum || 0) + " de " + (c.tokens_y || 0) + " dos seus", "tr"],
-      [esc(x.nome) + " depois da cópia", sg(x.pnl_sol), x.trades + " trades · acerto " + (x.acerto == null ? "–" : f(x.acerto * 100, 0) + "%"), "pnl"],
-      ["Você depois da cópia", sg(y.pnl_sol), y.trades + " trades · acerto " + (y.acerto == null ? "–" : f(y.acerto * 100, 0) + "%"), "pnl"],
-      ["Diferença de horário (mediana)", med == null ? "–" : difT(med), "na entrada, nos tokens que os dois fizeram", "mon"]]);
-    document.querySelectorAll("#exCopyF button").forEach((b) => b.classList.toggle("on", b.dataset.xcf === XC.f));
-    if (XC.f === "comum") {
-      table("exCopyTbl", ["Token", "Entrada " + esc(x.nome), "Sua entrada", "Diferença na entrada", "Saída " + esc(x.nome), "Sua saída", "Diferença na saída", "Resultado " + esc(x.nome), "Seu resultado"],
-        (r.comum || []).map((m) => [pfM(m.mint, m.token), esc(hora(m.abriu_x)), esc(hora(m.abriu_y)), esc(difT(m.atraso_s)), esc(hora(m.fechou_x)), esc(hora(m.fechou_y)), esc(difT(m.saida_dif_s)),
-          sg(m.pnl_x) + (m.pct_x == null ? "" : "<small>" + pc(m.pct_x) + "</small>"), sg(m.pnl_y) + (m.pct_y == null ? "" : "<small>" + pc(m.pct_y) + "</small>")]), "Nenhum token que os dois fizeram depois da cópia ainda.");
-    } else {
-      const L = XC.f === "x" ? r.so_x : r.so_y, who = XC.f === "x" ? x.nome : "você";
-      table("exCopyTbl", ["Token", "Entrada (" + esc(who) + ")", "Saída", "Resultado", "Motivo da saída", XC.f === "x" ? "Por que você não entrou" : "Por que " + esc(x.nome) + " não entrou"],
-        (L || []).map((g) => [pfM(g.mint, g.token), esc(hora(g.abriu_iso)), esc(hora(g.fechou_iso)), sg(g.pnl_sol), esc((g.motivos || []).join("; ")), '<b style="color:var(--warn)">' + esc(g.por_que_nao || "–") + "</b>"]),
-        XC.f === "x" ? "Você fez todos os trades que " + esc(x.nome) + " fez." : "Nenhum trade só seu.");
-    }
-  }
   async function loadConfigUsers() {
     let r; try { r = await BB.api("/api/pump/config/users"); } catch (e) { return; }
     const L = (r && r.users) || [], idn = L.filter((u) => u.identica).length;
@@ -365,7 +301,6 @@
   async function loadApplied() {
     try { const r = await BB.api("/api/pump/config/applied"); APPLIED = (r && r.applied) || []; } catch (e) { return; }
     renderApplied();
-    if (VIEW === "explorar") loadExCopy();
   }
   // 0.32.533: mesma lista do servidor (PumpHub.REAL_SHARE): regras da REAL que entram no comparar/copiar
   const REAL_SHARE_JS = ["pump_real_exact", "pump_real_full_mirror", "pump_real_need_win", "pump_real_no_curve", "pump_real_min_age_min", "pump_real_daily_loss_sol", "pump_real_slippage_pct", "pump_real_jito_tip_sol", "pump_sg_real"];
@@ -420,46 +355,6 @@
   }
   // 0.31.34 (pedido do dono em 2026-10-27): Comparar config copiada — usuário X (origem) × usuário Y (copiou), depois da cópia
   let CMP = { list: [], saved: [], cur: null };
-  async function loadCompare() {
-    const r = await BB.api("/api/pump/compare"); if (r.error) { $("cmpHelp").textContent = r.error; return; }
-    CMP.list = r.copias || []; CMP.saved = r.salvas || [];
-    const keep = $("cmpSel").value;
-    $("cmpSel").innerHTML = CMP.list.length ? CMP.list.map((c) => '<option value="' + c.id + '">' + esc(c.de + " → " + c.para + " · " + (c.parte || "") + " · " + dt(c.em)) + "</option>").join("")
-      : '<option value="">Nenhuma configuração copiada ainda</option>';
-    if (keep && CMP.list.some((c) => String(c.id) === keep)) $("cmpSel").value = keep;
-    $("cmpGo").disabled = !CMP.list.length;
-    table("cmpSaved", ["Salva em", "Origem", "Copiou", "Texto para IA"], CMP.saved.map((s) => [esc(dt(s.em)),
-      esc(s.x.nome || "") + "<small>" + (s.x.trades || 0) + " trades · " + f(s.x.pnl_sol || 0, 4) + " SOL</small>",
-      esc(s.y.nome || "") + "<small>" + (s.y.trades || 0) + " trades · " + f(s.y.pnl_sol || 0, 4) + " SOL</small>",
-      '<button class="btn sm" data-cmptxt="' + s.id + '">Copiar texto</button>']), "Nenhuma análise salva ainda.");
-  }
-  async function runCompare() {
-    const id = $("cmpSel").value; if (!id) return;
-    $("cmpGo").disabled = true; $("cmpHelp").textContent = "Analisando…";
-    const r = await BB.api("/api/pump/compare/" + encodeURIComponent(id)); $("cmpGo").disabled = false;
-    if (r.error) { $("cmpHelp").textContent = r.error; return; }
-    CMP.cur = r; const x = r.x, y = r.y, pc = (v) => v == null ? "–" : f(v * 100, 0) + "%";
-    $("cmpHelp").textContent = "Desde " + dt(r.desde) + " · " + (r.parte || "") + " · " + r.opcoes + " opções copiadas";
-    kpis("cxK", [[esc(x.nome) + " (origem)", sg(x.pnl_sol), x.trades + " trades · acerto " + pc(x.acerto)], [esc(y.nome) + " (copiou)", sg(y.pnl_sol), y.trades + " trades · acerto " + pc(y.acerto)],
-      ["Diferença", sg((y.pnl_sol || 0) - (x.pnl_sol || 0)), "copiou − origem"], ["Tokens em comum", String(r.comum.length), r.so_x.length + " só na origem · " + r.so_y.length + " só na cópia"]]);
-    $("cmpConc").innerHTML = (r.conclusoes || []).map((c) => "<p>" + esc(c) + "</p>").join("") || '<p class="muted">Sem conclusões ainda.</p>';
-    const ori = (o) => (o.por_origem || []).map((g) => [esc(g.nome), String(g.trades), g.acerto == null ? "–" : f(g.acerto * 100, 0) + "%", sg(g.pnl_sol)]);
-    $("cmpXo").textContent = x.nome + " por origem"; $("cmpYo").textContent = y.nome + " por origem";
-    table("cmpXOri", ["Origem", "Trades", "Acerto", "Resultado"], ori(x), "Nenhum trade depois da cópia.");
-    table("cmpYOri", ["Origem", "Trades", "Acerto", "Resultado"], ori(y), "Nenhum trade depois da cópia.");
-    table("cmpCom", ["Token", x.nome, y.nome, "Atraso de " + esc(y.nome), "Motivo (" + esc(x.nome) + ")", "Motivo (" + esc(y.nome) + ")"], r.comum.map((c) => [pfM(c.mint, c.token), sg(c.pnl_x), sg(c.pnl_y),
-      c.atraso_s == null ? "–" : (c.atraso_s > 0 ? "+" : "") + hms(Math.abs(c.atraso_s)).replace(/^/, c.atraso_s < 0 ? "−" : ""), esc(c.motivo_x), esc(c.motivo_y)]), "Nenhum token em comum ainda.");
-    $("cmpOxH").textContent = "Só com " + x.nome + " (não aconteceu com " + y.nome + ")"; $("cmpOyH").textContent = "Só com " + y.nome + " (não aconteceu com " + x.nome + ")";
-    const only = (L) => L.map((g) => [pfM(g.mint, g.token), String(g.trades), sg(g.pnl_sol), esc((g.motivos || []).join("; "))]);
-    table("cmpOx", ["Token", "Trades", "Resultado", "Motivo da saída"], only(r.so_x), "Nada.");
-    table("cmpOy", ["Token", "Trades", "Resultado", "Motivo da saída"], only(r.so_y), "Nada.");
-    $("cmpDrift").textContent = "Opções que mudaram depois da cópia: " + x.nome + " " + r.drift_x.length + " · " + y.nome + " " + r.drift_y.length;
-    $("cmpOut").hidden = false;
-  }
-  async function copyText(txt) {
-    try { await navigator.clipboard.writeText(txt); toast("Texto copiado. Cole na IA que você usa."); }
-    catch (e) { const w = window.open("", "_blank"); if (w) { w.document.body.innerText = txt; } else toast("Não consegui copiar."); }
-  }
   async function loadOffers() {
     let r; try { r = await BB.api("/api/pump/config/offers"); } catch (e) { return; }
     const of = (r && r.offers) || [], bar = $("offerBar");
@@ -632,38 +527,6 @@
   }
   // 0.32.4 (pedido do dono, 28/10): "Copiar igual" — carteiras do leaderboard da pump.fun coladas à mão
   let EQ = null, EQ_W = "", EQ_D = "";
-  async function openEqDetail() {
-    $("eqDT").textContent = "Acompanhar " + EQ_D.slice(0, 4) + "…" + EQ_D.slice(-4); $("eqDS").textContent = "carregando…"; $("eqD").hidden = false;
-    const r = await BB.api("/api/pump/copy-equal/wallet/" + encodeURIComponent(EQ_D)); if (r.error) { $("eqDS").textContent = r.error; return; }
-    const modo = !r.ligado || r.modo === "off" ? "parada" : r.modo === "both" ? "copiando na FICTÍCIA e na REAL" : "copiando na FICTÍCIA";
-    $("eqDS").textContent = modo + " · última atividade: " + (r.ultima_atividade ? dt(r.ultima_atividade) : "nenhuma vista") + (r.online ? " (online)" : "");
-    const aviso = !r.monitor_ok ? '<div class="decbox bad"><b>O monitor da Solana está fora:</b> ' + esc(r.monitor_erro || "sem conexão") + ". Enquanto ele não voltar, as compras desta carteira não chegam e nada é copiado (precisa do RPC próprio no Portainer).</div>"
-      : !r.ouvindo ? '<div class="decbox bad"><b>Esta carteira não está sendo ouvida.</b> Clique em Copiar para ela entrar na lista.</div>'
-      : '<div class="decbox ok">O monitor está ouvindo esta carteira. Cada compra ou venda dela aparece abaixo em segundos.</div>';
-    $("eqDB").innerHTML = aviso + '<p class="muted small"><a href="https://solscan.io/account/' + encodeURIComponent(r.wallet) + '" target="_blank" rel="noopener">Ver a carteira no Solscan</a> (o que ela fez de verdade, para comparar)</p>' +
-      "<h3>Posições abertas</h3><div class=\"tbl-wrap\"><table id=\"eqDA\" class=\"daytbl\"></table></div>" +
-      "<h3>O que ela fez e o que o robô fez (24 h)</h3><div class=\"tbl-wrap\"><table id=\"eqDE\" class=\"daytbl\"></table></div>" +
-      "<h3>Fechadas</h3><div class=\"tbl-wrap\"><table id=\"eqDF\" class=\"daytbl\"></table></div>";
-    table("eqDA", ["Aberta", "Token", "Carteira", "Investido", "Agora"], (r.abertas || []).map((p) => [dt(p.aberta_em), pfM(p.mint, p.token), p.real ? '<span class="tag real">REAL</span>' : '<span class="tag">FICTÍCIA</span>', s4(p.investido) + " SOL", p.agora_pct == null ? "–" : pc(p.agora_pct)]), "Nenhuma posição aberta desta carteira.");
-    table("eqDE", ["Quando", "Ação", "Token", "SOL dela", "Motivo"], (r.eventos || []).map((x) => [dt(x.em), esc(x.acao || ""), x.mint ? pfM(x.mint, x.token) : esc(x.token || "–"), x.sol == null ? "–" : s4(x.sol), '<span class="wrapcell">' + esc(x.motivo || "") + "</span>"]),
-      r.monitor_ok ? "Nenhuma compra ou venda desta carteira vista nas últimas 24 h." : "Nada visto: o monitor está fora.");
-    table("eqDF", ["Fechou", "Token", "Carteira", "Resultado", "Tempo", "Saída"], (r.fechadas || []).map((x) => [dt(x.fechou_em), pfM(x.mint, x.token), x.real ? '<span class="tag real">REAL</span>' : '<span class="tag">FICTÍCIA</span>', sg(x.pnl_sol) + "<small>" + pc(x.pnl_pct) + "</small>", x.hold_s == null ? "–" : hms(x.hold_s), '<span class="wrapcell">' + esc(x.motivo || "") + "</span>"]), "Nenhuma operação fechada ainda.");
-  }
-  async function loadEq() {
-    let r; try { r = await BB.api("/api/pump/copy-equal"); } catch (e) { return; }
-    if (!r || r.error) return;
-    EQ = r;
-    $("eqK").innerHTML = [["Modo", r.on ? '<span class="up">ON</span>' : '<span class="down">OFF</span>'], ["Carteiras", r.wallets.length + (r.on ? " · " + r.seguidas + " seguidas" : "")],
-      ["Posições abertas", r.abertas], ["Fechadas", r.fechadas], ["Resultado (fictícia)", sg(r.pnl_sol)]]
-      .map(([l, v]) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + "</div></div>").join("");
-    // 0.32.65 (pedido do dono): botão Copiar em cada carteira, pergunta fictícia ou REAL
-    const eqTag = (w) => !r.on || w.modo === "off" ? '<span class="tag loss">parado</span>' : w.modo === "both" || r.real ? '<span class="tag win">copiando · FICTÍCIA e REAL</span>' : '<span class="tag win">copiando · FICTÍCIA</span>';
-    table("eqTbl", ["Carteira", "Cópia", "Online", "Vistas 24 h", "Copiadas 24 h", "Abertas", "Fechadas", "Acerto", "Resultado", "Real", "Último motivo de não copiar"],
-      r.wallets.map((w) => [pfW(w.wallet), '<span class="nowrap">' + eqTag(w) + ' <button class="btn sm primary" data-eqc="' + esc(w.wallet) + '">' + (r.on && w.modo !== "off" ? "Mudar" : "Copiar") + '</button> <button class="btn sm" data-eqd="' + esc(w.wallet) + '">Acompanhar</button></span>', w.online ? '<span class="up">sim</span>' : '<span class="muted">não</span>', w.vistas_24h, w.copiadas_24h, w.abertas, w.fechadas,
-        w.fechadas ? f(w.ganhos / w.fechadas * 100, 0) + "%" : "–", sg(w.pnl_sol), w.pnl_real_sol ? sg(w.pnl_real_sol) : "–", '<span class="wrapcell">' + esc(w.ultimo_motivo || "–") + "</span>"]),
-      "Nenhuma carteira na lista.");
-    if (document.activeElement !== $("eqList")) $("eqList").value = r.wallets.map((w) => w.wallet).join("\n");
-  }
   function renderAllCfgCopy() {
     if (!$("allCfgCopy")) return;
     const h = copyHtml();
@@ -715,94 +578,10 @@
   }
   // 0.32.118: com a real ligada o ajuste só sugere; o clique manda só o id e o servidor refaz a conta
   let TUSUG = [];
-  function renderTuSug(r) {
-    TUSUG = r.sugestoes || [];
-    const val = (v) => (v === true ? "ligado" : v === false ? "desligado" : v == null ? "–" : String(v));
-    const muda = (x) => (x.mudancas || []).map((m) => esc(cfgLabel(m.opcao)) + ": " + esc(val(m.antes)) + " → " + esc(val(m.depois))).join("<br>") || "–";
-    const rows = TUSUG.map((x) => ['<button class="btn" data-tusug="' + esc(x.id) + '">Aplicar</button>', esc(x.nome), esc(x.alvo), esc(x.motivo), muda(x)]);
-    const vazio = r.real_on ? "Nenhuma sugestão agora: falta base nos fantasmas, ou uma regra ainda está em teste." : "Sem sugestões: com a real desligada o ajuste aplica sozinho.";
-    ["tuSug", "bgTu"].forEach((id) => { if ($(id)) table(id, ["", "Sugestão", "Vale para", "Por quê", "O que muda"], rows, vazio); });
-  }
-  async function loadTuneBase() { const r = await BB.api("/api/pump/tune", { quiet: true }); if (!r.error) renderTuSug(r); }
-  async function loadTune() {
-    const r = await BB.api("/api/pump/tune");
-    if (r.error) return;
-    renderTuSug(r);
-    const ru = r.rules || {};
-    $("tuSub").textContent = (r.on ? "LIGADO" : "DESLIGADO") + (r.real_on ? " · com a real ligada nada muda sozinho: use as sugestões" : "") + " · última volta " + (r.last_run ? dt(r.last_run) : "ainda não rodou (roda a cada 6 h)") +
-      (r.testing ? " · em teste: " + (r.testing.nome || "") + " desde " + dt(r.testing.desde) : " · nenhuma regra em teste") + " · precisa de " + ru.min_trades + " trades e " + ru.min_days + " dias de fantasmas";
-    const AC = { aplicou: "win", manteve: "win", desfez: "loss", pausou: "pause" };
-    table("tuLog", ["Quando", "O quê", "Decisão", "Por quê"], (r.log || []).map((x) => [dt(x.em), x.tipo === "saida" ? "saída das cópias" : x.tipo === "saida_auto" ? "saída das automáticas" : "trader", '<span class="tag ' + (AC[x.acao] || "neutral") + '">' + esc(x.acao) + "</span>", esc(x.motivo || "")]),
-      "Nenhuma mudança ainda: a primeira sai quando as Estratégias fantasma tiverem base (30 trades e 2 dias) ou quando um trader repetir prejuízo.");
-  }
-  async function loadReports() {
-    loadTune();
-    const rm = realMode(), r = await BB.api("/api/pump/reports?days=" + REP_DAYS + "&real=" + (rm ? 1 : 0));
-    if (r.error) { toast(r.error); return; }
-    REP_AT = Date.now(); REP_MODE = rm;
-    const t = r.total || {}, fp = r.fee_parts || {}, pctW = (x) => (x == null ? "–" : f(x * 100, 0) + "%");
-    kpis("repKpis", [["Resultado", sg(t.pnl_sol), t.trades + " trades fechados", "pnl"], ["Taxa de acerto", pctW(t.win_rate), (t.wins || 0) + " ganhos", "hit"],
-      ["Média por trade", sg(t.avg_pnl_sol), "investido " + s4(t.invested_sol) + " SOL", "tr"],
-      ["Atraso médio das cópias", t.avg_lag_s == null ? "–" : f(t.avg_lag_s, 1) + "<small> s</small>", "do trade do trader até a sua cópia", "mon"],
-      ["Taxas pagas", s4(t.fees_sol) + "<small> SOL</small>", "pump.fun " + s4(fp.platform) + " · PumpPortal " + s4(fp.portal) + " · rede " + s4(fp.network), "wallet"]]);
-    const ST2 = { copiando: '<span class="tag win">copiando</span>', pausado: '<span class="tag pause">pausado</span>', fora: '<span class="tag neutral">fora</span>' };
-    table("repTr", ["Trader", "Situação", "Trades", "Acerto", "Resultado p/ você", "Média", "Taxas", "Segurou (média)", "Último"], (r.traders || []).map((x) => [pfW(x.wallet, x), ST2[x.status] || "", String(x.trades), pctW(x.win_rate), "<b>" + sg(x.pnl_sol) + "</b>", sg(x.avg_pnl_sol), s4(x.fees_sol), hms(x.avg_hold_s), dt(x.last)]), "Nenhum trade fechado no período.");
-    table("repEx", ["Motivo", "Trades", "Acerto", "Resultado", "Média"], (r.exits || []).map((x) => [esc(x.reason), String(x.trades), pctW(x.win_rate), sg(x.pnl_sol), sg(x.avg_pnl_sol)]), "Nenhum trade fechado no período.");
-    $("repSkSub").textContent = "quantas cópias cada filtro barrou · " + r.skips_seen + " nos últimos " + r.feed_kept + " eventos guardados";
-    table("repSk", ["Motivo", "Vezes"], (r.skips || []).map((x) => [esc(x.reason), String(x.count)]), "Nenhuma cópia barrada no período.");
-    table("repDay", ["Dia", "Trades", "Acerto", "Resultado", "Taxas"], (r.days_list || []).map((x) => [esc(x.day.split("-").reverse().join("/")), String(x.trades), pctW(x.win_rate), sg(x.pnl_sol), s4(x.fees_sol)]), "Nenhum trade fechado no período.");
-    const wi = r.whatif || {}, cu = r.custo || {};
-    $("repWiSub").textContent = wi.trades ? "estimativa com " + wi.trades + " trades · resultado real no período: " + s4(wi.real_sol) + " SOL · quando o trade passou pelo alvo e pelo stop, conta o stop" : "ainda sem trades com o dado (a partir da 0.18.0)";
-    table("repWi", ["Regra", "Resultado estimado", "Diferença p/ o real"], wi.trades ? (wi.rows || []).map((x) => [esc(x.regra), sg(x.pnl_sol), sg(x.diff_sol)]) : [], "");
-    kpis("repCusto", [["Entrada mais cara que o trader", cu.entry_worse_pct == null ? "–" : "+" + f(cu.entry_worse_pct, 1) + "%", "média de " + (cu.with_px || 0) + " trades (atraso + slippage)", "mon"],
-      ["Taxas", cu.fees_pct == null ? "–" : f(cu.fees_pct, 1) + "%", "do valor investido · " + s4(cu.fees_sol) + " SOL", "wallet"],
-      ["Antes × depois das taxas", sg(cu.gross_sol), "líquido: " + s4(cu.net_sol) + " SOL", "pnl"]]);
-    const au = r.autopsy || {};
-    $("autSub").textContent = (au.losses || 0) + " trades no prejuízo no período · " + s4(au.lost_sol || 0) + " SOL · as causas do dia ficam guardadas no banco para o aprendizado";
-    kpis("autK", (au.causes || []).slice(0, 4).map((c) => [c.nome, sg(c.perdido_sol), c.trades + " trades", "pos"]));
-    table("autCause", ["Causa", "Trades", "Perdido", "Correção recomendada"], (au.causes || []).map((c) => [esc(c.nome), String(c.trades), sg(c.perdido_sol), esc(c.correcao)]), "Nenhum trade no prejuízo no período.");
-    table("autTr", ["Trader", "Trades", "Acerto", "Resultado", "Segura (média)", "Causa principal", "O que fazer"], (au.traders || []).map((x) => [pfW(x.wallet, x), String(x.trades), f(x.acerto * 100, 0) + "%", sg(x.pnl_sol), hms(x.hold_s), esc(x.causa_nome), esc(x.recomendacao)]), "Nenhum trader no vermelho.");
-    table("autTrades", ["Fechou", "Token", "Trader", "Resultado", "Melhor momento", "Segurou", "Motivo", "Causa"], (au.trades || []).map((x) => [dt(x.closed_at), pfM(x.mint || "", x.symbol), pfW(x.wallet || ""),
-      sg(x.pnl_sol) + (x.pnl_pct == null ? "" : "<small>" + f(x.pnl_pct, 1) + "%</small>"), x.best_pct == null ? "–" : (x.best_pct > 0 ? "+" : "") + f(x.best_pct, 1) + "%", hms(x.hold_s), esc(x.reason || ""), '<span class="tag loss">' + esc(x.causa_nome) + "</span>"]), "Nenhum.");
-    table("repScore", ["Nota", "Trades", "Acerto", "Resultado", "Média por trade"], (r.by_score || []).map((x) => [esc(x.faixa), String(x.trades), pctW(x.win_rate), sg(x.pnl_sol), sg(x.avg_pnl_sol)]), "");
-    const m = r.mesa || {}, pc = (v) => (v == null ? "–" : '<span class="' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + (v > 0 ? "+" : "") + f(v, 1) + "%</span>");
-    if (!m.trades) { $("repMesa").innerHTML = '<p class="muted">Ainda sem trades fechados com esse dado (começa a contar a partir da 0.18.0).</p>'; $("repMesaEx").innerHTML = ""; return; }
-    kpis("repMesa", [["Melhor momento (média)", pc(m.avg_best_pct), "o máximo que as posições chegaram a ganhar", "pnl"], ["Fechou em (média)", pc(m.avg_final_pct), "pior momento médio " + f(m.avg_worst_pct, 1) + "%", "tr"],
-      ["Ficou na mesa", pc(m.avg_left_pct), "diferença média entre o melhor momento e a saída", "mon"],
-      ["Devolveu o lucro", String(m.gave_back), "chegaram a +30% ou mais e fecharam no zero ou pior", "hit"],
-      ["Stop depois de ganhar", m.stops_were_up + " de " + m.stops, "stops de perda que antes estavam +10% ou mais", "pos"]]);
-    table("repMesaEx", ["Motivo de saída", "Trades", "Melhor momento (média)", "Fechou em (média)"], (m.exits || []).map((x) => [esc(x.reason), String(x.trades), pc(x.avg_best_pct), pc(x.avg_final_pct)]), "");
-  }
 
   // ------------------------------------------------------------------ estratégias fantasma (/api/pump/ghosts, 0.18.0)
   // ------------------------------------------------------------------ maiores traders (/api/pump/elite, 0.31.2)
   let EL_T = null, EL = null, EL_TAB = "lucro";
-  function renderEliteTraders() {
-    const r = EL || {}, rec = new Set(r.recommended || []), fol = new Set(r.followed || []), stu = new Set(r.studying || []);
-    let rows = (r.traders || []).slice();
-    const by = { lucro: (x) => -(x.realized_usd || 0), acerto: (x) => -(x.winrate || 0), top80: (x) => -(x.realized_usd || 0),
-      saldo: (x) => -((x.balance || {}).usd || 0), idade: (x) => -((x.age || {}).age_days || 0) };
-    if (EL_TAB === "top80") rows = rows.filter((x) => rec.has(x.wallet));
-    rows.sort((a, b) => by[EL_TAB](a) - by[EL_TAB](b));
-    const age = (a) => !a || a.age_days == null ? '<span class="muted">…</span>' : (a.more ? "+" : "") + f(a.age_days, a.age_days < 10 ? 1 : 0) + " dias";
-    table("elTr", ["#", "Trader", "Acerto", "Lucro (ranking)", "Trades", "Saldo (SOL+USD)", "Idade da carteira", "Dias ativos", "Última ação", ""], rows.map((x, i) => [String(i + 1),
-      pfW(x.wallet, x) + (x.name ? " <b>" + esc(x.name) + "</b>" : "") + (x.twitter ? ' <a href="' + esc(x.twitter) + '" target="_blank" rel="noopener">X</a>' : "") + (rec.has(x.wallet) ? ' <span class="tag win">80%+</span>' : "") + (x.bot ? ' <span class="tag loss" title="' + esc(x.bot) + '">robô</span>' : ""),
-      x.winrate == null ? "–" : '<b class="' + (x.winrate >= 80 ? "up" : "") + '">' + f(x.winrate, 0) + "%</b>", x.realized_usd == null ? "–" : "$" + f(x.realized_usd, 0), x.trades == null ? "–" : f(x.trades, 0),
-      x.balance ? "$" + f(x.balance.usd, 0) + "<small>" + f(x.balance.sol, 1) + " SOL</small>" : '<span class="muted">…</span>', age(x.age), x.days_active == null ? "–" : String(x.days_active),
-      x.last ? (x.last.kind === "buy" ? "comprou " : "vendeu ") + esc(x.last.symbol || x.last.mint.slice(0, 6)) + "<small>" + dt(x.last.t * 1000) + "</small>" : "–",
-      (fol.has(x.wallet) ? '<span class="tag win">copiando</span> ' : '<button class="btn sm" data-stc="' + esc(x.wallet) + '">Copiar</button> ') +
-      (stu.has(x.wallet) ? '<span class="tag sim">em estudo</span>' : '<button class="btn sm" data-elst="' + esc(x.wallet) + '" data-name="' + esc(x.name || "") + '">Estudar</button>')]),
-      EL_TAB === "top80" ? "Nenhum dos maiores traders tem 80%+ de acerto com 100+ trades agora." : "Sem ranking ainda.");
-  }
-  document.addEventListener("click", async (e) => {
-    const b = e.target.closest("#elTabs button");
-    if (b) { EL_TAB = b.dataset.el; document.querySelectorAll("#elTabs button").forEach((x) => x.classList.toggle("on", x === b)); renderEliteTraders(); return; }
-    const t = e.target;
-    if (t.dataset && t.dataset.elst) {
-      const r = await BB.api("/api/pump/study", { body: { wallet: t.dataset.elst, action: "add", apelido: (t.dataset.name || "").slice(0, 40) } });
-      toast(r.error ? "Não adicionou: " + r.error : "Carteira em estudo: veja em Carteiras em estudo se compensa copiar."); loadElite();
-    }
-  });
   const svgEsc = (s) => esc(String(s));
   // linha do lucro acumulado: uma série, com ponto e valor no fim e dica (title) em cada ponto
   function lineChart(pts) {
@@ -813,15 +592,6 @@
     return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Lucro acumulado das compras automáticas"><line class="ax" x1="' + P + '" x2="' + (W - P) + '" y1="' + sy(0) + '" y2="' + sy(0) + '"/><text x="2" y="' + (sy(0) + 4) + '">0</text>' +
       '<path class="' + (last.v >= 0 ? "ln" : "lnd") + '" d="' + d + '"/>' + pts.map((p) => '<circle class="hit" cx="' + sx(p.t) + '" cy="' + sy(p.v) + '" r="9"><title>' + svgEsc(dt(p.t) + " · " + (p.label || "") + " · acumulado " + (p.v > 0 ? "+" : "") + p.v.toFixed(4) + " SOL") + "</title></circle>").join("") +
       '<circle class="dot" cx="' + sx(last.t) + '" cy="' + sy(last.v) + '" r="4"/><text x="' + Math.min(sx(last.t) + 6, W - 70) + '" y="' + (sy(last.v) - 8) + '">' + (last.v > 0 ? "+" : "") + last.v.toFixed(4) + " SOL</text></svg>";
-  }
-  // barras horizontais (resultado médio em 60 min por trader): positivo verde, negativo vermelho, valor escrito
-  function barChart(rows) {
-    if (!rows.length) return '<p class="muted">Aparece quando houver sinais encerrados.</p>';
-    const W = 640, row = 26, H = rows.length * row + 10, mx = Math.max(1, ...rows.map((r) => Math.abs(r.v))), mid = 260, half = (W - mid - 70) / 2, c = mid + half;
-    return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Resultado médio em 60 minutos por trader"><line class="ax" x1="' + c + '" x2="' + c + '" y1="0" y2="' + H + '"/>' + rows.map((r, i) => {
-      const y = 5 + i * row, w = Math.max(2, Math.abs(r.v) / mx * half), x = r.v >= 0 ? c : c - w;
-      return '<g class="tipg"><text x="0" y="' + (y + 15) + '">' + svgEsc(r.label.slice(0, 30)) + '</text><rect class="' + (r.v >= 0 ? "bup" : "bdn") + '" x="' + x + '" y="' + (y + 4) + '" width="' + w + '" height="14" rx="3"><title>' + svgEsc(r.label + ": " + (r.v > 0 ? "+" : "") + r.v.toFixed(1) + "% em média · " + r.n + " sinais") + '</title></rect><text x="' + (W - 60) + '" y="' + (y + 15) + '">' + (r.v > 0 ? "+" : "") + r.v.toFixed(0) + "%</text></g>";
-    }).join("") + "</svg>";
   }
   // ------------------------------------------------------------------ relatório do dia (/api/pump/daily, 0.31.5, só admin)
   let DAY = "", DAY_T = null, DAY_MODE = null;
@@ -867,39 +637,10 @@
     table("dayTr", ["Entrada", "Saída", "Duração", "Token", "Origem", "Resultado", "Melhor momento", "Motivo"], (rep.trades_list || []).slice().reverse().map((x) => [esc(x.entrada), esc(x.saida), hms(x.duracao_s),
       pfM(x.mint || "", x.token), esc(x.origem), sg(x.pnl_sol) + (x.pnl_pct == null ? "" : "<small>" + (x.pnl_pct > 0 ? "+" : "") + f(x.pnl_pct, 1) + "%</small>"),
       x.melhor_pct == null ? "–" : (x.melhor_pct > 0 ? "+" : "") + f(x.melhor_pct, 1) + "%", esc(x.motivo || "")]), "Nenhum trade fechado neste dia.");
-    const L = r.study || {};
-    $("learnCard").hidden = false; $("lrnChartCard").hidden = false;
-    $("lrnSub").textContent = (RL ? "carteira REAL · " : "") + (L.days || 0) + " dias guardados · " + (L.positive_days || 0) + " no lucro · todos juntos para estudar o que se repete";
-    kpis("lrnK", [["Resultado somado", sg(L.pnl_sol), (L.days || 0) + " dias", "pnl"], ["Dias no lucro", (L.positive_days || 0) + " de " + (L.days || 0), "", "hit"],
-      ["Melhor dia", L.best ? esc(L.best.split("-").reverse().join("/")) : "–", "", "tr"], ["Pior dia", L.worst ? esc(L.worst.split("-").reverse().join("/")) : "–", "", "pos"]]);
-    let accD = 0;
-    $("lrnChartSub").textContent = (RL ? "carteira REAL · " : "carteira fictícia · ") + (L.days || 0) + " dias guardados";
-    $("lrnChart").innerHTML = lineChart((L.series || []).map((d) => { accD += d.pnl_sol || 0; return { t: new Date(d.dia + "T23:59:59Z").getTime(), v: accD, label: d.dia.split("-").reverse().join("/") + " " + (d.pnl_sol > 0 ? "+" : "") + s4(d.pnl_sol) + " SOL no dia" }; }));
-    $("lrnSug").innerHTML = (L.suggestions || []).map((s) => '<p><span class="tag ' + (s.area === "info" ? "neutral" : s.area === "repetido" ? "loss" : "sim") + '">' + esc(s.area) + "</span> " + esc(s.texto) + (s.base ? ' <span class="muted">(base: ' + s.base + ")</span>" : "") + "</p>").join("");
-    table("lrnRec", ["Problema", "Dias", "Último"], (L.recurring || []).map((x) => [esc(x.titulo), String(x.dias), esc((x.ultimo || "").split("-").reverse().join("/"))]), "Nada se repetiu ainda.");
-    table("lrnOri", ["Origem", "Dias", "Dias no lucro", "Trades", "Resultado"], (L.origins || []).map((x) => [esc(x.nome), String(x.dias), String(x.dias_positivos), String(x.trades), sg(x.pnl_sol)]), "Sem dias guardados.");
-    table("lrnDays", ["Dia", "Resultado", "Trades", "Acerto", "Saldo no fim"], (L.series || []).slice().reverse().map((d) => [esc(d.dia.split("-").reverse().join("/")), sg(d.pnl_sol), String(d.trades || 0), d.acerto == null ? "–" : f(d.acerto * 100, 0) + "%", d.equity_end == null ? "–" : s4(d.equity_end) + " SOL"]), "Sem dias guardados.");
   }
   document.addEventListener("change", (e) => { if (e.target.id === "daySel") { DAY = e.target.value; loadDaily(); } });
 
   let STP80 = 1, STP_T = null;
-  async function loadSteps() {
-    clearTimeout(STP_T); STP_T = setTimeout(() => { if (VIEW === "elite") loadSteps(); }, 5000);
-    const r = await BB.api("/api/pump/elite/steps?only80=" + STP80);
-    if (r.error) return;
-    $("stpFol").textContent = (r.following || []).length + " de " + (r.recommended || []).length + " sugeridos sendo copiados agora";
-    const act = (x) => {
-      const a = x.bot_action || "";
-      if (!a) return '<span class="muted">' + (x.kind === "buy" ? "não visto pelo robô" : "–") + "</span>";
-      const cls = /não copiou|falhou|robô|não chegou/.test(a) ? "loss" : /aguardando|segurando/.test(a) ? "pause" : "win";
-      return '<span class="tag ' + cls + '">' + esc(a) + "</span>" + (x.bot_reason ? "<small>" + esc(x.bot_reason) + "</small>" : "");
-    };
-    const posi = (p) => !p ? "–" : p.open ? '<span class="tag sim">aberta</span> ' + (p.chg_pct == null ? "" : '<span class="' + (p.chg_pct >= 0 ? "up" : "down") + '">' + (p.chg_pct > 0 ? "+" : "") + f(p.chg_pct, 1) + "%</span>")
-      : '<span class="tag neutral">fechada</span> ' + sg(p.pnl_sol) + (p.reason ? "<small>" + esc(p.reason) + "</small>" : "");
-    table("stpTbl", ["Quando", "Trader", "Fez", "Token", "SOL", "O robô", "Sua posição"], (r.steps || []).map((x) => [dt(x.t * 1000), esc(x.name),
-      x.kind === "buy" ? '<span class="tag buy">Compra</span>' : '<span class="tag loss">Venda</span>', pfM(x.mint, x.symbol), s4(x.sol), act(x), posi(x.position)]),
-      STP80 ? "Nenhum passo dos sugeridos (80%+) desde que o servidor ligou." : "Nenhum passo dos maiores traders desde que o servidor ligou.");
-  }
   // 0.32.276: link "Top traders → Laboratório" abre a tela já na aba certa
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("[data-gotrt]");
@@ -907,39 +648,6 @@
     TRT = a.dataset.gotrt;
     try { localStorage.setItem("pf_trt", TRT); } catch (er) { /* */ }
   }, true);
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("#stpTabs button"); if (!b) return;
-    STP80 = +b.dataset.stp80; document.querySelectorAll("#stpTabs button").forEach((x) => x.classList.toggle("on", x === b)); loadSteps();
-  });
-  async function loadElite() {
-    clearTimeout(EL_T); EL_T = setTimeout(() => { if (VIEW === "elite") loadElite(); }, 20000);
-    const r = await BB.api("/api/pump/elite");
-    if (r.error) { toast(r.error); return; }
-    const st = r.study || {}, a = st.all || {}, au = r.auto || {}, per = (au.summary || {}).period || {}, pct = (v) => (v == null ? "–" : (v > 0 ? "+" : "") + f(v, 0) + "%");
-    $("elSub").textContent = (r.traders || []).length ? (r.traders || []).length + " maiores traders seguidos · atualiza a cada 20 s" : (r.has_key ? "esperando o ranking da Solana Tracker carregar" : "sem chave da Solana Tracker: cole a sua em Carteiras → Chaves (ou o admin configura a do sistema)");
-    kpis("elKpis", [["Traders seguidos", String((r.traders || []).length), "os maiores por lucro realizado", "usr"], ["Sinais abertos", String((r.open || []).length), "acompanhados por 60 min", "mon"],
-      ["Sinais estudados", String(st.signals || 0), a.n ? "pico médio " + pct(a.avg_peak) + " · fim " + pct(a.avg_60) : "aparecem depois de 60 min", "tr"],
-      ["Compra automática", r.settings_on ? "ligada" : "desligada", "resultado: " + s4(per.pnl_sol || 0) + " SOL", "pnl"]]);
-    kpis("elResK", [["Lucro acumulado", sg(per.pnl_sol || 0), (per.closed || 0) + " operações fechadas", "pnl"], ["Acerto", per.win_rate == null ? "–" : f(per.win_rate * 100, 0) + "%", "depois das taxas", "hit"],
-      ["Fator de lucro", per.profit_factor == null ? "–" : f(per.profit_factor, 2), "ganhos ÷ perdas (acima de 1,3 é bom)", "tr"]]);
-    const closed = (au.items || []).filter((x) => !x.open && x.saida_em).sort((x, y) => new Date(x.saida_em) - new Date(y.saida_em));
-    let acc = 0;
-    $("elChart").innerHTML = lineChart(closed.map((x) => { acc += x.pnl_sol || 0; return { t: new Date(x.saida_em).getTime(), v: acc, label: (x.symbol || "") + " " + (x.pnl_sol > 0 ? "+" : "") + s4(x.pnl_sol) }; }));
-    table("elOps", ["Token", "Entrou", "Situação", "Resultado", "Saiu", "Por que saiu", "Duração"], (au.items || []).slice(0, 30).map((x) => [pfM(x.mint, x.symbol), dt(x.entrada_em) + "<small>" + s4(x.sol_in) + " SOL</small>",
-      x.open ? '<span class="tag sim">aberta</span>' : '<span class="tag neutral">fechada</span>', x.pnl_sol == null ? (x.pnl_pct == null ? "–" : pct(x.pnl_pct)) : sg(x.pnl_sol) + "<small>" + pct(x.pnl_pct) + "</small>", dt(x.saida_em), esc(x.motivo_saida || ""), hms(x.duration_s)]), "Nenhuma compra automática ainda.");
-    const buy = (m, s) => '<button class="btn sm primary" data-buy="' + esc(m) + '" data-sym="' + esc(s || "") + '">Comprar</button>';
-    table("elOpen", ["Token", "Sinal", "Traders", "SOL deles", "Desde", "Agora", "Pico", ""], (r.open || []).map((s) => [pfM(s.mint, s.symbol), esc(s.reason), esc((s.names || []).join(", ")), s4(s.sol), dt(s.created_at), pct(s.now_pct), pct(s.peak_pct), buy(s.mint, s.symbol)]), "Nenhum sinal agora.");
-    $("elSug").innerHTML = (r.suggestions || []).map((s) => '<p><span class="tag ' + (s.tipo === "info" ? "neutral" : "sim") + '">' + esc(s.tipo) + "</span> " + esc(s.texto) + (s.base ? ' <span class="muted">(base: ' + s.base + ")</span>" : "") + "</p>").join("");
-    $("elStSub").textContent = "o que aconteceu em 60 min depois de cada sinal · " + (st.signals || 0) + " sinais encerrados";
-    kpis("elStK", [["Chegaram a +30%", a.n ? f(a.hit30_pct, 0) + "%" : "–", "em algum momento dos 60 min", "hit"], ["Caíram 30% ou mais", a.n ? f(a.dump30_pct, 0) + "%" : "–", "em algum momento", "pos"], ["Pico médio", pct(a.avg_peak), "maior alta depois do sinal", "pnl"], ["Fim (60 min)", pct(a.avg_60), "onde estava depois de 1 hora", "tr"]]);
-    table("elByN", ["Traders no token", "Sinais", "Chegou a +30%", "Caiu 30%+", "Fim (60 min)"], ["1", "2", "3+"].map((k) => { const b = (st.by_n || {})[k] || {}; return [k, String(b.n || 0), b.n ? f(b.hit30_pct, 0) + "%" : "–", b.n ? f(b.dump30_pct, 0) + "%" : "–", pct(b.avg_60)]; }), "");
-    const trs = (st.traders || []).filter((x) => x.n >= 1).slice(0, 12);
-    $("elBars").innerHTML = barChart(trs.map((x) => ({ label: x.name, v: x.avg_60 || 0, n: x.n })));
-    table("elTrSt", ["Trader", "Sinais", "Chegou a +30%", "Caiu 30%+", "Pico médio", "Fim (60 min)", "Vende em até 5 min"], trs.map((x) => [esc(x.name), String(x.n), f(x.hit30_pct, 0) + "%", f(x.dump30_pct, 0) + "%", pct(x.avg_peak), pct(x.avg_60), f(x.sells_fast_pct, 0) + "%"]), "Sem sinais encerrados ainda.");
-    table("elFeed", ["Quando", "Trader", "Operação", "Token", "SOL"], (r.feed || []).slice(0, 40).map((x) => [dt(x.t * 1000), esc(x.name), x.kind === "buy" ? '<span class="tag buy">Compra</span>' : '<span class="tag loss">Venda</span>', pfM(x.mint, x.symbol), s4(x.sol)]), "Ainda nenhuma negociação vista desde que o servidor ligou.");
-    EL = r; renderEliteTraders();
-    table("elClosed", ["Token", "Traders", "Quando", "5 min", "15 min", "60 min", "Pico", "Queda máx."], (r.closed || []).map((s) => [pfM(s.mint, s.symbol), esc((s.names || []).join(", ")), dt(s.created_at), pct((s.marks || {})["5"]), pct((s.marks || {})["15"]), pct((s.marks || {})["60"]), pct(s.peak_pct), pct(s.low_pct)]), "Nenhum sinal encerrado ainda.");
-  }
 
   // ------------------------------------------------------------------ explorar (/api/pump/explore, 0.28.0)
   let EX = null, EX_TAB = "graduating", EX_T = null;
@@ -950,343 +658,19 @@
   };
   const isAutoCfg = (key) => key.startsWith("pump_ex_auto_") || key.startsWith("pump_ar_");
   const autoValue = (key, c) => Object.prototype.hasOwnProperty.call(EX_AUTO.values, key) ? EX_AUTO.values[key] : c[key];
-  const autoNum = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
-  const autoDate = (v) => v && Number.isFinite(new Date(v).getTime()) ? esc(dt(v)) : "n/d";
-  const autoRate = (v) => autoNum(v) == null ? "n/d" : f(v * 100, 1) + "%";
-  const autoFactor = (s) => s.profit_factor_unbounded ? "sem perdas" : autoNum(s.profit_factor) == null ? "n/d" : f(s.profit_factor, 2);
-  function autoControls() {
-    document.querySelectorAll('[data-view="explorar"] [data-cfg], [data-view="explorar"] [data-toggle], [data-auto-preset], [data-view="explorar"] [data-set]').forEach((el) => {
-      const key = el.dataset.cfg || el.dataset.toggle || el.dataset.set;
-      if (el.dataset.autoPreset || key && isAutoCfg(key)) el.disabled = EX_AUTO.saving || !D;
-    });
-  }
-  async function loadAutoTrades(force) {
-    if (EX_AUTO.busy) { if (force) EX_AUTO.pending = true; return; }
-    if (EX_AUTO.saving || !force && Date.now() - EX_AUTO.at < 10000) return;
-    EX_AUTO.busy = true; EX_AUTO.at = Date.now();
-    const revision = EX_AUTO.revision, days = EX_AUTO.days;
-    try {
-      const r = await BB.api("/api/pump/auto-trades?origem=explorar&days=" + days);
-      if (revision !== EX_AUTO.revision) { EX_AUTO.pending = true; return; }
-      if (!r.status || !Array.isArray(r.items)) { EX_AUTO.error = r.error || "resposta do histórico indisponível"; }
-      else { EX_AUTO.data = r; EX_AUTO.updatedAt = Date.now(); EX_AUTO.stale = false; EX_AUTO.error = ""; }
-    } catch (e) {
-      if (revision === EX_AUTO.revision) EX_AUTO.error = e.message || "falha de conexão";
-    } finally {
-      EX_AUTO.busy = false;
-      if (VIEW === "explorar") renderAutoTrades();
-      if (EX_AUTO.pending && !EX_AUTO.saving) { EX_AUTO.pending = false; if (VIEW === "explorar") loadAutoTrades(true); }
-    }
-  }
-  function renderAutoState() {
-    autoControls();
-    const c = cfg(), enabled = !!autoValue("pump_ex_auto_on", c), r = EX_AUTO.data, status = r && r.status || {};
-    const stale = !EX_AUTO.updatedAt || Date.now() - EX_AUTO.updatedAt > 30000;
-    let text, tone = "muted";
-    if (EX_AUTO.saving) text = "Salvando as opções das automáticas…";
-    else if (!D) text = "Carregando as entradas automáticas";
-    else if (!enabled) text = "Desligada · nenhuma nova entrada automática do Explorar. Posições abertas continuam protegidas.";
-    else if (EX_AUTO.error || stale) { text = "Estado aguardando atualização" + (EX_AUTO.error ? ": " + EX_AUTO.error : ".") + " As entradas dependem das travas do motor."; tone = "warn"; }
-    else if (status.paused || status.ready === false) {
-      text = "Pausada: " + (status.reason || "aguardando o histórico para operar com segurança"); tone = "warn";
-      if (autoNum(status.until) != null && status.until * 1000 > Date.now()) text += " · até " + new Date(status.until * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
-    } else { text = "Ativa · " + f(autoNum(status.open) || 0, 0) + " posições automáticas abertas · " + f(autoNum(status.entries_h) || 0, 0) + " entradas na última hora."; tone = "up"; }
-    $("exAutoState").className = "auto-state " + tone;
-    if (EX_AUTO.saving || !D) busy("exAutoState", EX_AUTO.saving ? "Salvando as opções das automáticas" : "Carregando as entradas automáticas");
-    else $("exAutoState").textContent = text;
-    const real = D && D.real || {};
-    $("exAutoMode").textContent = c.pump_auto_real && real.enabled && real.allowed
-      ? "A cópia REAL das automáticas já está ligada nos controles existentes. Cada operação REAL aparece identificada; os resumos abaixo usam só o simulado."
-      : "Modo simulado para estas entradas. Para considerar dinheiro real, primeiro acompanhe o critério do histórico abaixo.";
-    $("exAutoBoost").textContent = c.pump_manual_boost_on ? "Boost ON no token: vende todo o restante em +" + f(autoNum(c.pump_manual_boost_tp) == null ? 80 : c.pump_manual_boost_tp, 0) + "%. Usa a regra de Boost já configurada no botão Comprar." : "A saída por Boost está desligada na configuração existente do botão Comprar.";
-  }
-  function autoAfter(row, key) {
-    if (row.open) return key.replace("m", " min") + ": aguarda a saída";
-    const after = row.depois && typeof row.depois === "object" ? row.depois : {};
-    if (!Object.prototype.hasOwnProperty.call(after, key)) return key.replace("m", " min") + ": aguardando foto";
-    const v = autoNum(after[key]);
-    if (v == null) return key.replace("m", " min") + ": foto indisponível";
-    return key.replace("m", " min") + ": " + (v > 0 ? "subiu " : v < 0 ? "caiu " : "não variou ") + pc(v) + " depois que saiu";
-  }
-  function renderAutoTrades() {
-    renderAutoState();
-    const r = EX_AUTO.data, notice = $("exAutoReadiness");
-    document.querySelectorAll("[data-auto-days]").forEach((b) => { b.classList.toggle("on", +b.dataset.autoDays === EX_AUTO.days); b.setAttribute("aria-pressed", String(+b.dataset.autoDays === EX_AUTO.days)); });
-    if (!r) {
-      $("exAutoKpis").innerHTML = "";
-      if (EX_AUTO.error) $("exAutoTradesSub").textContent = "Não foi possível carregar: " + EX_AUTO.error; else busy("exAutoTradesSub", "Carregando as operações automáticas");
-      notice.textContent = "Ainda não recomendado para dinheiro real: aguardando o histórico das automáticas."; notice.className = "auto-readiness muted";
-      table("exAutoTrades", ["Token", "Entrou", "Situação", "Resultado", "Saiu", "Por que saiu", "Duração", "Melhor momento", "Depois que saiu"], [], EX_AUTO.error ? "Histórico indisponível. A tela tentará atualizar novamente." : BB.loader("Carregando as operações"));
-      return;
-    }
-    const sums = r.summary || {}, day = sums.day || {}, period = sums.period || {}, ready = r.readiness || {};
-    const stale = EX_AUTO.error || Date.now() - EX_AUTO.updatedAt > 30000;
-    $("exAutoTradesSub").textContent = "Explorar · últimos " + EX_AUTO.days + " dias · resumos só do simulado, após taxas · " + (stale ? "dados desatualizados: " + (EX_AUTO.error || "aguardando atualização") : r.error || "atualizado " + dt(EX_AUTO.updatedAt));
-    kpis("exAutoKpis", [["Hoje (UTC) · simulado", sg(autoNum(day.pnl_sol)), f(autoNum(day.closed) || 0, 0) + " operações fechadas", "pnl"],
-      ["Período · simulado", sg(autoNum(period.pnl_sol)), f(autoNum(period.closed) || 0, 0) + " operações fechadas em " + EX_AUTO.days + " dias", "tr"],
-      ["Acerto · simulado", autoRate(period.win_rate), "hoje: " + autoRate(day.win_rate), "hit"],
-      ["Fator de lucro · simulado", autoFactor(period), "hoje: " + autoFactor(day), "pnl"]]);
-    const readyText = ready.reason || "Ainda não recomendado para dinheiro real: histórico insuficiente.";
-    notice.textContent = (stale || r.error ? "Ainda não recomendado para dinheiro real: histórico incompleto ou desatualizado. " : "") + readyText + " · " + f(autoNum(ready.closed_sim) || 0, 0) + " fechadas em " + f(autoNum(ready.days_sim) || 0, 0) + " dias de simulado · acerto " + autoRate(ready.win_rate) + " · fator " + autoFactor(ready) + (ready.recommended && !stale && !r.error ? ". A execução real continua dependendo dos controles existentes." : "");
-    notice.className = "auto-readiness " + (ready.recommended && !stale && !r.error ? "up" : "warn");
-    // 0.31.19: ganhou × perdeu, pedido do dono ("mostrar trades que ganhou, que perdeu e a porcentagem")
-    // 0.31.39: a pedido do dono os ganhos acima de 20× continuam na conta (na 0.31.38 saíam); só aparecem marcados
-    const allClosed = r.items.filter((x) => !x.open && !x.real && autoNum(x.pnl_sol) != null), SUS = allClosed.filter((x) => x.suspeito);
-    const closed = allClosed, opn = r.items.filter((x) => x.open && !x.real);
-    $("exAutoSus").hidden = true;
-    $("exAutoSus").textContent = SUS.length ? SUS.length + (SUS.length === 1 ? " trade suspeito ficou" : " trades suspeitos ficaram") + " FORA da conta (" + SUS.map((x) => String(x.symbol || "") + " " + pc(autoNum(x.pnl_pct))).join(", ") + ", somando " + s4(SUS.reduce((a, x) => a + (autoNum(x.pnl_sol) || 0), 0)) + " SOL). Ganho acima de 20× num token da pump.fun quase sempre é preço lido errado; use o filtro Suspeitos para conferir." : "";
-    autoBlocks("exAutoWL", "exAutoEx", closed, opn);
-    const FL = EX_AUTO.filt || "all", rows = r.items.filter((x) => FL === "all" || (FL === "sus" ? !!x.suspeito : FL === "open" ? x.open : !x.open && (FL === "win" ? x.pnl_sol > 0 : x.pnl_sol <= 0)));
-    document.querySelectorAll("[data-auto-filt]").forEach((b) => b.classList.toggle("on", b.dataset.autoFilt === FL));
-    autoTable("exAutoTrades", rows, "Nenhuma operação automática do Explorar neste período. Começa desligada; ao ligar, só entra quando todos os filtros passam.");
-    renderRealAuto(r);
-  }
-  // 0.31.44 (pedido do dono): o mesmo quadro para a carteira REAL — só as linhas reais do Explorar, já com taxas
-  function renderRealAuto(r) {
-    const R = (r.items || []).filter((x) => x.real), closed = R.filter((x) => !x.open && autoNum(x.pnl_sol) != null), opn = R.filter((x) => x.open);
-    const today = new Date().toISOString().slice(0, 10), dayC = closed.filter((x) => x.saida_em && new Date(x.saida_em).toISOString().slice(0, 10) === today);
-    const st = (a) => { const g = a.reduce((s, x) => s + Math.max(0, x.pnl_sol), 0), l = -a.reduce((s, x) => s + Math.min(0, x.pnl_sol), 0);
-      return { pnl_sol: g - l, closed: a.length, win_rate: a.length ? a.filter((x) => x.pnl_sol > 0).length / a.length : null, profit_factor: l ? g / l : null, profit_factor_unbounded: g > 0 && !l }; };
-    const P = st(closed), Dd = st(dayC), real = D && D.real || {};
-    $("exRealSub").textContent = "Explorar · últimos " + EX_AUTO.days + " dias · só as compras reais, já com taxas";
-    $("exRealNote").textContent = real.enabled ? "Execução real LIGADA: cada compra fictícia do Explorar também é feita na carteira real, com o valor e os limites da carteira real." : "Execução real desligada agora. Aqui aparecem as compras reais já feitas no período.";
-    $("exRealNote").className = "auto-readiness " + (real.enabled ? "up" : "muted");
-    kpis("exRealKpis", [["Hoje (UTC) · real", sg(Dd.pnl_sol), Dd.closed + " operações fechadas", "pnl"],
-      ["Período · real", sg(P.pnl_sol), P.closed + " operações fechadas em " + EX_AUTO.days + " dias", "tr"],
-      ["Acerto · real", autoRate(P.win_rate), "hoje: " + autoRate(Dd.win_rate), "hit"],
-      ["Fator de lucro · real", autoFactor(P), "hoje: " + autoFactor(Dd), "pnl"]]);
-    autoBlocks("exRealWL", "exRealEx", closed, opn);
-    const FL = EX_AUTO.rfilt || "all", rows = R.filter((x) => FL === "all" || (FL === "open" ? x.open : !x.open && (FL === "win" ? x.pnl_sol > 0 : x.pnl_sol <= 0)));
-    document.querySelectorAll("[data-real-filt]").forEach((b) => b.classList.toggle("on", b.dataset.realFilt === FL));
-    autoTable("exRealTrades", rows, "Nenhuma compra real do Explorar neste período.");
-  }
-  function autoBlocks(wlId, exId, closed, opn) {
-    const W = closed.filter((x) => x.pnl_sol > 0), L = closed.filter((x) => x.pnl_sol <= 0);
-    const sum = (a, k) => a.reduce((s, x) => s + (autoNum(x[k]) || 0), 0), avg = (a, k) => (a.length ? sum(a, k) / a.length : null);
-    const share = (a) => (closed.length ? f(a.length / closed.length * 100, 0) + "% das fechadas" : "sem fechadas");
-    const big = (a, best) => a.reduce((m, x) => (m == null || (best ? x.pnl_sol > m.pnl_sol : x.pnl_sol < m.pnl_sol) ? x : m), null);
-    const bw = big(W, true), bl = big(L, false);
-    kpis(wlId, [["Ganhou", '<span class="up">' + W.length + "</span>", share(W) + " · " + sg(sum(W, "pnl_sol")) + " · média " + pc(avg(W, "pnl_pct")), "hit"],
-      ["Perdeu", '<span class="down">' + L.length + "</span>", share(L) + " · " + sg(sum(L, "pnl_sol")) + " · média " + pc(avg(L, "pnl_pct")), "mon"],
-      ["Maior ganho", bw ? pc(autoNum(bw.pnl_pct)) : "–", bw ? esc(String(bw.symbol || "")) + " · " + sg(bw.pnl_sol) : "nenhum ainda", "pnl"],
-      ["Maior perda", bl ? pc(autoNum(bl.pnl_pct)) : "–", bl ? esc(String(bl.symbol || "")) + " · " + sg(bl.pnl_sol) : "nenhuma ainda", "pnl"],
-      ["Abertas agora", String(opn.length), opn.length ? "estimativa " + sg(sum(opn, "pnl_sol")) : "nenhuma", "pos"]]);
-    // a conta que o Bruxo faz de cabeça: perda média por erro (e no stop × stop configurado), ganho médio por acerto e
-    // ganho esperado por trade (acerto × ganho médio − erro × perda média), com todos os trades
-    const stopCfg = autoNum(autoValue("pump_ar_stop_pct", cfg())), ST = L.filter((x) => /^stop de perda/i.test(String(x.motivo_saida || "")));
-    const wr = closed.length ? W.length / closed.length : null, aw = avg(W, "pnl_sol"), al = avg(L, "pnl_sol");
-    const exp = closed.length ? sum(closed, "pnl_sol") / closed.length : null;
-    kpis(exId, [["Ganho médio por acerto", aw == null ? "–" : sg(aw), W.length ? "média " + pc(avg(W, "pnl_pct")) + " · " + W.length + " acertos" : "sem acertos", "hit"],
-      ["Perda média por erro", al == null ? "–" : sg(al), L.length ? "média " + pc(avg(L, "pnl_pct")) + " · " + L.length + " erros" : "sem erros", "mon"],
-      ["Perda real no stop", ST.length ? pc(avg(ST, "pnl_pct")) : "–", (stopCfg ? "stop configurado −" + f(stopCfg, 0) + "%" : "stop configurado n/d") + (ST.length ? " · " + ST.length + " saídas no stop" + (avg(ST, "pnl_pct") < -(stopCfg || 0) - 5 ? " · escorregou" : "") : ""), "mon"],
-      ["Ganho esperado por trade", exp == null ? "–" : sg(exp), wr == null ? "sem fechadas" : (exp > 0 ? "positivo: perde pouco e ganha mais" : "negativo: as perdas pesam mais") + " · " + closed.length + " trades", "pnl"]]);
-  }
-  function autoTable(id, rows, empty) {
-    const PV = { lixo: "loss", fraco: "neutral", "possível": "sim", "chance alta": "win", suspeito: "pause" };
-    table(id, ["Token", "Entrou", "Situação", "Resultado", "Saiu", "Por que saiu", "Duração", "Melhor momento", "Depois que saiu"], rows.map((row) => {
-      const mint = String(row.mint || ""), partials = Array.isArray(row.partial_exits) ? row.partial_exits.length : 0;
-      return [pfM(mint, String(row.symbol || "")) + '<small><span class="tag ' + (row.real ? 'real">REAL' : 'sim">FICTÍCIA') + "</span> · Explorar</small>",
-        autoDate(row.entrada_em) + "<small>" + s4(autoNum(row.sol_in)) + " SOL</small>" + '<span class="tag ' + (PV[row.veredito] || "neutral") + '">' + esc(String(row.veredito || "n/d")) + "</span><small>chance: " + (autoNum(row.chance) == null ? "n/d" : f(row.chance, 0) + "%") + "</small>",
-        '<span class="tag ' + (row.open ? 'sim">aberta' : 'neutral">fechada') + "</span>" + (partials ? "<small>" + partials + " venda(s) em partes</small>" : ""),
-        sg(autoNum(row.pnl_sol)) + "<small>" + pc(autoNum(row.pnl_pct)) + (row.open ? " · estimativa em aberto" : "") + "</small>",
-        row.open ? "–" : autoDate(row.saida_em), esc(String(row.motivo_saida || (row.open ? partials ? "venda em partes; restante protegido" : "aguardando saída" : "n/d"))),
-        hms(autoNum(row.duration_s)), pc(autoNum(row.best_pct)) + "<small>pior: " + pc(autoNum(row.worst_pct)) + "</small>",
-        '<div class="auto-after">' + autoAfter(row, "15m") + "<small>" + autoAfter(row, "60m") + "</small></div>"];
-    }), empty);
-  }
-  // 0.31.66 (pedido do dono): primeiro o que é igual para todas as contas (BASE GERAL), depois quanto disso é da sua conta
-  // 0.31.68: só a BASE GERAL (igual em todas as contas); quanto veio desta conta fica na dica do mouse (o dono achou confuso)
-  const baseTag = (n, sua) => '<span class="tag pause" title="' + (sua || 0) + ' destas operações aconteceram nesta conta">BASE GERAL ' + (n || 0) + "</span>";
   // 0.31.71 (pedido do dono): Base geral — o cérebro do robô
   // 0.31.85 (pedido do dono): evoluções do cérebro — relatório de cada uma, comparação e voltar para uma anterior
   let EVO = null;
-  const pctN = (v) => v == null ? "–" : f(v * 100, 0) + "%";
-  async function loadEvo() {
-    const r = await BB.api("/api/pump/base/evolucoes"); if (r.error || !$("evoTbl")) return;
-    EVO = r; const L = r.evolucoes || [], fz = r.congelado;
-    $("evoSub").textContent = L.length + " evoluções · " + (fz ? "sua conta está CONGELADA na E" + fz.numero : "sua conta está no automático (aprende e aplica sozinho)");
-    $("evoAuto").hidden = !fz;
-    $("evoFreeze").innerHTML = fz ? '<div class="help" style="border-color:var(--warn,#f5a623)"><p><b>Cérebro congelado na E' + fz.numero + "</b> desde " + dt(fz.desde) + ": o Explorar usa as " + (fz.bloqueios || []).length + " faixa(s) bloqueada(s) daquela evolução e o Ajuste automático está parado.</p></div>" : "";
-    table("evoTbl", ["Evolução", "Desde", "O que mudou", "Faixas bloqueadas", "Operações", "Acerto", "Lucro", "Por operação", "Barrados", "Real", ""], L.map((x, i) => [
-      "<b>E" + x.numero + "</b>" + (i === 0 ? ' <span class="tag win">atual</span>' : "") + (fz && fz.numero === x.numero ? ' <span class="tag neutral">congelado</span>' : ""),
-      dt(x.em), '<span class="wrapcell">' + (x.mudancas || []).map(esc).join("<br>") + "</span>", String(x.bloqueios), String(x.operacoes), pctN(x.acerto), sg(x.lucro_sol),
-      x.por_trade == null ? "–" : sg(x.por_trade), String(x.sombras), x.real_operacoes ? x.real_operacoes + " · " + sg(x.real_lucro_sol) : "–",
-      '<button class="btn sm" data-evorep="' + x.numero + '">Relatório</button> ' + (fz && fz.numero === x.numero ? "" : '<button class="btn sm" data-evoback="' + x.numero + '">Voltar para esta</button>')]),
-      "As evoluções começam na próxima foto da Base geral (até 30 min depois de o servidor subir).");
-    const opts = L.map((x) => '<option value="' + x.numero + '">E' + x.numero + " · " + dt(x.em) + "</option>").join("");
-    const a = $("evoA").value, b = $("evoB").value;
-    $("evoA").innerHTML = opts; $("evoB").innerHTML = opts;
-    if (a) $("evoA").value = a; else if (L[1]) $("evoA").value = L[1].numero;
-    if (b) $("evoB").value = b; else if (L[0]) $("evoB").value = L[0].numero;
-  }
-  async function showEvo(n) {
-    const r = await BB.api("/api/pump/base/evolucoes/" + n); if (r.error) { toast(r.error); return; }
-    $("evoOut").innerHTML = "<h3>Relatório da E" + n + "</h3><p class=\"muted\">de " + dt(r.em) + " até " + (r.ate ? dt(r.ate) : "agora") + " · " + f(r.dias || 0, 1) + " dia(s)</p>" +
-      '<div class="kpis" id="evoK"></div><div class="grid2"><div><h4>O que aprendeu</h4><div class="tbl-wrap"><table id="evoL" class="daytbl"></table></div></div><div><h4>Por que perdeu</h4><div class="tbl-wrap"><table id="evoM" class="daytbl"></table></div></div></div>' +
-      '<h4>Piores operações</h4><div class="tbl-wrap"><table id="evoP" class="daytbl"></table></div><h4>Ajustes automáticos da sua conta no período</h4><div class="tbl-wrap"><table id="evoJ" class="daytbl"></table></div>';
-    kpis("evoK", [["Operações", String(r.operacoes), r.ganhos + " ganhos · " + r.perdas + " perdas", "tr"], ["Acerto", pctN(r.acerto), "média " + (r.media_pct == null ? "–" : pc(r.media_pct)), "hit"],
-      ["Lucro", sg(r.lucro_sol), r.por_trade == null ? "–" : sg(r.por_trade) + " por operação", "pnl"],
-      ["Barrados (sombras)", String(r.sombras), r.sombras ? "média se tivesse entrado " + pc(r.sombras_media_pct) + " · " + r.sombras_ganhariam + " ganhariam" : "–", "mon"],
-      ["Real", String(r.real_operacoes), r.real_operacoes ? sg(r.real_lucro_sol) : "sem operações reais", "wallet"]]);
-    table("evoL", ["O que mudou"], (r.aprendeu || []).map((x) => ['<span class="wrapcell">' + esc(x) + "</span>"]), "–");
-    table("evoM", ["Motivo", "Vezes"], (r.motivos_perda || []).map((x) => ['<span class="wrapcell">' + esc(x.motivo) + "</span>", String(x.n)]), "Nenhuma perda no período.");
-    table("evoP", ["Fechou", "Token", "Resultado", "%", "Motivo"], (r.piores || []).map((x) => [dt(x.closed_at), esc(x.symbol || "?"), sg(x.pnl_sol), pc(x.pnl_pct), '<span class="wrapcell">' + esc(x.reason || "") + "</span>"]), "Nenhuma perda no período.");
-    table("evoJ", ["Quando", "Ação", "Motivo"], (r.ajustes || []).map((x) => [dt(x.em), esc(x.acao), '<span class="wrapcell">' + esc(x.motivo || "") + "</span>"]), "Nenhum ajuste automático no período.");
-    $("evoOut").scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-  async function compareEvo() {
-    const a = $("evoA").value, b = $("evoB").value; if (!a || !b) return;
-    const r = await BB.api("/api/pump/base/evolucoes/comparar?a=" + a + "&b=" + b); if (r.error) { toast(r.error); return; }
-    const money = { lucro_sol: 1, por_trade: 1, real_lucro_sol: 1 }, pcts = { acerto: 1 }, pp = { media_pct: 1, sombras_media_pct: 1 };
-    const fmt = (k, v) => v == null ? "–" : money[k] ? sg(v) : pcts[k] ? pctN(v) : pp[k] ? pc(v) : f(v, 0);
-    const dif = (k, v) => v == null ? "–" : money[k] ? sg(v) : pcts[k] ? (v > 0 ? "+" : "") + f(v * 100, 0) + " pts" : pp[k] ? (v > 0 ? "+" : "") + f(v, 1) + " pts" : (v > 0 ? "+" : "") + f(v, 0);
-    // 0.32.24 (pedido do dono): veredito de melhora com %, variação de cada linha e explicação no mouse
-    const V = r.veredito || {}, vc = V.resultado === "melhorou" ? "ok" : V.resultado === "piorou" ? "bad" : "";
-    const per = (d) => (r[d] || {}).em ? dt(r[d].em) + " até " + ((r[d] || {}).ate ? dt(r[d].ate) : "agora") : "";
-    $("evoOut").innerHTML = "<h3>E" + a + " × E" + b + "</h3>" +
-      '<div class="decbox ' + vc + '"><b>' + (V.resultado === "melhorou" ? "Melhorou" : V.resultado === "piorou" ? "Piorou" : V.resultado === "igual" ? "Igual" : "Ainda não dá para dizer") +
-      (V.pct != null ? " (" + (V.pct > 0 ? "+" : "") + f(V.pct, 1) + "%)" : "") + "</b> — " + esc(V.texto || "") + "</div>" +
-      '<p class="muted">E' + a + ": " + esc(per("a")) + " · E" + b + ": " + esc(per("b")) + " · a diferença é E" + b + " − E" + a + ". Passe o mouse no nome de cada linha para ver o que ela significa.</p>" +
-      '<div class="tbl-wrap"><table id="evoC" class="daytbl"></table></div>';
-    const vd = (x) => x.melhor === "melhorou" ? '<span class="up" title="nesta linha, a E' + b + ' foi melhor">melhorou</span>' : x.melhor === "piorou" ? '<span class="down" title="nesta linha, a E' + b + ' foi pior">piorou</span>' : '<span class="muted" title="esta linha é só informação, ou não mudou">–</span>';
-    table("evoC", ["", "E" + a, "E" + b, "Diferença", "Variação", "Melhorou?"], (r.linhas || []).map((x) => ['<span class="hovhelp" title="' + esc(x.explica || "") + '">' + esc(x.nome) + "</span>",
-      fmt(x.chave, x.a), fmt(x.chave, x.b), dif(x.chave, x.diferenca), x.pct == null ? "–" : (x.pct > 0 ? "+" : "") + f(x.pct, 1) + "%", vd(x)]), "–");
-  }
   // 0.32.73 (pedido do dono): relatório do Copiar igual a cada 6 h — no Copiar igual e o aprendizado na Base geral
   const ER_VC = { manter: "win", observar: "pause", parar: "loss", "poucos dados": "neutral", ganhando: "win", perdendo: "loss", "sem dados": "neutral" };
-  const erTag = (v) => '<span class="tag ' + (ER_VC[v] || "neutral") + '">' + esc(v || "–") + "</span>";
-  async function loadEqRep() {
-    if (!$("erW") && !$("bgEq")) return;
-    const r = await BB.api("/api/pump/copy-equal/reports" + (realMode() ? "?real=1" : "")); if (r.error) return;
-    const L = r.aprendizado || {};
-    if ($("bgEq")) {
-      $("bgEqSub").textContent = (L.relatorios || 0) + " relatórios guardados · " + (L.n || 0) + " operações · " + s4(L.pnl_sol || 0) + " SOL";
-      table("bgEq", ["Carteira", "Períodos com lucro", "Operações", "Acerto", "Resultado", "Veredito"], (L.carteiras || []).map((c) => [pfW(c.wallet), c.positivos + " de " + c.periodos,
-        String(c.n), c.acerto == null ? "–" : c.acerto + "%", sg(c.pnl_sol), erTag(c.veredito)]), "Ainda sem relatórios de 6 h com operações (o 1º sai 10 min depois de subir e depois a cada 6 h).");
-    }
-    if (!$("erW")) return;
-    const A = r.agora || {}, T = A.total || {};
-    $("erSub").textContent = "ganhos, perdas, cada operação e o veredito de cada carteira · carteira " + (realMode() ? "REAL" : "FICTÍCIA") + " · último guardado: " + (r.ultimo ? dt(r.ultimo.em) : "ainda nenhum");
-    $("erV").innerHTML = erTag(A.veredito) + " " + esc(A.por_que || "");
-    kpis("erK", [["Resultado 6 h", sg(T.pnl_sol || 0), (T.n || 0) + " fechadas · " + (A.abertas || []).length + " abertas", "tr"], ["Acerto", T.acerto == null ? "–" : T.acerto + "%", T.n ? T.ganhos + " ganhos · " + T.perdas + " perdas" : "sem operações", "hit"],
-      ["Compras vistas", String(A.vistas || 0), (A.copiadas || 0) + " copiadas", "mon"], ["Fator", T.fator == null ? "–" : f(T.fator, 2), "ganhos ÷ perdas", "pnl"]]);
-    table("erW", ["Carteira", "Modo", "Vistas / copiadas", "Fechadas", "Acerto", "Resultado", "Melhor / pior", "Tempo médio", "Veredito", "Por que não copiou"], (A.carteiras || []).map((c) => [pfW(c.wallet),
-      c.modo === "off" ? '<span class="dim">parado</span>' : c.modo === "both" ? "FICTÍCIA e REAL" : "FICTÍCIA", c.vistas + " / " + c.copiadas, String(c.n) + (c.abertas ? "<small>" + c.abertas + " abertas</small>" : ""),
-      c.acerto == null ? "–" : c.acerto + "%", sg(c.pnl_sol), (c.melhor ? esc(c.melhor.symbol || "") + " " + pc(c.melhor.pnl_pct) : "–") + (c.pior ? "<small>" + esc(c.pior.symbol || "") + " " + pc(c.pior.pnl_pct) + "</small>" : ""),
-      c.tempo_medio_s == null ? "–" : hms(c.tempo_medio_s), erTag(c.veredito) + '<small class="wrapcell">' + esc(c.por_que || "") + "</small>",
-      '<span class="wrapcell">' + ((c.nao_copiou || []).map((m) => m.n + "× " + esc(m.motivo)).join("<br>") || "–") + "</span>"]), "Nenhuma carteira na lista.");
-    table("erOps", ["Abriu", "Fechou", "Carteira", "Token", "Investido", "Resultado", "Pico", "Tempo", "Saída", "Veredito"], (A.operacoes || []).map((o) => [dt(o.abriu), dt(o.fechou), pfW(o.wallet), pfM(o.mint, o.symbol),
-      s4(o.investido) + " SOL", sg(o.pnl_sol) + "<small>" + (o.pnl_pct == null ? "" : pc(o.pnl_pct)) + "</small>", o.pico_pct == null ? "–" : pc(o.pico_pct), o.hold_s == null ? "–" : hms(o.hold_s),
-      '<span class="wrapcell">' + esc(o.saida || "") + "</span>", '<span class="wrapcell">' + esc(o.veredito || "") + "</span>"]), "Nenhuma operação fechada nas últimas 6 h.");
-    table("erHist", ["Relatório de", "Veredito", "Vistas / copiadas", "Fechadas", "Acerto", "Resultado"], (r.historico || []).map((h) => [dt(h.em), erTag(h.veredito), (h.vistas || 0) + " / " + (h.copiadas || 0),
-      String((h.total || {}).n || 0), (h.total || {}).acerto == null ? "–" : h.total.acerto + "%", sg((h.total || {}).pnl_sol || 0)]), "O 1º relatório é guardado 10 min depois de o sistema subir; depois a cada 6 h.");
-  }
-  // 0.32.41 (pedido do dono): relatório de cada aba a cada 30 min, maiores ganhos/perdas com veredito e o aprendizado
-  async function loadTabReports() {
-    const r = await BB.api("/api/pump/tab-reports"); if (r.error || !$("trAbas")) return;
-    const A = r.agora || {}, VC = { ganhando: "win", "atenção": "pause", perdendo: "loss", "poucos dados": "neutral" };
-    const vt = (v) => '<span class="tag ' + (VC[v] || "neutral") + '">' + esc(v) + "</span>";
-    const g = (x) => x.n ? x.n + " · " + x.ganhos + "✓ " + x.perdas + "✗ · " + sg(x.pnl_sol) : '<span class="dim">–</span>';
-    const T = A.total24 || {};
-    kpis("trK", [["Resultado 24 h", sg(T.pnl_sol || 0), (T.n || 0) + " fechadas", "tr"], ["Acerto 24 h", T.acerto == null ? "–" : T.acerto + "%", "todas as abas", "hit"],
-      ["Abas perdendo", String((A.abas || []).filter((a) => a.veredito === "perdendo").length), "de " + (A.abas || []).length, "usr"],
-      ["Relatórios guardados", String((r.aprendizado || {}).relatorios || 0), r.ultimo ? "último " + dt(r.ultimo.em) : "o 1º sai 2 min depois de subir", "mon"]]);
-    table("trAbas", ["Aba", "Últimos 30 min", "24 h", "Acerto", "Veredito", "O que está errado e como corrigir"], (A.abas || []).map((a) => ["<b>" + esc(a.aba) + "</b>", g(a.h30), g(a.h24),
-      a.h24.acerto == null ? "–" : a.h24.acerto + "%", vt(a.veredito) + '<small class="wrapcell">' + esc(a.por_que) + "</small>",
-      (a.causas || []).slice(0, 3).map((c) => "<b>" + c.n + "×</b> " + esc(c.texto) + " (" + sg(-c.sol) + ')<br><span class="muted small">→ ' + esc(c.corrigir) + "</span>").join("<br>") || '<span class="dim">sem perdas</span>']),
-      "Nenhum trade fechado nas últimas 24 h.");
-    const big = (L) => L.map((b) => [esc(b.symbol || "") + "<small>" + esc(b.aba) + " · " + dt(b.closed_at) + "</small>", sg(b.pnl_sol) + "<small>" + (b.pnl_pct == null ? "" : pc(b.pnl_pct)) + (b.best_pct == null ? "" : " · pico " + pc(b.best_pct)) + "</small>",
-      '<span class="wrapcell">' + esc(b.veredito) + '</span><small class="wrapcell">' + esc(b.reason || "") + "</small>"]);
-    table("trWin", ["Maior ganho", "Ganhou", "Veredito"], big(A.maiores_ganhos || []), "Sem ganhos em 24 h.");
-    table("trLoss", ["Maior perda", "Perdeu", "Veredito"], big(A.maiores_perdas || []), "Sem perdas em 24 h.");
-    $("trStuck").innerHTML = (A.parados || []).length ? '<div class="decbox bad" style="margin-top:10px"><b>Posições com preço parado há mais de 1 h:</b> ' + A.parados.map((p) => esc(p.symbol || "") + " (" + esc(p.aba) + ", " + p.horas + " h)").join(", ") + "</div>" : "";
-    const L = r.aprendizado || {};
-    table("trLearn", ["Aba", "Relatórios", "Vereditos", "Último", "Causas que se repetem (3+ relatórios)"], (L.abas || []).map((a) => [esc(a.aba), String(a.relatorios),
-      Object.entries(a.vereditos || {}).map(([k, v]) => vt(k) + " " + v).join(" "), a.ultimo ? vt(a.ultimo.veredito) + "<small>" + sg(a.ultimo.pnl24) + " em 24 h</small>" : "–",
-      (a.repetem || []).map((c) => esc(c.texto) + ' <span class="muted small">→ ' + esc(c.corrigir) + "</span>").join("<br>") || '<span class="dim">nada se repete ainda</span>']), "Ainda sem relatórios guardados.");
-    table("trCause", ["Causa das perdas (todas as abas, 7 dias)", "Perdas", "SOL perdido", "Como corrigir"], (L.causas || []).map((c) => [esc(c.texto), String(c.n), sg(-c.sol), esc(c.corrigir)]), "Sem perdas registradas.");
-  }
 
-  // 0.32.79 (pedido do dono): marcas de 1, 5, 10 e 25 min e quanto o token caiu (ou subiu) depois do pico
-  // 0.32.82 (pedido do dono): a idade era a da COMPRA; a pump.fun mostra a de agora. Mostra as duas e a hora em que nasceu.
-  function bxAge(s) {
-    if (s.age_min == null) return "–";
-    const born = s.created_t || (s.t ? s.t - s.age_min * 60 : null);
-    const now = born ? (Date.now() / 1000 - born) : null;
-    return f(s.age_min, 1) + " min<small>na compra</small>" + (born ? "<small>nasceu " + new Date(born * 1000).toLocaleTimeString("pt-BR") + " · agora " + hms(Math.max(0, now)) + "</small>" : "");
-  }
-  // 0.32.82: detentores no sinal e 1/5/10/25 min depois (RPC do sistema; "–" = não deu para contar)
-  function bxHold(s) {
-    const H = s.holders || {}, ks = ["0", "1", "5", "10", "25"], last = ks.filter((k) => H[k] != null).pop();
-    if (last == null) return Object.keys(H).length ? '<span class="dim">sem dado</span>' : '<span class="dim">medindo</span>';
-    const ev = ks.slice(1).map((k) => (H[k] == null ? "–" : H[k])).join(" / ");
-    return "<b>" + H[last] + "</b><small>no sinal " + (H["0"] == null ? "–" : H["0"]) + "</small><small>1/5/10/25 min: " + ev + "</small>";
-  }
-  function bxMarks(s) { return ["1", "5", "10", "25"].map((m) => (s.marks || {})[m] == null ? "–" : pc(s.marks[m])).join(" / "); }
-  function bxAfterPeak(s) {
-    const M = s.marks || {}, ks = Object.keys(M).filter((k) => M[k] != null).sort((a, b) => +a - +b);
-    if (s.peak_pct == null || !ks.length) return '<span class="dim">–</span>';
-    const k = ks[ks.length - 1], last = M[k], d = ((1 + last / 100) / (1 + s.peak_pct / 100) - 1) * 100;
-    return (Math.abs(d) < 0.05 ? '<span class="dim">no pico</span>' : pc(d)) + "<small>aos " + k + " min: " + pc(last) + "</small>";
-  }
   // 0.32.80 (pedido do dono): relatórios da Aba do Bruxo (30 min e 1 dia) e o aprendizado na Base geral
   let BR_P = "agora", BR = null;
   const BR_VC = { ganhando: "win", perdendo: "loss", "poucos dados": "neutral", "sem dados": "neutral" };
-  const brTag = (v) => '<span class="tag ' + (BR_VC[v] || "neutral") + '">' + esc(v || "–") + "</span>";
-  function renderBrDays(L) {
-    $("bgBxSub").textContent = (L.dias || []).length + " dias guardados · " + s4(L.pnl_sol || 0) + " SOL somados";
-    $("bgBxL").innerHTML = (L.licoes_repetidas || []).length ? '<div class="decbox"><b>Lições que se repetem:</b><br>' + L.licoes_repetidas.map((x) => esc(x.licao) + ' <span class="muted small">(' + x.dias + " dias)</span>").join("<br>") + "</div>" : "";
-    table("bgBx", ["Dia", "Veredito", "Sinais / entrou", "Operações", "Acerto", "Resultado", "Dobraram (sinais)", "Pico mediano", "Dobraram (lançamentos)"], (L.dias || []).map((d) => [esc(String(d.dia || "").split("-").reverse().join("/")), brTag(d.veredito),
-      (d.sinais || 0) + " / " + (d.entrou || 0), String(d.operacoes || 0), d.acerto == null ? "–" : d.acerto + "%", sg(d.pnl_sol || 0), d.dobrou_pct == null ? "–" : d.dobrou_pct + "%", d.pico_mediano == null ? "–" : pc(d.pico_mediano), d.lanc_dobrou_pct == null ? "–" : d.lanc_dobrou_pct + "%"]),
-      "O 1º relatório de 1 dia é guardado na virada do dia (UTC).");
-  }
-  function renderBr() {
-    if (!BR || !$("brK")) return;
-    document.querySelectorAll("#brSeg button").forEach((b) => b.classList.toggle("on", b.dataset.brp === BR_P));
-    const A = BR[BR_P] || {}, S = A.sinais || {}, E = A.estudo || {}, LA = A.lancamento || {}, O = A.operacoes || {};
-    $("brSub").textContent = (BR_P === "hoje" ? "hoje desde 00:00 UTC" : "últimos 30 min") + " · último guardado: " + (BR.ultimo ? dt(BR.ultimo.em) : "ainda nenhum") + " · carteira FICTÍCIA";
-    $("brV").innerHTML = brTag(A.veredito) + " " + esc(A.por_que || "");
-    kpis("brK", [["Sinais de top trader", String(S.n || 0), (S.entrou || 0) + " entrou" + (S.pico_entrou != null ? " · pico " + pc(S.pico_entrou) : "") + (S.pico_nao_entrou != null ? " · não entrou " + pc(S.pico_nao_entrou) : ""), "mon"],
-      ["Dobraram (sinais)", E.dobrou_pct == null ? "–" : E.dobrou_pct + "%", "pico mediano " + (E.pico_mediano == null ? "–" : pc(E.pico_mediano)) + " · −30% antes " + (E.stop_antes_pct == null ? "–" : E.stop_antes_pct + "%"), "hit"],
-      ["Lançamentos", String(LA.n || 0), "dobraram " + (LA.dobrou_pct == null ? "–" : LA.dobrou_pct + "%") + " · pico " + (LA.pico_mediano == null ? "–" : pc(LA.pico_mediano)), "usr"],
-      ["Operações", sg(O.pnl_sol || 0), (O.n || 0) + " fechadas · " + (O.acerto == null ? "–" : O.acerto + "%") + " · " + (A.abertas || 0) + " abertas", "pnl"]]);
-    $("brL").innerHTML = (A.licoes || []).length ? '<div class="decbox ok"><b>Lições:</b><br>' + A.licoes.map(esc).join("<br>") + "</div>" : "";
-    table("brG", ["Origem", "Fechadas", "Acerto", "Resultado", "Maior causa das perdas"], (O.grupos || []).map((g) => [esc(g.nome), String(g.n), g.acerto == null ? "–" : g.acerto + "%", sg(g.pnl_sol),
-      (g.causas || []).slice(0, 2).map((c) => c.n + "× " + esc(c.texto) + '<br><span class="muted small">→ ' + esc(c.corrigir) + "</span>").join("<br>") || '<span class="dim">sem perdas</span>']), "Nenhuma operação fechada no período.");
-    table("brB", ["Origem", "Token", "Resultado", "Pico", "Tempo", "Saída", "Veredito"], (A.maiores_ganhos || []).concat(A.maiores_perdas || []).map((o) => [esc(o.origem), pfM(o.mint, o.symbol), sg(o.pnl_sol) + "<small>" + (o.pnl_pct == null ? "" : pc(o.pnl_pct)) + "</small>",
-      o.pico_pct == null ? "–" : pc(o.pico_pct), o.hold_s == null ? "–" : hms(o.hold_s), '<span class="wrapcell">' + esc(o.saida || "") + "</span>", '<span class="wrapcell">' + esc(o.veredito || "") + "</span>"]), "Nenhuma operação fechada no período.");
-    table("brH", ["Relatório", "Tipo", "Veredito", "Sinais / entrou", "Lançamentos", "Operações", "Acerto", "Resultado", "Lições"], (BR.dias || []).concat(BR.historico || []).map((h) => [dt(h.em), h.tipo === "dia" ? "<b>1 dia</b>" : "30 min", brTag(h.veredito),
-      (h.sinais || 0) + " / " + (h.entrou || 0), String(h.lanc || 0), String(h.operacoes || 0), h.acerto == null ? "–" : h.acerto + "%", sg(h.pnl_sol || 0), String(h.licoes || 0)]), "O 1º relatório é guardado 5 min depois de o sistema subir; depois a cada 30 min.");
-  }
-  async function loadBxReports() {
-    if (!$("brK") && !$("bgBx")) return;
-    const r = await BB.api("/api/pump/bruxo/reports"); if (r.error) return;
-    BR = r; if ($("bgBx")) renderBrDays(r.aprendizado || {}); renderBr();
-  }
-  document.addEventListener("click", (e) => { const b = e.target.closest("[data-brp]"); if (b) { BR_P = b.dataset.brp; renderBr(); } });
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-brp]"); if (b) { BR_P = b.dataset.brp;  } });
 
   // 0.32.83 (pedido do dono): aba JEV — o Jev opina (modo sombra) em cada sinal da Aba do Bruxo; aqui o que ele decidiu e o que teria dado
   const JV_ACT = { entrar: ["entrar", "win"], esperar: ["esperar", "neutral"], evitar: ["evitar", "loss"] };
-  const jvTag = (a) => '<span class="tag ' + ((JV_ACT[a] || [])[1] || "neutral") + '">' + esc((JV_ACT[a] || [a || "–"])[0]) + "</span>";
-  function jvChart(C) {
-    const S = [["todos", "jvs3"], ["regra", "jvs2"], ["jev", "jvs1"], ["detentores", "jvs4"]].map(([k, c]) => [c, (C || {})[k] || []]);
-    const all = S.flatMap((x) => x[1]);
-    if (all.length < 2) return '<p class="muted">O gráfico aparece com 2 ou mais tokens medidos na marca escolhida.</p>';
-    const W = 640, H = 200, P = 36, xs = all.map((p) => p[0]), ys = all.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs);
-    const y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys), sx = (t) => P + (W - 2 * P) * (x1 > x0 ? (t - x0) / (x1 - x0) : 1), sy = (v) => H - P + (y1 > y0 ? -(H - 2 * P) * (v - y0) / (y1 - y0) : 0);
-    let out = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="SOL acumulado: Jev, regra, todos e detentores"><line class="ax" x1="' + P + '" x2="' + (W - P) + '" y1="' + sy(0) + '" y2="' + sy(0) + '"/><text x="2" y="' + (sy(0) + 4) + '">0</text>';
-    S.forEach(([c, pts], i) => {
-      if (!pts.length) return;
-      out += '<path class="' + c + '" d="' + pts.map((p, j) => (j ? "L" : "M") + sx(p[0]).toFixed(1) + " " + sy(p[1]).toFixed(1)).join(" ") + '"/>';
-      const l = pts[pts.length - 1];
-      out += '<text class="' + c + 't" x="' + Math.min(sx(l[0]) + 4, W - 70) + '" y="' + (sy(l[1]) - 6 - i * 12) + '">' + (l[1] > 0 ? "+" : "") + l[1].toFixed(3) + "</text>";
-    });
-    return out + "</svg>";
-  }
-  function jvProb(j) {
-    const p = j.p || {};
-    return ["entrar", "esperar", "evitar"].map((k) => '<span class="' + (k === j.acao ? "" : "dim") + '">' + k.slice(0, 3) + " " + Math.round((p[k] || 0) * 100) + "%</span>").join(" · ");
-  }
   // 0.32.373 (pedido do dono): BOOST da migração — token graduou para a PumpSwap; entra no começo dos ~5 min e sai antes do fim
   // 0.32.423 (pedido do dono): tempo no POSITIVO × NEGATIVO (somando todas as trocas) e quantas trocas houve
   function bmSinal(z) {
@@ -2935,77 +2319,14 @@
   });
   // 0.32.87 (áudio do Bruxo, 30/10): Jev Trade — o Jev faz o trade inteiro, só em simulação
   const JT_ACT = { entrar: "win", esperar: "neutral", desistir: "loss", segurar: "neutral", vender_25: "win", vender_50: "win", vender_tudo: "loss" };
-  const jtTag = (d) => !d ? "–" : '<span class="tag ' + (JT_ACT[d.acao] || "neutral") + '">' + esc(String(d.acao || "–").replace("_", " ")) + "</span>";
-  // 0.32.90 (pedido do dono): o nome abre o token na pump.fun; "leituras" abre a janela com cada minuto e decisão
-  const jtTk = (x) => pfM(x.mint, x.symbol) + ' <a href="#" class="small muted" data-jt="' + esc(x.mint) + '" title="Cada leitura e decisão do Jev">leituras</a>';
-  // 0.32.90: detentores só em número — aos 5 min (1ª leitura) → agora, e a diferença
-  const jtEv = (x) => {
-    if (x.h0 == null && x.h == null) return '<span class="dim">–</span>';
-    const d = x.h0 != null && x.h != null ? x.h - x.h0 : null;
-    return "<b>" + (x.h0 == null ? "–" : x.h0) + " → " + (x.h == null ? "–" : x.h) + "</b>" +
-      (d == null ? "" : ' <span class="' + (d > 0 ? "up" : d < 0 ? "down" : "dim") + '">(' + (d > 0 ? "+" : "") + d + ")</span>");
-  };
-  // 0.32.91 (Bruxo): regra de entrada e tempo corrido de cada token em observação
-  const jtRule = (x) => { const R = x.regra || {}; if (R.cresc == null) return '<span class="dim">' + esc(R.motivo || "esperando leitura") + "</span>";
-    return '<span class="' + (R.cresc > 0 ? "up" : "dim") + '">detentores ' + (R.cresc > 0 ? "+" : "") + f(R.cresc, 0) + '%</span> · <span class="' + (R.px_pct > 0 ? "up" : "down") + '">preço ' + (R.px_pct > 0 ? "+" : "") + f(R.px_pct, 0) + "%</span>" + (R.subindo === false ? ' <span class="down">parou ou caiu</span>' : "") + "<small>precisa: detentores subindo em cada leitura por 2 min (qualquer alta) · preço positivo (qualquer alta)</small>"; };
-  const jtTime = (x) => "há " + hms(x.obs_s || 0) + "<small>" + (x.leituras || 0) + " leituras · última há " + (x.ultima_s == null ? "–" : x.ultima_s + " s") + " · próxima em " + (x.prox_s == null ? "–" : x.prox_s + " s") + "</small>" +
-    (x.prazo_s == null ? "" : '<small class="' + (x.prazo_s < 60 ? "down" : "") + '">prazo: ' + hms(x.prazo_s) + "</small>");
   // 0.32.92 (pedido do dono, caso hunch): mostrar quando o token NASCEU, com quantos minutos entrou na lista e quando saiu
   const hhmm = (t) => t ? new Date((t < 1e11 ? t * 1000 : t)).toLocaleTimeString("pt-BR") : "–";
-  const jtBorn = (x) => x.created_t ? dt(x.created_t) : dt(x.t);
-  const jtList = (x) => { const age = x.created_t ? (x.t - x.created_t) / 60 : null;
-    return "entrou " + hhmm(x.t) + (age == null ? "" : " <small>(com " + f(age, 1) + " min de vida)</small>") +
-      (x.fechou_t ? "<small>saiu " + hhmm(x.fechou_t) + " · " + hms(Math.max(0, x.fechou_t - x.t)) + " na lista</small>" : ""); };
   let JT_T = null;
-  async function loadJt() {
-    clearTimeout(JT_T); JT_T = setTimeout(() => { if (VIEW === "jevtrade") loadJt(); }, 20000);
-    const r = await BB.api("/api/pump/jev-trade?horas=" + ($("jtH").value || 24)); if (r.error) { $("jtSub").textContent = r.error; return; }
-    const D = r.hoje || {}, E = r.estudo || {}, Lm = r.limites || {}, I = E.igual || {}, T = E.todos || {};
-    $("jtSub").textContent = !r.chave ? "sem a chave do Jev: nada é chamado (Administração → Chaves do sistema)" : r.rpc_falhou ? "o RPC não contou detentores: configure o RPC próprio em Administração → Chaves do sistema" :
-      !r.ativo ? "desligado" : "ligado · só simulação · " + (D.leituras || 0) + " de " + (Lm.leituras || 0) + " leituras de detentores hoje · " + (D.calls || 0) + " perguntas ao Jev" + (D.erros ? " · " + D.erros + " erros" : "");
-    kpis("jtK", [["Hoje", (D.com_40 || 0) + " com " + (Lm.min_detentores || 40) + "+", (D.conferidos || 0) + " conferidos · " + (D.abaixo || 0) + " abaixo · " + (D.parados || 0) + " parados", "tr"],
-      ["Resultado do Jev", sg(E.sol || 0), (E.fechadas || 0) + " fechadas · média " + (E.media_pct == null ? "–" : pc(E.media_pct)) + "<br>com custo de " + f(E.custo_real_pct, 1) + "%: " + sg(E.sol_real || 0) + "<br>com slippage (" + f(E.custo_slip_pct, 1) + "%): " + sg(E.sol_slip || 0), "pnl"],
-      ["Acerto", E.acerto == null ? "–" : E.acerto + "%", "fator " + (E.fator == null ? "–" : f(E.fator, 2)) + (E.suspeitos ? " · " + E.suspeitos + " preço suspeito" : ""), "hit"],
-      ["Régua fixa, mesmas entradas", sg(I.sol || 0), (I.n || 0) + " medidas · média " + (I.media_pct == null ? "–" : pc(I.media_pct)) + "<br>com custo de " + f(E.custo_real_pct, 1) + "%: " + sg(I.sol_real || 0) + "<br>com slippage (" + f(E.custo_slip_pct, 1) + "%): " + sg(I.sol_slip || 0), "mon"],
-      ["Régua fixa, todos os 40+", sg(T.sol || 0), (T.n || 0) + " medidos · média " + (T.media_pct == null ? "–" : pc(T.media_pct)), "mon"]]);
-    $("jtL").textContent = E.leitura || "";
-    const FL = r.filtros || {}, DE = FL._de || {};
-    if (FL.min_holders != null) {
-      $("jtWSub").textContent = FL.min_holders + "+ detentores (conferido de " + f(FL.age_min, 1) + " a " + f(FL.age_max, 1) + " min de vida) · leitura a cada minuto · entra se os detentores sobem em cada leitura por " + f(FL.janela_min, 0) + " min" + (FL.cresc_pct > 0 ? " e somam +" + f(FL.cresc_pct, 0) + "%" : " (qualquer alta)") + ", com o preço positivo · prazo de " + f(FL.prazo_min, 0) + " min";
-      const quem = Object.keys(DE).length ? " · alterado por: " + Object.entries(DE).map((e) => e[0].replace(/_/g, " ") + " (" + e[1] + ")").join(", ") : " · padrão (ninguém mudou)";
-      $("jtFNow").textContent = "Em uso agora: " + FL.min_holders + "+ detentores, " + f(FL.age_min, 1) + "–" + f(FL.age_max, 1) + " min de vida, janela " + f(FL.janela_min, 0) + " min, alta mínima " + (FL.cresc_pct > 0 ? "+" + f(FL.cresc_pct, 0) + "%" : "qualquer") + ", prazo " + f(FL.prazo_min, 0) + " min · stop −" + f(FL.stop_pct, 0) + "%, empate após +" + f(FL.empate_apos, 0) + "%, vende " + f(FL.parcial_frac, 0) + "% em +" + f(FL.parcial_em, 0) + "%, stop móvel após +" + f(FL.trail_apos, 0) + "% (−" + f(FL.trail_pct, 0) + "% do pico), detentores −" + f(FL.saida_detentores_pct, 0) + "%" + (FL.parado_min > 0 ? ", mercado parado " + f(FL.parado_min, 1) + " min (preço < " + f(FL.parado_pct, 1) + "%) sai" : ", regra do mercado parado desligada") + quem;
-    }
-    $("jtC").innerHTML = jvChart({ jev: (E.curva || {}).jev, regra: (E.curva || {}).igual });
-    const RP = r.regra_passado || {};
-    kpis("jtRK", [["Tokens com leituras", String((RP.analisados || 0)), (RP.sem_leituras || 0) + " com uma leitura só · Jev Trade + sinais da Aba do Bruxo com 40+", "mon"],
-      ["A regra entraria", String(RP.entradas || 0), (RP.medidas || 0) + " com resultado", "tr"],
-      ["Acerto", RP.acerto == null ? "–" : RP.acerto + "%", "média " + (RP.media_pct == null ? "–" : pc(RP.media_pct)), "hit"],
-      ["Resultado (0,1 SOL cada)", sg(RP.sol || 0), "estimativa, com 4% de taxas", "pnl"]]);
-    table("jtR", ["Hora", "Token", "Fonte", "Entraria aos", "Resultado", "Pico", "Saída"], (RP.itens || []).map((x) => [dt(x.t), pfM(x.mint, x.symbol), esc(x.fonte || ""), x.m == null ? "–" : f(x.m, 1) + " min",
-      x.res == null ? "–" : pc(x.res), x.pico == null ? "–" : pc(x.pico), esc(x.motivo || "–")]), "A regra ainda não ligaria em nenhum token com leituras guardadas.");
-    if ($("jtOSub")) $("jtOSub").textContent = (r.abertas || []).length + " aberta(s) · " + (r.olhando || []).length + " em observação · atualiza sozinho a cada 20 s" + (r.ativo ? "" : " · Jev Trade parado (veja os botões abaixo)");
-    table("jtO", ["Nasceu", "Token", "Entrou", "Por que entrou", "Detentores 5 min → agora", "Agora", "Pico", "Stop", "Restante", "Jev"], (r.abertas || []).map((x) => [jtBorn(x), jtTk(x), hhmm(x.entrada.t) + (x.created_t ? " <small>com " + f((x.entrada.t - x.created_t) / 60, 1) + " min de vida</small>" : ""),
-      '<span class="wrapcell small">' + esc(x.por || "pelo Jev") + "</span>", jtEv(x), x.agora_pct == null ? "–" : pc(x.agora_pct), x.peak == null ? "–" : pc(x.peak), pc(x.stop), Math.round((x.left || 0) * 100) + "%", jtTag(x.decisao)]), "Nenhuma posição aberta.");
-    table("jtW", ["Nasceu", "Token", "Na lista", "Detentores 5 min → agora", "Regra (2 min)", "Tempo", "Pico", "Jev"], (r.olhando || []).map((x) => [jtBorn(x), jtTk(x), jtList(x), jtEv(x), jtRule(x), jtTime(x), x.h_peak == null ? "–" : String(x.h_peak), jtTag(x.decisao)]), "Nenhum token em observação.");
-    table("jtF", ["Nasceu", "Token", "Na lista", "Detentores 5 min → fim", "Entrou", "Resultado", "Pico", "Régua fixa", "Vendas", "Por que acabou"], (r.fechadas || []).map((x) => [jtBorn(x), jtTk(x), jtList(x), jtEv(x), x.entrada ? "sim" : "não", x.res == null ? "–" : pc(x.res), x.peak == null ? "–" : pc(x.peak),
-      x.regua == null ? (x.regua_todos == null ? "–" : pc(x.regua_todos)) : pc(x.regua), String(x.vendas || 0), '<span class="wrapcell">' + esc(x.motivo || "–") + "</span>"]), "Nada encerrado no período.");
-    table("jtM2", ["Motivo", "Vezes", "Média"], (E.motivos || []).map((m) => [esc(m.motivo), String(m.n), pc(m.media_pct)]), "Sem saídas ainda.");
-  }
-  async function openJt(mint) {
-    $("jtMT").textContent = "Token"; $("jtMS").textContent = "carregando…"; $("jtMB").innerHTML = ""; $("jtM").hidden = false; $("jtMX").focus();
-    const x = await BB.api("/api/pump/jev-trade/" + encodeURIComponent(mint)); if (x.error) { $("jtMS").textContent = x.error; return; }
-    $("jtMT").textContent = x.symbol || mint; $("jtMS").textContent = x.estado + (x.motivo ? " · " + x.motivo : "") + (x.res == null ? "" : " · resultado " + f(x.res, 1) + "%");
-    $("jtMB").innerHTML = '<h3 class="small">Leituras por minuto</h3><div class="tbl-wrap"><table id="jtMH" class="daytbl"></table></div><h3 class="small">Decisões do Jev</h3><div class="tbl-wrap"><table id="jtMD" class="daytbl"></table></div>';
-    table("jtMH", ["Idade (min)", "Detentores", "Valor de mercado (SOL)"], (x.hist || []).map((a) => [String(a.m), a.h == null ? "–" : String(a.h), a.mc == null ? "–" : String(a.mc)]), "Sem leituras.");
-    table("jtMD", ["Idade (min)", "Fase", "Decisão", "Stop", "Resultado na hora"], (x.decisoes || []).map((d) => [String(d.m), esc(d.fase), jtTag(d), esc(String(d.stop || "–").replace("_", " ")), d.pct == null ? "–" : pc(d.pct)]), "Sem decisões.");
-  }
   document.addEventListener("click", (e) => {
-    const a = e.target.closest("[data-jt]"); if (a) { e.preventDefault(); openJt(a.dataset.jt); }
+    const a = e.target.closest("[data-jt]"); if (a) { e.preventDefault();  }
     if (e.target.id === "jtMX") $("jtM").hidden = true;
-    if (e.target.id === "jtNow") loadJt();
   });
-  document.addEventListener("change", (e) => { if (e.target.id === "jtH") loadJt(); });
-  document.addEventListener("change", (e) => { if (e.target.id === "bdU") { BD.peer = e.target.value; try { localStorage.setItem("pf_bdu", BD.peer); } catch (x) { /* */ } loadBuyDiff(); } });
+  document.addEventListener("change", (e) => {  });
 
   // 0.32.86 (áudio do Bruxo, 30/10): detentores no início e evolução minuto a minuto × o que o token fez; só mede, nunca compra
   // 0.32.88 (pedido do dono): cada cartão abre a conta, em palavras e token por token
@@ -3049,210 +2370,17 @@
   }
   document.addEventListener("click", (e) => { const a = e.target.closest("[data-jvl]"); if (a) { e.preventDefault(); openJl(a.dataset.jvl); } });
   let JV_R = {};
-  function jvHold(D) {
-    JV_D = D;
-    const R = D.regra || {}, T = D.todos || {}, C = D.regra_jev || {};
-    const nota = (g) => "acerto " + (g.acerto == null ? "–" : g.acerto + "%") + " · média " + (g.media_pct == null ? "–" : pc(g.media_pct));
-    const notaR = (g) => nota(g) + "<br>com custo de " + f(D.custo_real_pct, 1) + "%: " + sg(g.sol_real || 0) + "<br>com slippage (" + f(D.custo_slip_pct, 1) + "%): " + sg(g.sol_slip || 0);
-    kpis("jvDK", [["Tokens com detentores", String(D.medidos || 0), "de " + (D.sinais || 0) + " sinais no período", "mon", "", "tokens"],
-      ["A regra ligou", String(R.n || 0), (R.medidos || 0) + " entradas medidas · " + (R.dobrou || 0) + " dobraram", "hit", "", "ligou"],
-      ["Seguindo a regra", sg(R.sol || 0), notaR(R), "pnl", "", "regra"],
-      ["Todos os sinais", sg(T.sol || 0), notaR(T), "pnl", "", "todos"],
-      ["Regra + Jev mandou entrar", String(C.n || 0), nota(C), "tr", "", "regra_jev"]]);
-    $("jvDL").textContent = !D.sinais ? "Ainda sem sinais neste período." : !D.medidos ? "Nenhum sinal com detentores lidos: a contagem precisa do RPC próprio (Administração → Chaves do sistema); o RPC público não conta." : (D.leitura || "");
-    const head = (a) => [a, "Tokens", "Medidos", "Subiu", "Dobrou", "Média", "Pico mediano"];
-    const row = (g) => [esc(g.faixa), String(g.n), String(g.medidos), g.acerto == null ? "–" : g.acerto + "%", String(g.dobrou), g.media_pct == null ? "–" : pc(g.media_pct), g.pico_mediano == null ? "–" : pc(g.pico_mediano)];
-    const H5 = JV_R.h5 || {}, ic = (v, x) => (v == null ? "–" : f(v, 1) + "%<small>" + (x ? "de " + f(x[0], 1) + " a " + f(x[1], 1) + "%" : "") + "</small>");
-    $("jvH5L").textContent = (H5.leitura || "") + " · " + (H5.medidos || 0) + " medidos, " + (H5.aguardando || 0) + " aguardando. Só tokens vivos aos 5 min e conferidos, não o mercado inteiro. O 2× é visto nas fotos de 15 e 60 min.";
-    table("jvH5", ["Detentores aos 5 min", "Tokens", "Graduou", "Dobrou"], [...(H5.grupos || []), ...(H5.faixas || [])].map((x) => [esc(x.faixa), String(x.n), ic(x.graduou_pct, x.graduou_ic), ic(x.dobrou_pct, x.dobrou_ic)]), "Aparece cerca de 1 hora depois das primeiras conferências.");
-    table("jvDF", head("No início"), (D.faixas || []).map(row), "Aparece com as primeiras leituras.");
-    table("jvDE", head("Até os 5 min"), (D.evolucao || []).map(row), "Aparece com tokens de 5 min ou mais.");
-    const Lh = D.linhas || [], nowS = Date.now() / 1000;
-    $("jvDTn").textContent = "· " + Lh.length + (D.show ? " com " + D.show + "+ detentores" : "") + " de " + (D.medidos || 0) + " · clique no token para ver tudo";
-    table("jvDT", ["Hora", "Token", "Detentores", "Crescimento", "Volume 24 h", "Valor de mercado", "Resultado"], Lh.map((x) => [dt(x.t), '<a href="#" data-jvl="' + esc(x.mint) + '">' + esc(x.symbol || String(x.mint).slice(0, 6)) + "</a>",
-      (x.h0 !== x.h ? x.h0 + " → " : "") + "<b>" + x.h + "</b><small> há " + hms(nowS - x.h_t) + "</small>", x.cresc_pct == null ? "–" : pc(x.cresc_pct, 0), usd(x.vol24, 0),
-      (x.mc0 == null ? "–" : f(x.mc0, 0)) + " → " + (x.mc == null ? "–" : f(x.mc, 0)) + " SOL", x.res != null ? pc(x.res) : x.ligou == null ? '<span class="dim">não ligou</span>' : '<span class="dim">medindo</span>']), "Nenhum token com " + (D.show || 1) + "+ detentores neste período. Troque em Mostrar na lista.");
-  }
-  async function loadJev() {
-    if (!$("jvK")) return;
-    const F = $("jvF").value || "ao_vivo";
-    const r = await BB.api("/api/pump/jev?horas=" + ($("jvH").value || 24) + "&saida=" + ($("jvX").value || 10) + "&fonte=" + F + "&hold_min=" + ($("jvHM").value || 40) + "&hold_cresc=" + ($("jvHG").value || 10) + "&hold_show=" + $("jvHS").value); if (r.error) { $("jvSub").textContent = r.error; return; } JV_R = r;
-    jvHold(r.detentores || {});
-    jvPast(r.passado || {}, r.chave);
-    const E = r.estudo || {}, U = r.uso || {}, T = E.total || {}, A = E.por_acao || {};
-    $("jvSub").textContent = !r.chave ? "sem a chave do Jev: cole em Administração → Chaves do sistema" : !r.ativo ? "chave configurada, mas o Jev está desligado" : "ligado · só opina, nunca compra · carteira FICTÍCIA";
-    const ae = A.entrar || {};
-    kpis("jvK", [["Tokens analisados", String(E.n || 0), F === "ao_vivo" ? (U.calls || 0) + " perguntas hoje (limite " + (r.limite_dia || 0) + ")" + (U.erros ? " · " + U.erros + " erros" : "") : "casos passados · " + esc(($("jvF").selectedOptions[0] || {}).textContent || ""), "mon"],
-      ["Jev mandou entrar", String(ae.n || 0), "acerto " + (ae.acerto == null ? "–" : ae.acerto + "%") + " · média " + (ae.media_pct == null ? "–" : ae.media_pct + "%"), "hit"],
-      ["Se seguisse o Jev", sg(T.jev || 0), (F === "base" ? "" : "nossa regra: " + s4(T.regra || 0) + " · ") + "todos: " + s4(T.todos || 0) + (E.total_real ? "<br>com custo de " + f(E.custo_real_pct, 1) + "%: " + sg(E.total_real.jev || 0) + "<br>com slippage (" + f(E.custo_slip_pct, 1) + "%): " + sg(E.total_slip.jev || 0) : ""), "pnl"],
-      ["Velocidade e custo", U.ms_medio == null ? "–" : U.ms_medio + " ms", (r.modelo ? esc(r.modelo) + " · " : "") + (U.custo_usd == null ? "sem uso hoje" : "≈ US$ " + U.custo_usd + " hoje" + (U.ultimo_erro ? " · último erro: " + esc(U.ultimo_erro) : "")), "tr"]]);
-    { const V = r.contagem_v2; $("jvDV").textContent = !V ? "" : "Teste da contagem barata (só compara, não muda nada): " + (V.n || 0) + " comparações hoje · " + (V.iguais || 0) + " iguais · " + (V.perto || 0) + " com diferença de até 1 · maior diferença " + (V.dif_max || 0) + " · " + (V.n ? f(V.paginas / V.n, 1) : "–") + " páginas por contagem" + (V.erros ? " · " + V.erros + " erros (" + V.ultimo_erro + ")" : ""); }
-    $("jvC").innerHTML = jvChart(F === "ao_vivo" ? Object.assign({}, E.curva, { detentores: ((r.detentores || {}).regra || {}).curva }) : E.curva);
-    table("jvA", ["Decisão", "Tokens", "Medidos", "Subiu", "Dobrou", "−30% antes", "Média", "SOL (0,1/entrada)"], ["entrar", "esperar", "evitar"].map((k) => { const g = A[k] || {};
-      return [jvTag(k), String(g.n || 0), String(g.medidos || 0), g.acerto == null ? "–" : g.acerto + "%", String(g.dobrou || 0), String(g.stop || 0), g.media_pct == null ? "–" : pc(g.media_pct), sg(g.sol || 0)]; }), "Nada ainda.");
-    table("jvB", ["Chance de \"entrar\"", "Tokens", "Subiram"], (E.calibracao || []).map((b) => [esc(b.faixa), String(b.n), b.subiu_pct + "%"]), "Aparece quando houver tokens medidos.");
-    if (F !== "ao_vivo") { jvPastTable(r.linhas || []); return; }
-    table("jvT", ["Hora", "Token", "Tipo", "Idade", "Jev", "Chances", "Nota / armadilha", "Regra", "Preço 1 / 5 / 10 / 25 min", "Pico", "Detentores", "Resultado"], (r.linhas || []).map((x) => { const j = x.jev || {};
-      const dec = j.pendente ? '<span class="dim">perguntando…</span>' : j.erro ? '<span class="down" title="' + esc(j.erro) + '">erro</span>' : jvTag(j.acao) + (j.ms ? "<small>" + j.ms + " ms</small>" : "");
-      return [dt(x.t), pfM(x.mint, x.symbol), x.kind === "lancamento" ? "lançamento" : esc((x.names || []).join(", ")), bxAge(x), dec, j.acao ? jvProb(j) : "–",
-        j.acao ? (j.qualidade == null ? "–" : f(j.qualidade, 1) + "/4") + "<small>armadilha " + (j.armadilha == null ? "–" : Math.round(j.armadilha * 100) + "%") + "</small>" : "–",
-        x.kind === "lancamento" ? '<span class="dim">só estudo</span>' : x.entrou_regra ? '<span class="tag win">entrou</span>' : '<span class="dim">não entrou</span>',
-        bxMarks(x), x.peak_pct == null ? "–" : pc(x.peak_pct) + (x.peak_s ? "<small>aos " + hms(x.peak_s) + "</small>" : ""), bxHold(x), x.res == null ? '<span class="dim">medindo</span>' : pc(x.res)]; }),
-      r.chave ? "Ainda nenhum sinal analisado pelo Jev neste período." : "Cole a chave do Jev em Administração → Chaves do sistema.");
-  }
   // 0.32.84 (pedido do dono): estudo do passado — o Jev analisa os casos guardados desde o início
   const JV_FONTE = { bruxo: "Aba do Bruxo", explorar: "Explorar", base: "Base (lançamento)" };
-  function jvPast(P, chave) {
-    const b = $("jvPOn"); if (!b) return;
-    b.classList.toggle("on", !!P.on); b.classList.toggle("off", !P.on); b.setAttribute("aria-checked", P.on ? "true" : "false");
-    b.textContent = P.on ? "Ligado" : "Desligado";
-    $("jvPSub").textContent = !chave ? "precisa da chave do Jev (Administração → Chaves do sistema)" : (P.on ? "rodando" : "parado") + (P.msg ? " · " + P.msg : "");
-    const fe = P.feitos || {}, to = P.total || {};
-    kpis("jvPK", Object.keys(P.fontes || JV_FONTE).map((k) => [JV_FONTE[k] || k, String(fe[k] || 0), to[k] ? "de " + to[k] + " casos guardados" + (to[k] ? " · " + Math.min(100, Math.round((fe[k] || 0) / to[k] * 100)) + "%" : "") : "aguardando leitura", "hit"])
-      .concat([["Perguntas hoje", String(P.calls_dia || 0), "limite " + (P.limite_dia || 0) + "/dia" + (P.erros ? " · " + P.erros + " erros" : "") + (P.ultimo_erro ? " · " + esc(P.ultimo_erro) : ""), "tr"]]));
-  }
-  function jvPastTable(L) {
-    const rs = (x) => { const R = x.res_all || {}; return Object.keys(R).sort((a, b) => +a - +b).map((k) => k + " min " + pc(R[k])).join("<br>") || "–"; };
-    table("jvT", ["Hora", "Fonte", "Token", "Jev", "Chances", "Nota / armadilha", "Nossa regra", "Resultado (com taxas)", "Pico", "Na saída escolhida"], L.map((x) => { const j = x.jev || {};
-      return [dt(x.t), esc(JV_FONTE[x.fonte] || x.fonte || ""), pfM(x.mint, x.symbol), j.acao ? jvTag(j.acao) : '<span class="down">erro</span>', j.acao ? jvProb(j) : "–",
-        j.acao ? (j.qualidade == null ? "–" : f(j.qualidade, 1) + "/4") + "<small>armadilha " + (j.armadilha == null ? "–" : Math.round(j.armadilha * 100) + "%") + "</small>" : "–",
-        x.regra == null ? '<span class="dim">–</span>' : x.regra ? '<span class="tag win">entraria</span>' : '<span class="dim">não</span>', rs(x), x.pico == null ? "–" : pc(x.pico), x.res == null ? "–" : pc(x.res)]; }),
-      "Nenhum caso passado analisado ainda. Ligue \"Estudar o passado\" acima.");
-  }
-  document.addEventListener("click", async (e) => {
-    if (e.target.closest("#jvNow")) loadJev();
-    const b = e.target.closest("#jvPOn"); if (!b) return;
-    const on = b.getAttribute("aria-checked") !== "true";
-    const r = await BB.api("/api/pump/jev/passado", { body: { on } });
-    if (r.error) toast(r.error); loadJev();
-  });
-  document.addEventListener("change", (e) => { if (["jvH", "jvX", "jvF", "jvHM", "jvHG", "jvHS"].includes(e.target.id)) loadJev(); });
+  document.addEventListener("change", (e) => {  });
   let BX_T = null;
   // 0.32.81 (pedido do dono): atualizar a tela sozinho liga/desliga e o tempo é escolhido (fica neste navegador)
   const BXR = { on: true, s: 20 };
   try { const v = JSON.parse(localStorage.getItem("pf_bx_ref") || "null"); if (v) { BXR.on = v.on !== false; BXR.s = Math.min(600, Math.max(5, +v.s || 20)); } } catch (e) { /* sem armazenamento */ }
-  function bxRefUi() {
-    const b = $("bxAuto"); if (!b) return;
-    b.classList.toggle("on", BXR.on); b.classList.toggle("off", !BXR.on); b.setAttribute("aria-checked", BXR.on ? "true" : "false");
-    b.textContent = BXR.on ? "Ligado" : "Desligado";
-    if (document.activeElement !== $("bxEvery")) $("bxEvery").value = BXR.s;
-  }
-  function bxRefSave() { try { localStorage.setItem("pf_bx_ref", JSON.stringify(BXR)); } catch (e) { /* só não lembra */ } }
-  function bxSchedule() { clearTimeout(BX_T); if (BXR.on) BX_T = setTimeout(() => { if (VIEW === "bruxo") loadBruxo(); }, BXR.s * 1000); }
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("#bxAuto")) { BXR.on = !BXR.on; bxRefSave(); bxRefUi(); bxSchedule(); }
-    if (e.target.closest("#bxNow")) loadBruxo();
-  });
-  document.addEventListener("change", (e) => {
-    if (e.target.id !== "bxEvery") return;
-    BXR.s = Math.min(600, Math.max(5, Math.round(+e.target.value || 20))); e.target.value = BXR.s; bxRefSave(); bxRefUi(); bxSchedule();
-  });
-  async function loadBruxo() {
-    const r = await BB.api("/api/pump/bruxo"); if (r.error || !$("bxSig")) return;
-    const R = r.resultado || {}, S = r.estudo || {}, B = r.media_inicial || {};
-    $("bxSub").textContent = (r.on ? "LIGADA na fictícia" : "desligada (só estudando)") + (r.real ? " · também na REAL" : " · REAL desligada") + " · sinais chegam na hora pelo monitor";
-    $("bxBase").textContent = "Média inicial dos tokens novos: " + (B.m1 == null ? "aprendendo (" + (B.n1 || 0) + " de 30 tokens)" : f(B.m1, 1) + " SOL/min no 1º min") + (B.m5 == null ? "" : " · " + f(B.m5, 1) + " SOL/min nos 5 primeiros");
-    kpis("bxK", [["Sinais em 24 h", String((r.sinais || []).length), "compras de top trader em moeda nova", "mon"], ["Entrou", String((r.sinais || []).filter((s) => s.entrou).length), "nas últimas 24 h", "hit"],
-      ["Resultado da aba", sg(R.pnl_sol || 0), (R.n || 0) + " fechadas · acerto " + (R.acerto == null ? "–" : R.acerto + "%"), "tr"], ["Abertas", String((r.abertas || []).length), "fictícia", "usr"]]);
-    kpis("bxSt", [["Sinais estudados", String(S.n || 0), "acompanhados 30 min", "mon"], ["Pico típico", S.pico_mediano == null ? "–" : pc(S.pico_mediano), "mediana", "hit"],
-      ["Tempo até o pico", S.tempo_ate_pico_mediano_s == null ? "–" : hms(S.tempo_ate_pico_mediano_s), "mediana", "tr"], ["Dobraram", S.dobrou_pct == null ? "–" : S.dobrou_pct + "%", (S.dobrou || 0) + " sinais · em " + (S.tempo_ate_dobrar_mediano_s == null ? "–" : hms(S.tempo_ate_dobrar_mediano_s)), "hit"],
-      ["−30% antes de dobrar", S.stop_antes_pct == null ? "–" : S.stop_antes_pct + "%", (S.stop_e_depois_dobrou || 0) + " bateram −30% e DEPOIS dobraram", "usr"], ["Melhor minuto", S.melhor_minuto == null ? "–" : S.melhor_minuto + " min", "maior mediana", "mon"]]);
-    $("bxTips").innerHTML = (S.dicas || []).map((d) => '<div class="decbox">' + esc(d) + "</div>").join("") || '<p class="muted small">As dicas aparecem com 15 sinais terminados.</p>';
-    table("bxMk", ["Minutos depois", "Sinais", "Mediana", "Subindo"], Object.entries(S.marcas || {}).map(([m, v]) => [m + " min", String(v.n), pc(v.mediana), v.subindo + "%"]), "Ainda sem sinais terminados.");
-    table("bxAge", ["Idade na compra", "Sinais", "Dobraram", "−30% antes", "Pico mediano"], Object.entries(S.por_idade || {}).map(([k, v]) => [esc(k), String(v.n), v.dobrou_pct + "%", String(v.stop_antes), pc(v.pico_mediano)]), "Ainda sem sinais terminados.");
-    const F = (s) => s.filtros || {};
-    table("bxSig", ["Quando", "Token", "Top trader", "Idade", "Detentores", "Ritmo", "Top 10", "Criador", "Entrou?", "Pico em 30 min", "Preço 1 / 5 / 10 / 25 min", "Depois do pico"], (r.sinais || []).map((s) => [dt(s.em), pfM(s.mint, s.symbol) +
-      '<div style="margin-top:4px"><button class="btn sm primary" data-buy="' + esc(s.mint) + '" data-sym="' + esc(s.symbol || "") + '">Comprar</button></div>',
-      esc((s.names || []).join(", ")) + "<small>" + s4(s.sol_traders) + " SOL</small>", bxAge(s), bxHold(s),
-      F(s).flow == null ? "–" : f(F(s).flow, 1) + "<small>média " + (F(s).flow_base == null ? "–" : f(F(s).flow_base, 1)) + "</small>", F(s).top10 == null ? "–" : f(F(s).top10, 0) + "%",
-      F(s).dev_pct == null ? "–" : f(F(s).dev_pct, 1) + "%", s.entrou ? '<span class="tag win">entrou</span>' : '<small class="wrapcell">' + esc(s.motivo || "–") + "</small>",
-      s.peak_pct == null ? '<span class="dim">medindo</span>' : pc(s.peak_pct) + "<small>em " + hms(s.peak_s || 0) + "</small>",
-      bxMarks(s), bxAfterPeak(s)]), "Nenhum top trader comprou moeda nova nas últimas 24 h.");
-    table("bxWhy", ["Motivo", "Sinais"], (r.nao_entrou || []).map((x) => [esc(x.motivo), String(x.n)]), "–");
-    // 0.32.59: lançamento sem trader (só estudo)
-    const LN = r.lancamento || {}, LS = LN.estudo || {};
-    $("lnSub").textContent = (LN.on ? "estudando" : "desligado") + " · tokens no 1º minuto de vida, sem esperar trader · nunca compra";
-    kpis("lnK", [["Lançamentos estudados", String(LS.n || 0), (LN.sinais || []).length + " nas últimas 24 h", "mon"], ["Pico típico", LS.pico_mediano == null ? "–" : pc(LS.pico_mediano), "mediana", "hit"],
-      ["Dobraram", LS.dobrou_pct == null ? "–" : LS.dobrou_pct + "%", (LS.dobrou || 0) + " · em " + (LS.tempo_ate_dobrar_mediano_s == null ? "–" : hms(LS.tempo_ate_dobrar_mediano_s)), "hit"],
-      ["−30% antes de dobrar", LS.stop_antes_pct == null ? "–" : LS.stop_antes_pct + "%", "dos estudados", "usr"]]);
-    LN_OPEN = (LN.sinais || []).filter((s) => !s.done).map((s) => ({ mint: s.mint, symbol: s.symbol }));
-    if ($("lnBuyAll")) { $("lnBuyAll").textContent = "Comprar todas" + (LN_OPEN.length ? " (" + LN_OPEN.length + ")" : ""); $("lnBuyAll").disabled = !LN_OPEN.length; }
-    table("lnT", ["Quando", "Token", "Idade", "Detentores", "Compra do criador", "Pico em 30 min", "Preço 1 / 5 / 10 / 25 min", "Depois do pico"], (LN.sinais || []).map((s) => [dt(s.em), pfM(s.mint, s.symbol) + ' <button class="btn sm primary" data-buy="' + esc(s.mint) + '" data-sym="' + esc(s.symbol || "") + '" data-orig="lancamento">Comprar</button>', bxAge(s), bxHold(s),
-      (s.filtros || {}).dev_buy == null ? "–" : s4(s.filtros.dev_buy) + " SOL", s.peak_pct == null ? '<span class="dim">medindo</span>' : pc(s.peak_pct) + "<small>em " + hms(s.peak_s || 0) + "</small>",
-      bxMarks(s), bxAfterPeak(s)]), "Nenhum lançamento estudado ainda.");
-    const rows = (r.abertas || []).map((p) => ["aberta", pfM(p.mint, p.symbol), s4(p.sol_in) + " SOL", pc(p.chg_pct || 0), "–", esc((p.bruxo || {}).names ? p.bruxo.names.join(", ") : "")])
-      .concat((r.trades || []).map((t) => [dt(t.closed_at), pfM(t.mint, t.symbol), s4(t.sol_in) + " SOL", sg(t.pnl_sol) + "<small>" + (t.pnl_pct == null ? "" : pc(t.pnl_pct)) + "</small>",
-        t.sinal_pico == null ? "–" : pc(t.sinal_pico) + "<small>em " + hms(t.sinal_pico_s || 0) + "</small>", '<small class="wrapcell">' + esc(t.reason || "") + "</small>"]));
-    table("bxTr", ["Fechou", "Token", "Investido", "Resultado", "Pico do token (30 min)", "Motivo / trader"], rows, "Nenhuma operação da aba ainda.");
-    if ($("bxLast")) $("bxLast").textContent = "atualizada às " + new Date().toLocaleTimeString("pt-BR") + (BXR.on ? " · próxima em " + BXR.s + " s" : " · atualização automática desligada");
-    bxRefUi(); bxSchedule();
-  }
 
-  async function loadBaseGeral() {
-    loadEvo();
-    loadTabReports();
-    loadEqRep();
-    loadBxReports();
-    const r = await BB.api("/api/pump/base-geral");
-    if (r.error) { $("bgSub").textContent = r.error; return; }
-    // 0.32.33 (pedido do dono): aprendizado das posições — entrou/saiu na hora certa
-    const PL = r.posicoes || {}, pcv = (v) => v == null ? "–" : v + "%";
-    $("plSub").textContent = (PL.n || 0) + " posições fechadas analisadas · últimos 14 dias · todas as contas";
-    $("plDicas").innerHTML = (PL.dicas || []).map((d) => '<div class="decbox">' + esc(d) + "</div>").join("");
-    const LH = ["", "Posições", "Acerto", "Média", "Saiu cedo", "Saída certa", "Deixou na mesa (média)", "Entrou no topo"];
-    const lrow = (x) => [esc(x.nome), String(x.n), pcv(x.acerto), x.media_pct == null ? "–" : pc(x.media_pct), pcv(x.saiu_cedo_pct), pcv(x.saida_certa_pct), x.na_mesa_pct == null ? "–" : "+" + f(x.na_mesa_pct, 0) + "%", x.com_antes ? pcv(x.entrou_no_topo_pct) + "<small>" + x.com_antes + " com dado</small>" : "–"];
-    table("plO", LH, (PL.por_origem || []).map(lrow), "Nenhuma posição analisada ainda (começa a contar nesta versão; cada uma leva 1 h depois de fechar).");
-    table("plS", LH, (PL.por_saida || []).map(lrow), "–");
-    table("plR", ["Fechou", "Token", "Origem", "Saída", "Resultado", "Entrada", "Depois da saída (15/30/60 min)", "Veredito"], (PL.recentes || []).map((d) => [dt(d.closed_at), esc(d.symbol || "?"), esc(d.origem_nome || ""), esc(d.saida_tipo || ""), pc(d.pnl_pct),
-      '<span class="wrapcell">' + esc(d.entrada || "") + "</span>", ["15", "30", "60"].map((k) => (d.depois || {})[k] == null ? "–" : pc((d.depois || {})[k], 0)).join(" · "), '<span class="wrapcell">' + esc(d.saida || "") + "</span>"]), "–");
-    const m = r.maturidade || {}, s = r.resumo || {}, L = r.learned || {}, G = r.ghosts || {};
-    $("bgSub").textContent = (s.contas || 0) + " conta(s) ensinando · " + (s.operacoes || 0) + " compras automáticas fechadas · " + (s.dias || 0) + " dia(s) de histórico";
-    kpis("bgK", [["Maturidade da base", f(m.total || 0, 0) + "%", "quanto de dado já tem para decidir", "hit"],
-      ["Operações na base", String(s.operacoes || 0), "acerto " + (s.acerto == null ? "–" : f(s.acerto * 100, 0) + "%") + " · " + sg(s.resultado || 0), "tr"],
-      ["Resultado médio por trade", s.media_trade == null ? "–" : sg(s.media_trade), "todas as contas, já com taxas", "pnl"],
-      ["Faixas", (s.bloqueadas || []).length + " bloqueadas", (s.aprendendo || 0) + " aprendendo · " + Math.max(0, (s.faixas || 0) - (s.bloqueadas || []).length - (s.aprendendo || 0)) + " ok", "mon"],
-      ["Melhor regra de saída", esc(s.melhor_regra || "–"), s.melhor_por_trade == null ? "" : sg(s.melhor_por_trade) + " por trade", "pos"]]);
-    $("bgParts").innerHTML = (m.partes || []).map((p) => '<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>' + esc(p.nome) + "</b><span>" + f(p.pct, 0) + "% <span class=\"muted\">(peso " + f(p.peso * 100, 0) + "%)</span></span></div>" +
-      '<div style="height:8px;border-radius:99px;background:var(--line,rgba(255,255,255,.08));margin:6px 0"><div style="height:8px;border-radius:99px;background:var(--up);width:' + Math.min(100, p.pct) + '%"></div></div><small class="muted">' + esc(p.falta) + "</small></div>").join("");
-    const F = (r.fotos || []).map((x) => ({ t: new Date(x.em).getTime(), d: x.data || {} }));
-    $("bgChM").innerHTML = F.length >= 2 ? lineChart(F.map((x) => ({ t: x.t, v: x.d.maturidade || 0, label: f(x.d.maturidade || 0, 0) + "% de maturidade" }))) : '<p class="muted">O gráfico aparece a partir da 2ª foto (uma a cada 30 min).</p>';
-    $("bgChR").innerHTML = F.length >= 2 ? lineChart(F.map((x) => ({ t: x.t, v: x.d.media_trade || 0, label: s4(x.d.media_trade || 0) + " SOL por trade" }))) : '<p class="muted">O gráfico aparece a partir da 2ª foto (uma a cada 30 min).</p>';
-    $("bgNext").innerHTML = (r.por_vir || []).length ? (r.por_vir || []).map((x) => "<p>• " + esc(x) + "</p>").join("") : '<p class="muted">Nada perto de mudar agora.</p>';
-    const TT = { bloqueou: "loss", liberou: "win", melhor_regra: "sim", inicio: "neutral" };
-    const rows = (r.log || []).map((x) => [esc(dt(x.em)), '<span class="tag ' + (TT[x.tipo] || "neutral") + '">' + esc(x.tipo.replace("_", " ")) + "</span>", '<span class="wrapcell" style="max-width:640px">' + esc(x.texto) + "</span>"])
-      .concat((r.ajustes || []).map((x) => [esc(dt(x.em)), '<span class="tag pause">ajuste: ' + esc(x.acao) + "</span>", '<span class="wrapcell" style="max-width:640px">' + esc((x.nome ? x.nome + " · " : "") + (x.motivo || "")) + "</span>"]));
-    table("bgLog", ["Quando", "O quê", "Detalhe"], rows, "O log começa na primeira foto da base (até 3 min depois de o servidor subir).");
-    $("bgLSub").textContent = (L.fechadas || 0) + " operações (compras automáticas + entradas sombra: tokens chance alta barrados, medidos 15 min depois, com 4% de custo) · " + (L.bloqueios || []).length + " faixas bloqueadas · bloqueia com " + (L.min_n || 6) + "+ operações, acerto < 35% e média < −5%";
-    // 0.31.84: regra nova (Wilson) só como sombra — mostra o que mudaria, sem bloquear nada
-    const Wl = L.wilson || {};
-    if ($("bgWil")) $("bgWil").innerHTML = "<p><b>Regra nova em teste (sombra, não bloqueia nada):</b> bloquear só quando o acerto <b>máximo provável</b> da faixa (90% de confiança) fica abaixo de " + f((Wl.max || 0.5) * 100, 0) + "% e a média é ruim. Com poucas operações o acerto real pode estar muito longe do medido (2 ganhos em 6 = entre 12% e 65%). Hoje ela <b>liberaria " + (Wl.liberaria || 0) + "</b> e <b>bloquearia " + (Wl.bloquearia || 0) + "</b> faixa(s) diferente(s) da regra atual. Você decide se troca.</p>";
-    const WTAG = { igual: '<span class="muted">igual</span>', liberaria: '<span class="tag win">liberaria</span>', bloquearia: '<span class="tag loss">bloquearia</span>' };
-    table("bgL", ["Número da entrada", "Faixa", "Operações", "Delas, sombra", "Acerto", "Acerto provável", "Média", "Resultado", "Rumo à confiança (30)", "Situação", "Regra nova (sombra)"], (L.faixas || []).map((x) => [esc(x.nome), esc(x.faixa), String(x.n), x.n_sombra ? '<span class="tag neutral">SOMBRA ' + x.n_sombra + "</span>" : "–", f(x.acerto * 100, 0) + "%",
-      x.acerto_max == null ? "–" : f(x.acerto_min * 100, 0) + "% a " + f(x.acerto_max * 100, 0) + "%",
-      (x.media_pct > 0 ? "+" : "") + f(x.media_pct, 1) + "%", sg(x.pnl_sol), f(Math.min(100, x.n / 30 * 100), 0) + "%",
-      x.bloqueada ? '<span class="tag loss">bloqueada</span>' : x.n < (L.min_n || 6) ? '<span class="tag neutral">aprendendo (' + x.n + "/" + (L.min_n || 6) + ")</span>" : '<span class="tag win">ok</span>', WTAG[x.wilson] || "–"]), "Ainda sem compras automáticas fechadas.");
-    table("bgS", ["Sinal", "Faixa", "Operações", "Delas, sombra", "Acerto", "Média", "Resultado"], (r.sinais || []).map((x) => [esc(x.nome), esc(x.faixa), String(x.n),
-      x.n_sombra ? '<span class="tag neutral">SOMBRA ' + x.n_sombra + "</span>" : "–", f(x.acerto * 100, 0) + "%", (x.media_pct > 0 ? "+" : "") + f(x.media_pct, 1) + "%", sg(x.pnl_sol)]),
-      "Ainda sem compras ou sombras com estes sinais (começam a ser anotados a partir desta versão).");
-    table("bgV", ["Veredito", "Tokens medidos", "Ganhariam", "Acerto", "Média em 15 min", "Pico médio", "Picos de 50%+"], (r.veredito || []).map((x) => [esc(x.veredito), String(x.n), String(x.ganharia),
-      f(x.acerto * 100, 0) + "%", pc(x.media_pct), x.pico_medio_pct == null ? "–" : pc(x.pico_medio_pct), String(x.pico_50)]), "As sombras de todos os vereditos começam a ser medidas nesta versão (15 min depois de cada token barrado).");
-    if ($("bgXSub")) $("bgXSub").textContent = (r.raiox_n || 0) + " tokens com Raio-X · primeiros compradores, compras em bloco e despejo, cruzados com o que aconteceu";
-    table("bgX", ["Sinal do começo do token", "Faixa", "Tokens", "Delas, sombra", "Acerto", "Média"], (r.raiox || []).map((x) => [esc(x.nome), esc(x.faixa), String(x.n),
-      x.n_sombra ? '<span class="tag neutral">SOMBRA ' + x.n_sombra + "</span>" : "–", f(x.acerto * 100, 0) + "%", pc(x.media_pct)]), "Ainda sem Raio-X cruzado com resultado.");
-    $("bgGSub").textContent = "desde " + (G.since ? dt(G.since) : "–") + " · " + f(r.ghost_days || 0, 1) + " dia(s) · o Ajuste automático precisa de 20+ trades e 2 dias";
-    table("bgG", ["Regra de saída", "Trades", "Acerto", "Resultado", "Por trade", "Rumo aos 20 trades"], (G.variants || []).map((v) => [(v.id === G.best ? '<span class="tag win">melhor</span> ' : "") + esc(v.nome), String(v.trades || 0),
-      v.win_rate == null ? "–" : f(v.win_rate * 100, 0) + "%", sg(v.pnl_sol || 0), v.trades ? s4(v.pnl_sol / v.trades) : "–", f(Math.min(100, (v.trades || 0) / 20 * 100), 0) + "%"]), "Sem trades nos fantasmas ainda.");
-  }
   // 0.31.77 (pedido do dono): os pools do token (PumpSwap, Meteora…) com volume e compras × vendas de 24 h, e a média por
   // negócio — média de centavos com quase só compras é sinal de robô fazendo compras falsas (caso LILY)
   const DEX = { pumpswap: "PumpSwap", pumpfun: "pump.fun", meteora: "Meteora", meteoradbc: "Meteora DBC", raydium: "Raydium", orca: "Orca" };
-  function poolsCell(P) {
-    if (!P || !P.length) return "";
-    return P.map((p) => { const n = (p.buys24 || 0) + (p.sells24 || 0), avg = n ? p.vol24 / n : null;
-      // 0.31.93 (pedido do dono: tabela sem rolagem lateral): curto na tela; volume, par e liquidez na dica do mouse
-      return '<small title="' + esc(DEX[p.dex] || p.dex || "?") + ": volume $" + f(p.vol24 || 0, 0) + " · " + (p.buys24 || 0) + " compras × " + (p.sells24 || 0) + " vendas" + esc(p.quote ? " · par com " + p.quote : "") + " · liquidez $" + f(p.liq || 0, 0) + '">' + esc(DEX[p.dex] || p.dex || "?") +
-        (avg != null ? ' · <span class="' + (avg < 5 && n >= 20 ? "down" : "muted") + '">$' + f(avg, avg < 10 ? 2 : 0) + "/neg.</span>" : "") + "</small>"; }).join("");
-  }
   // 0.32.124: Laboratório do Top traders; o veredito vem sempre da faixa de confiança
   // 0.32.332 (pedido do dono, 13/11/2026: "estratégia autônoma de stop de ganho, ganhou 10% saiu fora"): o que o robô decidiu em
   // cada aba e por quê. O admin vê também a conta por nível e onde a entrada perde (só mede).
@@ -3293,249 +2421,23 @@
     }
     box.innerHTML = h;
   }
-  async function loadTopLab() {
-    const r = await BB.api("/api/pump/top-lab", { quiet: true }); if (r.error || !$("tlK")) return;
-    const fx = (x) => (x.lo == null ? "–" : f(x.lo, 1) + "% a " + f(x.hi, 1) + "%");
-    const vd = (v) => '<span class="tag ' + ({ provado: "win", ruim: "loss", promissor: "sim", "pode estar barrando ganhos": "pause", "filtro ajudou": "win" }[v] || "neutral") + '">' + esc(v) + "</span>";
-    kpis("tlK", [["Resultado", pc(r.pct), sg(r.saldo_sol, "") + " SOL em " + r.trades + " trades", "pnl"], ["Dias com trades", String(r.dias), "faixa de confiança pede 5", "tr"],
-      ["Sem os 3 maiores", sg(r.sem_top3_sol, ""), "os 3 maiores somam " + s4(r.top3_sol) + " SOL", "hit"], ["Faixa por trade", fx(r.ci), "com 95% de confiança", "pnl"]]);
-    $("tlR").textContent = r.leitura || "";
-    // 0.32.275 (pedido do dono): o acerto sozinho engana; ganho médio × perda médio, o acerto que empata e a média por cópia
-    $("tlPay").innerHTML = "";
-    if (r.trades) {
-      const ac = Math.round((r.traders || []).reduce((a, x) => a + x.acerto * x.trades, 0) / r.trades);
-      $("tlPay").innerHTML = "Nesta aba: acerto <b>" + ac + "%</b> · ganho médio <b class=\"up\">+" + f(r.ganho_med_pct, 1) + "%</b> · perda média <b class=\"down\">−" + f(r.perda_med_pct, 1) +
-        "%</b> → para empatar precisa de <b>" + (r.acerto_empate == null ? "–" : r.acerto_empate + "%") + "</b> de acerto · média por cópia <b>" + pc(r.por_copia_pct) +
-        "</b>. A tabela vem ordenada pela média por cópia (o que de fato dá resultado), não pelo acerto.";
-    }
-    // 0.32.328: liga de candidatos (vagas pelo resultado de quem copia)
-    const lg = r.liga || {};
-    if ($("tlLiga")) $("tlLiga").innerHTML = !lg.ligada ? '<span class="muted">Liga desligada: as vagas seguem a ordem do ranking.</span>'
-      : lg.comprovados == null ? '<span class="muted">A liga monta a lista na próxima atualização do ranking (até 10 min).</span>'
-      : '<span class="tag win">' + lg.comprovados + " comprovados</span> <span class=\"tag neutral\">" + lg.em_teste + " em teste</span> <span class=\"tag loss\">" + lg.rebaixados + " fora</span>" +
-        ((lg.fora || []).length ? '<ul class="tlfora">' + lg.fora.map((x) => "<li>" + pfW(x.wallet, {}) + " · " + esc(x.motivo) + "</li>").join("") + "</ul>" : "");
-    const regra = (x) => { const g = x.regra || {}; if (!g.n && !(g.real || g.ficticia)) return '<span class="muted">–</span>';
-      return g.real ? '<span class="tag pause" title="' + esc(g.real) + '">' + (/sem base/.test(g.real) ? "sem base (" + g.n + ")" : "fora da REAL") + "</span>" : '<span class="tag win">copia na REAL</span>'; };
-    table("tlT", ["Trader", "Veredito", "Média por cópia", "Acerto", "Ganho médio", "Perda média", "Empata com", "Fator", "Saldo", "Trades", "Regra", ""], (r.traders || []).map((x) => [pfW(x.wallet, {}), vd(x.veredito),
-      "<b>" + pc(x.por_copia_pct) + "</b>", x.acerto + "%", '<span class="up">+' + f(x.ganho_med_pct, 1) + "%</span>", '<span class="down">−' + f(x.perda_med_pct, 1) + "%</span>",
-      x.acerto_empate == null ? "–" : '<span class="' + (x.acerto >= x.acerto_empate ? "up" : "down") + '" title="acerto que empata com esse ganho e essa perda médios">' + x.acerto_empate + "%</span>",
-      x.fator == null ? "–" : '<span class="' + (x.fator >= 1 ? "up" : "down") + '" title="quanto os ganhos pagam das perdas (1 = empate)">' + f(x.fator, 2) + "</span>",
-      sg(x.saldo_sol, ""), x.trades + "<small>" + x.dias + " dias</small>", regra(x),
-      x.veredito === "ruim" ? '<button class="btn sm" data-tlpause="' + esc(x.wallet) + '">Pausar 48 h</button>' : ""]), "Ainda não há cópias fechadas nesta aba.");
-    const op = r.opcoes || {}; $("tlO1").textContent = op.pump_size_by_trader ? "ligada" : "desligada"; $("tlO2").textContent = op.pump_size_by_score ? "ligada" : "desligada";
-    table("tlL", ["Entrando depois de", "Trades", "Fictícia", "Estimada", "Diferença", "Faixa"], (r.late || []).map((x) => [x.segundos + " s", String(x.n), pc(x.ficticia_pct), pc(x.honesta_pct), pc(x.perda_pct), fx(x)]), "");
-    const B = r.barradas || {};
-    $("tlBS").textContent = "Cada compra barrada é acompanhada por 15 min a partir do preço de 5 s depois, com stop de 30% e 4% de custos. " + (B.prontas || 0) + " prontas · " + (B.abertas || 0) + " em acompanhamento" + (B.fora ? " · " + B.fora + " ficaram de fora por falta de vaga" : "") + ".";
-    table("tlB", ["Motivo", "Veredito", "Compras", "Dias", "Ganhariam", "Média", "Faixa"], (B.motivos || []).map((x) => ['<span class="shv" title="' + esc(x.exemplo) + '">' + esc(x.motivo) + "</span>", vd(x.veredito), String(x.n), String(x.dias), String(x.ganharia), pc(x.media_pct), fx(x)]), "Nenhuma compra barrada acompanhada ainda.");
-    const S = r.saidas || {}, Y = S.yours || {}, Ya = Y.trades ? Y.pnl_sol / Y.trades : null;
-    $("tlGS").textContent = "Mostra todas as cópias de trader, de todas as contas. As suas regras: " + (Ya == null ? "ainda sem base" : s4(Ya) + " SOL por trade em " + Y.trades + " trades") + ". Trocar de regra é pelas Sugestões do Ajuste automático, na Base geral.";
-    table("tlG", ["Regra", "Por trade", "Trades", "Acerto"], (S.variants || []).map((v) => ['<span class="shv">' + esc(v.nome) + "</span>", sg(v.avg_sol, ""), String(v.trades), v.win_rate == null ? "–" : f(v.win_rate * 100, 0) + "%"]), "Os fantasmas ainda não têm base.");
-  }
   // 0.32.167 (pedido do dono: "configuração 100% igual ao Bruxo e as compras são diferentes"): moeda a moeda, por que a outra conta
   // não comprou. A diferença vem da lista de traders de cada conta, que não faz parte da configuração.
   let BD = { peer: "", h: 24, r: null };
   try { BD.h = +localStorage.getItem("pf_bdh") || 24; BD.peer = localStorage.getItem("pf_bdu") || ""; } catch (e) { /* */ }
-  async function loadBuyDiff() {
-    if (!$("bdU")) return;
-    if (!ABC_USERS) { try { ABC_USERS = ((await BB.api("/api/pump/config/share-targets?cmp=1", { quiet: true })) || {}).users || []; } catch (e) { ABC_USERS = []; } }
-    const ids = ABC_USERS.map((u) => u.user_id);
-    if (!ids.includes(BD.peer)) BD.peer = (ABC_USERS.find((u) => /bruxo/i.test((u.nome || "") + " " + (u.email || ""))) || ABC_USERS[0] || {}).user_id || "";
-    $("bdU").innerHTML = ABC_USERS.map((u) => '<option value="' + esc(u.user_id) + '"' + (u.user_id === BD.peer ? " selected" : "") + ">" + esc(u.nome || u.email) + "</option>").join("");
-    document.querySelectorAll("#bdH button").forEach((b) => b.classList.toggle("on", +b.dataset.bdh === BD.h));
-    if (!BD.peer) { kpis("bdK", []); $("bdNote").textContent = "Nenhum outro usuário admin para comparar."; return; }
-    busy("bdK", "Comparando");
-    const peer = BD.peer, r = await BB.api("/api/pump/buy-diff?peer=" + encodeURIComponent(peer) + "&horas=" + BD.h, { quiet: true });
-    if (peer !== BD.peer || !$("bdK")) return;
-    if (r.error) { $("bdK").innerHTML = '<div class="empty">' + esc(r.error) + "</div>"; return; }
-    BD.r = r; drawBuyDiff();
-  }
-  function drawBuyDiff() {
-    const r = BD.r, nm = esc(r.outro || "a outra conta"), n = r.n || {}, names = r.nomes || {};
-    const who = (w) => w && w !== "manual" ? pfW0(w, { wallet: w }) + (names[w] ? ' <span class="muted small">' + esc(names[w]) + "</span>" : "") : "–";
-    const res = (x) => x.aberta ? '<span class="muted">aberta</span>' : x.pnl_sol == null ? "–" : sg(x.pnl_sol, "") + " · " + pc(x.pnl_pct || 0);
-    $("bdSub").textContent = "você × " + (r.outro || "outra conta") + " · últimas " + (BD.h >= 72 ? "72 h" : BD.h + " h") + " · carteira FICTÍCIA";
-    kpis("bdK", [["As duas compraram", String(n.ambos || 0), "a mesma moeda", "hit"],
-      ["Só " + nm, String(n.so_outro || 0), "moedas que você não comprou", "mon"],
-      ["Só você", String(n.so_eu || 0), "moedas que " + nm + " não comprou", "tr"],
-      ["Traders copiados", (r.copiados || {}).eu + " × " + (r.copiados || {}).outro, "você × " + nm, "usr"]]);
-    const tr = (r.traders_so_outro || []).map((x) => [who(x.wallet), '<span class="tag neutral">só ' + nm + "</span>", '<span class="wrapcell">' + esc(x.fonte) + "</span>",
-      '<span class="wrapcell">você: ' + esc(x.por_que_nao) + "</span>", /^pausado/.test(x.por_que_nao) ? '<button class="btn sm" data-bdres="' + esc(x.wallet) + '">Retomar</button>'
-        : /^banido/.test(x.por_que_nao) ? "–" : '<button class="btn sm primary" data-bdadd="' + esc(x.wallet) + '">Copiar também</button>'])
-      .concat((r.traders_so_eu || []).map((x) => [who(x.wallet), '<span class="tag neutral">só você</span>', '<span class="wrapcell">' + esc(x.fonte) + "</span>", '<span class="wrapcell">' + nm + ": " + esc(x.por_que_nao) + "</span>", "–"]));
-    table("bdTr", ["Trader", "Quem copia", "Por que copia", "Por que a outra não copia", ""], tr, "As duas contas copiam os mesmos traders agora.");
-    bdMineDraw();
-    // 0.32.203 (pedido do dono): Copiar todos também retoma os pausados (banidos continuam fora)
-    const nAdd = (r.traders_so_outro || []).filter((x) => !/^banido/.test(x.por_que_nao)).length;
-    $("bdBS").innerHTML = "Moedas que só " + nm + " comprou" + (nAdd > 1 ? ' <button class="btn sm" data-bdadd="*" style="margin-left:8px">Copiar também os ' + nAdd + " traders dele</button>" : "");
-    const row = (x) => [dt(x.t), "<b>" + esc(x.symbol) + "</b>", esc(x.aba), who(x.wallet), res(x), '<span class="wrapcell">' + esc(x.por_que_nao) + "</span>"];
-    table("bdB", ["Hora", "Moeda", "Aba", "Trader", "Resultado de " + nm, "Por que você não comprou"], (r.so_outro || []).map(row), "Nenhuma moeda só de " + nm + " neste período.");
-    table("bdA", ["Hora", "Moeda", "Aba", "Trader", "Seu resultado", "Por que " + nm + " não comprou"], (r.so_eu || []).map(row), "Nenhuma moeda só sua neste período.");
-    $("bdNote").textContent = "O motivo de cada compra vista fica guardado na memória desde o último reinício do servidor" + (r.diag_desde ? " (" + dt(r.diag_desde) + ")" : "") + ". Compras de antes disso aparecem com o motivo da lista de traders.";
-  }
-  // 0.32.202 (pedido do dono): o trader adicionado pelo Copiar também saía da tabela sem aviso. Agora fica num quadro
-  // "você está copiando", com Desfazer (tira da SUA lista manual; só os que entraram por este botão).
-  function bdAddedGet() { try { return JSON.parse(localStorage.getItem("pf_bdadd") || "{}") || {}; } catch (e) { return {}; } }
-  function bdAddedSet(o) { try { localStorage.setItem("pf_bdadd", JSON.stringify(o)); } catch (e) { /* */ } }
-  async function bdAdd(w, resumeOnly) {
-    const L = w === "*" ? (BD.r.traders_so_outro || []).filter((x) => !/^banido/.test(x.por_que_nao)) : (BD.r.traders_so_outro || []).filter((x) => x.wallet === w);
-    const ws = L.length ? L : [{ wallet: w, por_que_nao: resumeOnly ? "pausado" : "" }];
-    const nP = ws.filter((x) => /^pausado/.test(x.por_que_nao)).length;
-    if (w === "*" && !confirm("Copiar os " + ws.length + " traders na SUA conta?" + (nP ? " " + nP + " estão pausados e serão retomados." : "") + " Eles passam pelos seus filtros normais.")) return;
-    const A = bdAddedGet(), nm = (BD.r && BD.r.outro) || "a outra conta", names = (BD.r && BD.r.nomes) || {};
-    for (const x of ws) {
-      const pa = /^pausado/.test(x.por_que_nao);
-      const r = await BB.api("/api/pump/wallets", { body: { wallet: x.wallet, action: pa ? "resume" : "add" } });
-      if (!r.error) A[x.wallet] = { t: Date.now(), de: nm, nome: names[x.wallet] || "", retomado: pa };
-    }
-    bdAddedSet(A);
-    toast(ws.length + (ws.length === 1 ? " trader copiado" : " traders copiados") + (nP ? " (" + nP + " retomado" + (nP > 1 ? "s" : "") + ")" : "") + ": agora você copia igual a " + nm);
-    await poll(true); loadBuyDiff();
-  }
-  async function bdUndo(w) {
-    const A = bdAddedGet(), ws = w === "*" ? Object.keys(A) : [w];
-    if (!ws.length || !confirm(ws.length === 1 ? "Parar de copiar este trader? Se foi adicionado, sai da SUA lista manual; se foi retomado, volta a ficar pausado." : "Parar de copiar os " + ws.length + " traders? Os adicionados saem da SUA lista manual e os retomados voltam a ficar pausados.")) return;
-    for (const x of ws) { await BB.api("/api/pump/wallets", { body: { wallet: x, action: (A[x] || {}).retomado ? "pause" : "remove" } }); delete A[x]; }
-    bdAddedSet(A); toast(ws.length === 1 ? "Desfeito" : "Desfeito: " + ws.length + " traders");
-    await poll(true); loadBuyDiff();
-  }
-  function bdMineDraw() {
-    if (!$("bdMineBox")) return;
-    const A = bdAddedGet(), man = new Set(((D && D.manual) || []).map(String));
-    if (D && D.manual) Object.keys(A).forEach((w) => { if (!A[w].retomado && !man.has(w)) delete A[w]; });
-    bdAddedSet(A);
-    const L = Object.entries(A).sort((a, b) => b[1].t - a[1].t);
-    $("bdMineBox").hidden = !L.length;
-    if (!L.length) return;
-    $("bdMineS").innerHTML = "Traders que você passou a copiar pelo Copiar também (" + L.length + ")" + (L.length > 1 ? ' <button class="btn sm" data-bdundo="*" style="margin-left:8px">Desfazer todos</button>' : "");
-    table("bdMine", ["Trader", "Situação", "Desde", ""], L.map(([w, x]) => [pfW0(w, { wallet: w }) + (x.nome ? ' <span class="muted small">' + esc(x.nome) + "</span>" : ""),
-      '<span class="tag win">= igual</span> <span class="wrapcell">você está copiando este trader de ' + esc(x.de) + (x.retomado ? " (estava pausado: retomado)" : "") + "</span>", dt(x.t),
-      '<button class="btn sm" data-bdundo="' + esc(w) + '">Desfazer</button>']), "–");
-  }
-  async function loadCopyDiag() {
-    const r = await BB.api("/api/pump/copy-diag"); if (r.error || !$("cdK")) return;
-    const fl = r.filtros || {};
-    $("cdSub").textContent = "desde o último reinício do servidor (" + f(r.desde_reinicio || 0, 1) + " h de dados) · " + (r.seguidos || 0) + " traders copiados · compra mínima do trader: " + f(fl.pump_min_trader_sol || 0, 2) + " SOL · máx. " + (fl.pump_max_open || "–") + " posições";
-    kpis("cdK", [["Compras vistas", String(r.vistas || 0), "dos traders copiados", "tr"], ["Copiadas", String(r.copiadas || 0), r.vistas ? f(r.copiadas / r.vistas * 100, 0) + "% das vistas" : "–", "hit"],
-      ["Não copiadas", String((r.vistas || 0) - (r.copiadas || 0)), (r.motivos || [])[0] ? "mais comum: " + esc(r.motivos[0].motivo.slice(0, 60)) : "–", "mon"]]);
-    table("cdM", ["Por que não copiou", "Vezes"], (r.motivos || []).filter((m) => m.motivo !== "copiou").map((m) => ['<span class="wrapcell">' + esc(m.motivo) + "</span>", String(m.n)]),
-      r.vistas ? "Copiou todas as compras vistas." : "Nenhuma compra dos traders copiados chegou ao robô neste período: eles não compraram, ou o monitor não recebeu as transações (confira Monitor ON na Visão geral).");
-    table("cdT", ["Trader", "Vistas", "Copiadas", "Motivo principal"], (r.traders || []).map((x) => [pfW(x.wallet), String(x.vistas), String(x.copiadas), '<span class="wrapcell">' + esc(x.principal || "–") + "</span>"]), "–");
-  }
   // 0.31.90 (pedido do dono): menu "Logs dos robôs" — os 4 logs num lugar só, guardados para ver depois
   let LOGTAB = "explorar";
-  function showLogTab(tab) {
-    LOGTAB = tab;
-    document.querySelectorAll("#logTabs [data-logtab]").forEach((b) => b.classList.toggle("on", b.dataset.logtab === tab));
-    document.querySelectorAll("[data-logpane]").forEach((p) => { p.hidden = p.dataset.logpane !== tab; });
-    if (tab === "explorar") loadExLog(); else loadRobotLog(tab);
-    loadRobotDays(tab);
-  }
   // 0.31.94 (pedido do dono): calls quentes pela blockchain
   let CL_T = null;
-  async function loadCalls() {
-    const r = await BB.api("/api/pump/calls"); if (r.error || !$("clT")) return;
-    const A = r.agora || [], C = r.callers || [], V = r.por_veredito || [];
-    const PVc = { "chance alta": "win", "possível": "neutral", "fraco": "pause", "lixo": "loss" };
-    kpis("clK", [["Calls na última hora", String(A.length), (r.total || 0) + " guardadas", "mon"], ["Chance alta agora", String(A.filter((x) => x.veredito.verdict === "chance alta").length), "veredito da call", "hit"],
-      ["Calls medidas", String(r.medidas || 0), "resultado de quem seguiu em 15 min", "tr"], ["Callers com nota", String(C.filter((x) => x.nota != null).length), "5+ calls medidas", "usr"]]);
-    table("clT", ["Token", "Caller", "Veredito", "Há", "Caller pagou", "MC na call", "Desde a entrada", "Pico", "Caller vendeu"], A.map((x) => [pfM(x.mint, x.symbol) +
-      '<div style="margin-top:4px"><button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") + '">Comprar</button></div>',
-      pfW(x.wallet) + "<small>" + esc(x.label || "") + " · " + esc(x.fonte || "") + (x.caller != null ? " · nota " + f(x.caller, 0) : "") + "</small>",
-      '<span class="tag ' + (PVc[x.veredito.verdict] || "neutral") + '">' + esc(x.veredito.verdict) + " " + x.veredito.chance + '%</span><small class="wrapcell">' + (x.veredito.why || []).map(esc).join(" · ") + "</small>",
-      hms(Date.now() / 1000 - x.t), s4(x.sol) + " SOL", x.mcap_sol != null ? f(x.mcap_sol, 0) + " SOL" : "–", x.agora_pct == null ? '<span class="dim">aguardando 1 min</span>' : pc(x.agora_pct),
-      x.pico == null ? "–" : pc(x.pico), x.despejo_s != null ? '<span class="down">despejou em ' + hms(x.despejo_s) + "</span>" : x.venda_s != null ? "vendeu parte em " + hms(x.venda_s) : "–"]),
-      "Nenhuma call na última hora (as carteiras acompanhadas não compraram).");
-    table("clC", ["Caller", "Calls", "Medidas", "Acerto de quem segue", "Média 15 min", "Picos 50%+", "Despeja", "Nota"], C.map((x) => [pfW(x.wallet) + "<small>" + esc(x.label || "") + " · " + esc(x.fonte || "") + "</small>",
-      String(x.calls), String(x.medidas), x.acerto == null ? "–" : f(x.acerto * 100, 0) + "%", x.media_pct == null ? "–" : pc(x.media_pct), String(x.picos50 || 0),
-      f(x.despejo_pct || 0, 0) + "%", x.nota == null ? '<span class="dim">aprendendo</span>' : "<b>" + f(x.nota, 0) + "</b>"]), "Ainda sem calls.");
-    table("clV", ["Veredito na hora da call", "Calls medidas", "Acerto", "Média 15 min"], V.map((x) => [esc(x.veredito), String(x.n), f(x.acerto * 100, 0) + "%", pc(x.media_pct)]), "Ainda sem calls medidas (15 min depois da primeira).");
-    clearTimeout(CL_T); CL_T = setTimeout(() => { if (VIEW === "calls") loadCalls(); }, 20000);
-  }
-  // 0.31.91 (pedido do dono): aprendizado dos logs — resumo de cada dia, sem prazo
-  async function loadRobotDays(mod) {
-    if (!$("rd_" + mod)) return;
-    const r = await BB.api("/api/pump/robot-log/dias?modulo=" + mod); if (r.error) return;
-    const T = r.tendencia || {}, tr = document.querySelector('[data-rdtr="' + mod + '"]');
-    if (tr) tr.innerHTML = T.dias ? "<p>Em <b>" + T.dias + " dia(s)</b> registrados: " + T.entradas_total + " entrada(s), média de " + f(T.entradas_media_dia, 1) + " por dia, " + T.dias_sem_entrada + " dia(s) sem nenhuma entrada." + (T.motivo_principal ? " O que mais barrou no período todo: <b>" + esc(T.motivo_principal) + "</b>." : "") + "</p>" : "<p>O primeiro resumo aparece no dia seguinte ao primeiro registro (dias fechados, em UTC).</p>";
-    table("rd_" + mod, ["Dia", "Registros", "Analisados", mod === "copia" ? "Copiou" : "Entrou", "O que mais barrou", "Outros motivos"], (r.dias || []).map((d) => { const x = d.data || {}, M = x.motivos || [];
-      return [esc(String(d.dia || "").split("-").reverse().join("/")), String(x.registros || 0), String(x.analisados || 0) + (x.sem_preco ? "<small>" + x.sem_preco + " sem preço</small>" : ""),
-        (x.entradas ? '<b class="up">' + x.entradas + "</b><small>" + (x.nomes || []).slice(0, 5).map(esc).join(", ") + "</small>" : "0"),
-        M[0] ? '<span class="wrapcell">' + esc(M[0].motivo) + " (" + f(M[0].pct, 0) + "%)</span>" : "–",
-        '<span class="wrapcell">' + M.slice(1, 4).map((m) => esc(m.motivo) + " (" + f(m.pct, 0) + "%)").join("<br>") + "</span>"]; }), "Ainda sem dias fechados.");
-  }
   // 0.31.89 (pedido do dono): o mesmo log de análise para os outros robôs (cópia de traders, Base, Maiores traders)
   const RLH = { copia: 24, base: 24, elite: 24, calls: 24 };
-  async function loadRobotLog(mod) {
-    const box = document.querySelector('[data-rlog="' + mod + '"]'); if (!box) return;
-    const r = await BB.api("/api/pump/robot-log?modulo=" + mod + "&horas=" + RLH[mod]); if (r.error) { box.innerHTML = '<p class="muted">' + esc(r.error) + "</p>"; return; }
-    const R = r.resumo || {}, B = r.blocos || [], M = R.motivos || [], top = M[0], h = RLH[mod];
-    document.querySelectorAll('[data-rlh^="' + mod + ':"]').forEach((b) => b.classList.toggle("on", +b.dataset.rlh.split(":")[1] === h));
-    const item = mod === "copia" ? "compras de traders" : mod === "elite" ? "sinais" : "tokens";
-    box.innerHTML = '<div class="help"><p><b>Diagnóstico:</b> ' + (R.ligado === false ? "este robô está <b>DESLIGADO</b> nesta conta. " : "") +
-      (B.length ? "em " + h + " h o robô analisou " + (R.analisados || 0) + " " + item + " e " + (mod === "copia" ? "copiou " : "comprou ") + (R.entradas || 0) + ((R.nomes || []).length ? " (" + R.nomes.slice(0, 8).map(esc).join(", ") + ")" : "") + ". " +
-        (top ? "O que mais barrou: <b>" + esc(top.motivo) + "</b> (" + f(top.pct, 0) + "% das recusas)." : "") : "ainda sem registros (o log começa nesta versão).") + "</p>" +
-      ((R.dicas || []).length ? "<p><b>O que dá para ajustar:</b></p><ul>" + R.dicas.map((d) => "<li>" + esc(d) + "</li>").join("") + "</ul>" : "") + "</div>" +
-      '<div class="grid2"><div><h4>Por que não ' + (mod === "copia" ? "copiou" : "comprou") + '</h4><div class="tbl-wrap"><table id="rlM_' + mod + '" class="daytbl"></table></div></div>' +
-      '<div><h4>A cada 5 min</h4><div class="tbl-wrap tall"><table id="rlB_' + mod + '" class="daytbl"></table></div></div></div>';
-    table("rlM_" + mod, ["Motivo", "Vezes", "% das recusas"], M.map((m) => ['<span class="wrapcell">' + esc(m.motivo) + "</span>", String(m.n), f(m.pct, 0) + "%"]), "Nenhuma recusa no período.");
-    table("rlB_" + mod, ["Quando", "Analisou", "Entrou", "Principal motivo", "Exemplos"], B.map((b) => [dt(b.em), String(b.analisados || 0), (b.entrou || []).length ? '<b class="up">' + b.entrou.map(esc).join(", ") + "</b>" : "–",
-      '<span class="wrapcell">' + esc(b.gargalo || "–") + "</span>", '<span class="wrapcell">' + (b.itens || []).slice(0, 4).map((x) => esc(x.s) + ": " + esc(x.motivo)).join("<br>") + "</span>"]), "Ainda sem registros.");
-  }
   // 0.32.64 (pedido do dono): clicar em "Chance alta" abre os tokens, um por linha, com o que aconteceu com cada um
-  async function openChance() {
-    $("chaMT").textContent = "Chance alta · últimas " + EXLOGH + " h";
-    $("chaMS").textContent = "carregando…"; $("chaMB").innerHTML = ""; $("chaM").hidden = false; $("chaMX").focus();
-    const r = await BB.api("/api/pump/explore/chance-alta?horas=" + EXLOGH);
-    if (r.error) { $("chaMS").textContent = r.error; return; }
-    const R = r.resumo || {}, L = r.tokens || [];
-    $("chaMS").textContent = R.tokens + " tokens diferentes (o cartão soma as vezes em cada lista de 5 min) · " + R.entrou + " comprados · " + R.barrados + " barrados";
-    const res = (x) => !x.op ? "–" : (x.op.aberta ? '<span class="tag">aberta</span> ' : "") + (x.op.pnl_pct == null ? "–" : pc(x.op.pnl_pct)) +
-      (x.op.pnl_sol != null ? "<small>" + sg(x.op.pnl_sol) + " SOL</small>" : "") + (x.op.saiu ? '<small class="wrapcell">' + esc(x.op.saiu) + "</small>" : "") + (x.op.hold_s != null ? "<small>" + hms(x.op.hold_s) + "</small>" : "");
-    $("chaMB").innerHTML = '<div class="kpis" id="chaK"></div>' +
-      (R.motivos && R.motivos.length ? '<p class="muted small" style="margin:8px 0">O que mais barrou: ' + R.motivos.map((m) => esc(m.motivo) + " (" + m.n + ")").join(" · ") + "</p>" : "") +
-      '<div class="tbl-wrap"><table id="chaT" class="daytbl"></table></div>' +
-      '<p class="muted small">Agora = variação desde que o robô viu o token (preço atual). Pico e 15 min = medição das sombras (token barrado acompanhado 15 min; "ganharia" = acima de +4%, as taxas). Tokens comprados mostram o resultado da operação fictícia.</p>';
-    kpis("chaK", [["Tokens", String(R.tokens || 0), (R.entrou || 0) + " comprados · " + (R.barrados || 0) + " barrados", "tr"],
-      ["Subiram desde que viu", R.com_preco ? R.subiram_agora + " de " + R.com_preco : "–", R.media_agora_pct == null ? "sem preço" : "média " + pc(R.media_agora_pct), "hit"],
-      ["Em 15 min (barrados)", R.medidos_15 ? R.ganhariam_15 + " de " + R.medidos_15 + " ganhariam" : "–", R.media_15_pct == null ? "medindo" : "média " + pc(R.media_15_pct), "mon"],
-      ["Pico de +50%", String(R.pico_50 || 0), "nos primeiros 15 min", "pnl"]]);
-    table("chaT", ["Visto", "Token", "Listas", "Decisão", "Agora", "Pico / 15 min", "Curva · holders · idade", "Resultado"], L.map((x) => [
-      dt(x.first_em) + (x.visto_s ? "<small>por " + hms(x.visto_s) + "</small>" : ""),
-      pfM(x.mint, x.symbol) + ' <button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") + '">Comprar</button>' + (x.graduou ? "<small>graduado</small>" : ""),
-      String(x.listas || 0),
-      x.entrou ? '<b class="up">comprou</b>' : '<span class="wrapcell">' + esc(x.motivo || "barrado") + "</span>",
-      x.agora_pct == null ? "–" : pc(x.agora_pct),
-      (x.pico15_pct == null ? "–" : pc(x.pico15_pct)) + " / " + (x.ret15_pct == null ? '<span class="dim">medindo</span>' : pc(x.ret15_pct)),
-      [x.curva_pct == null ? null : f(x.curva_pct, 0) + "% curva", x.holders == null ? null : x.holders + " holders", x.idade_min == null ? null : hms(x.idade_min * 60)].filter(Boolean).join(" · ") || "–",
-      res(x)]), "Nenhum token com chance alta no período.");
-  }
   document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-chance]")) { e.preventDefault(); openChance(); }
+    if (e.target.closest("[data-chance]")) { e.preventDefault();  }
     if (e.target.closest("#chaMX")) $("chaM").hidden = true;
   });
   // 0.31.88 (pedido do dono): log de análise do Explorar — o que o robô fez em cada lista e por que não comprou
   let EXLOGH = 24;
-  async function loadExLog() {
-    if (!$("exLogC")) return;
-    const r = await BB.api("/api/pump/explore/log?horas=" + EXLOGH); if (r.error) { $("exLogSub").textContent = r.error; return; }
-    const R = r.resumo || {}, C = r.ciclos || [], M = R.motivos || [];
-    document.querySelectorAll("[data-exlogh]").forEach((b) => b.classList.toggle("on", +b.dataset.exlogh === EXLOGH));
-    const top = M[0];
-    $("exLogDiag").innerHTML = "<p><b>Diagnóstico:</b> " + (!R.ligado ? "a entrada automática do Explorar está <b>DESLIGADA</b> nesta conta. " : "") +
-      (R.lista_erro ? "a lista do Explorar está com erro: " + esc(R.lista_erro) + ". " : "") +
-      (C.length ? "em " + EXLOGH + " h o robô analisou " + C.length + " listas, " + R.analisados + " tokens (" + R.chance_alta + " com chance alta) e comprou " + (R.entradas || []).length + " token(s)" + ((R.entradas || []).length ? " (" + R.entradas.slice(0, 8).map(esc).join(", ") + ")" : "") + ". " +
-        (R.sem_preco ? R.sem_preco + " ficaram sem análise por não ter preço recente (o robô só analisa token com preço lido há até 30 s). " : "") +
-        (top ? "O que mais barrou: <b>" + esc(top.motivo) + "</b> (" + f(top.pct, 0) + "% das recusas)." : "")
-        : "ainda sem listas registradas (o log começa nesta versão; a 1ª aparece em até 5 min).") + "</p>";
-    kpis("exLogK", [["Listas analisadas", String(C.length), "a cada 5 min", "mon"], ["Tokens analisados", String(R.analisados || 0), (R.sem_preco || 0) + " sem preço recente", "tr"],
-      ["Chance alta", String(R.chance_alta || 0), '<a href="#" data-chance="1">o veredito liberou · ver os tokens</a>', "hit"], ["Compras", String((R.entradas || []).length), (R.entradas || []).slice(0, 3).map(esc).join(", ") || "nenhuma", "pnl"]]);
-    table("exLogM", ["Motivo", "Vezes", "% das recusas"], M.map((m) => ['<span class="wrapcell">' + esc(m.motivo) + "</span>", String(m.n), f(m.pct, 0) + "%"]), "Nenhuma recusa no período.");
-    table("exLogF", ["Filtro que barrou", "Tokens medidos", "Ganhariam", "Média em 15 min", "Picos 50%+"], (r.filtros || []).slice(0, 15).map((x) => ['<span class="wrapcell">' + esc(x.motivo) + "</span>", String(x.n) + (x.chance_alta ? "<small>" + x.chance_alta + " chance alta</small>" : ""),
-      x.ganhariam + " (" + f(x.acerto * 100, 0) + "%)", pc(x.media_pct), String(x.pico_50)]), "As sombras ainda estão sendo medidas (15 min depois de cada token barrado).");
-    table("exLogC", ["Lista de", "Na lista", "Analisados", "Sem preço", "Chance alta", "Comprou", "Principal motivo", "Chance alta barrados"], C.map((c) => [dt(c.em), String(c.na_lista || 0), String(c.analisados || 0), String(c.sem_preco || 0), String(c.chance_alta || 0),
-      (c.entrou || []).length ? '<b class="up">' + c.entrou.map(esc).join(", ") + "</b>" : "–", '<span class="wrapcell">' + esc(c.gargalo || "–") + "</span>",
-      '<span class="wrapcell">' + (c.chance_alta_barrados || []).slice(0, 6).map((x) => esc(x.symbol || "?") + ": " + esc(x.motivo)).join("<br>") + "</span>"]), "Ainda sem listas registradas.");
-  }
   // 0.32.528 (pedido do dono, 28/11: "tela do admin com rolagem quase infinita; Helius e Solana Tracker abrem todas as chaves de
   // uma vez"): abas (Usuários, Chaves do sistema, Status geral, Uso das APIs) e, no uso das APIs, uma linha por API que abre as
   // chaves dela. A linha da API mostra a chave MAIS perto do limite (é ela que estoura primeiro) e a soma das chamadas.
@@ -3587,26 +2489,9 @@
     if (al) { al.hidden = !alto.length; al.innerHTML = alto.length ? "⚠️ <b>Perto do limite:</b> " + alto.map((g) => esc(g.k) + " " + f(g.hi, 0) + "%").join(" · ") : ""; }
     admBadge("admTnA", alto.length ? "⚠ " + alto.length : "", alto.length ? "down" : "");
   }
-  function renderFunnel() {
-    const F = (EX && EX.funnel) || null; if (!F || !$("exFunK")) return;
-    kpis("exFunK", [["Tokens olhados", String(F.vistos), (F.chance_alta || 0) + " com chance alta", "tr"], ["Entraram", String(F.entrou), F.vistos ? f(F.entrou / F.vistos * 100, 0) + "% dos olhados" : "–", "hit"],
-      ["Barrados", String(F.barrados), F.barrados_com_preco + " com preço para comparar", "mon"],
-      ["Barrados que subiram 50%+", String(F.subiram_50), (F.cairam_30 || 0) + " caíram 30%+ · " + (F.subiram_50 > F.cairam_30 ? "o filtro pode estar barrando coisa boa" : "o filtro está barrando mais coisa ruim"), "pnl"]]);
-    table("exFunM", ["Por que foi barrado", "Tokens"], (F.motivos || []).map((m) => ['<span class="wrapcell">' + esc(m.motivo) + "</span>", String(m.n)]), "Nada barrado nas últimas 24 h (ou entrada automática desligada).");
-    // 0.31.92 (pedido do dono): botão Comprar ao lado do token barrado (mesmo botão e regras do Comprar da Base)
-    // 0.32.22 (pedido do dono: "entrar bem cedo; a maioria subiu mas também teve queda"): pico e pior queda desde que foi visto,
-    // e quanto teria dado entrar quando ele subia +10/+20/+30/+50%
-    table("exFunCedo", ["Entrar quando subir", "Entradas simuladas", "Acerto", "Média por entrada (já com ~4% de taxas)", "Com 0,05 SOL cada", "Ainda abertas"],
-      (F.cedo || []).map((x) => ["+" + x.gatilho + "%", String(x.entradas), x.acerto == null ? "–" : x.acerto + "%", x.media_pct == null ? "–" : pc(x.media_pct), x.soma_005 == null ? "–" : sg(x.soma_005), String(x.abertas)]),
-      "Ainda sem barrados medidos (o preço ao vivo deles começou agora).");
-    const ast = (b) => b.seguranca ? '<span class="tag loss" title="barrado por segurança: o automático nunca entra">nunca (segurança)</span>' : b.auto_st === "entrou" ? '<span class="tag barr">✓ AUTO entrou</span>'
-      : b.auto_st ? '<span class="muted small wrapcell">' + esc(b.auto_st) + "</span>" : '<span class="muted small">abaixo do gatilho</span>';
-    table("exFunUp", ["Barrado que subiu", "Agora (desde que foi visto)", "Pico", "Pior queda", "Motivo", "Automático", ""], (F.top_subiram || []).map((b) => [pfM(b.mint, b.symbol), '<span class="up">+' + f(b.chg_pct, 0) + "%</span>", b.hi == null ? "–" : pc(b.hi, 0), b.lo == null ? "–" : pc(b.lo, 0), '<span class="wrapcell">' + esc(b.motivo || "") + "</span>", ast(b),
-      '<button class="btn sm primary" data-buy="' + esc(b.mint) + '" data-sym="' + esc(b.symbol || "") + '" data-orig="barrado_btn">Comprar</button>']), "Nenhum barrado subiu 50% ou mais.");
-  }
   async function saveAutoCfg(body) {
     if (EX_AUTO.saving) return;
-    EX_AUTO.saving = true; EX_AUTO.revision++; EX_AUTO.values = { ...body }; if (D) render(); else renderAutoState();
+    EX_AUTO.saving = true; EX_AUTO.revision++; EX_AUTO.values = { ...body }; 
     try {
       const r = await BB.api("/api/pump/settings", { body: body }), errs = Object.entries(r.errors || {});
       if (r.applied && D) D.cfg = Object.assign({}, D.cfg || {}, r.applied);
@@ -3616,115 +2501,14 @@
     } catch (e) { toast("Não foi possível salvar as automáticas: " + (e.message || "falha de conexão")); }
     finally {
       EX_AUTO.saving = false; EX_AUTO.values = {}; EX_AUTO.pending = false; EX_AUTO.revision++;
-      if (VIEW === "explorar") { render(); loadAutoTrades(true); }
     }
   }
-  async function loadExplore() {
-    clearTimeout(EX_T); EX_T = setTimeout(() => { if (VIEW === "explorar") loadExplore(); }, 60000);
-    const r = await BB.api("/api/pump/explore");
-    if (r.error && !r.lists) { toast(r.error); return; }
-    EX = r; renderExplore(); renderFunnel();
-  }
-  function renderExplore() {
-    const r = EX || {};
-    $("exSub").textContent = r.error ? "Solana Tracker: " + r.error : r.at ? "atualizado " + dt(r.at * 1000) + " · a cada " + Math.round(r.every_s / 60) + " min · " + r.watching + " tokens em observação para aprender" : "primeira leitura em até 5 min";
-    const PV = { lixo: "loss", fraco: "neutral", "possível": "sim", "chance alta": "win" };
-    const rows = EX_TAB === "movers" ? r.movers || [] : ((r.lists || {})[EX_TAB] || []);
-    const usd = (v) => (v == null ? "–" : "$" + f(v, v >= 1000 ? 0 : 2));
-    const pc = (v) => (v == null ? "–" : '<span class="' + (v >= 0 ? "up" : "down") + '">' + (v > 0 ? "+" : "") + f(v, 0) + "%</span>");
-    const frs = (x) => !x.fresh ? '<span class="muted">…</span>' : '<span class="' + (x.fresh.pct >= (cfg().pump_ar_fresh_max_pct || 30) ? "down" : "") + '">' + x.fresh.n + " de " + x.fresh.of + "</span>";
-    // 0.31.55: o motivo quebra linha (o texto longo do "aprendi com os erros" criava rolagem lateral)
-    const aut = (x) => !x.auto ? "–" : (x.auto.ok ? '<span class="tag win">compra</span>' : '<span class="tag neutral">não</span>') + '<small class="wrapcell">' + esc(x.auto.motivo) + "</small>";
-    table("exTbl", ["Token", "Veredito", "Automático", "Mcap", "Vol. 24 h", "Curva", "Holders", "Compras × vendas", "5 min / 1 h", "Risco", "Cart. novas", "Traders", "Boost"], rows.map((x) => [pfM(x.mint, x.symbol) +
-      '<div style="margin-top:4px"><button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") + '">Comprar</button></div>',
-      '<span class="tag ' + (PV[x.pred.verdict] || "neutral") + '" title="' + esc((x.pred.why || []).join(" · ")) + '">' + esc(x.pred.verdict) + '</span><small class="muted">' + esc((x.pred.why || [])[0] || "") + "</small>", aut(x),
-      usd(x.mcap_usd), usd(x.vol24_usd) + poolsCell(x.pools), x.curve_pct == null ? "–" : f(x.curve_pct, 0) + "%", x.holders == null ? "–" : f(x.holders, 0),
-      x.pressure == null ? "–" : f(x.buys || 0, 0) + " × " + f(x.sells || 0, 0) + "<small>" + f(x.pressure, 0) + "% compras</small>", pc(x.chg_5m) + "<small>1 h " + pc(x.chg_1h) + "</small>",
-      x.risk == null ? "–" : f(x.risk, 0) + "/10", frs(x), x.smart ? '<span class="up">' + x.smart + "</span>" : "0", x.boost && x.boost.active ? '<span class="tag win">ON</span>' : '<span class="tag neutral">OFF</span>']), r.error ? "Sem dados: " + esc(r.error) : "Nada nesta lista agora.");
-    const cp = r.compare_auto || {};
-    $("cmpSub").textContent = (cp.ganhou || 0) + " ganharam × " + (cp.perdeu || 0) + " perderam · mediana dos números do momento da compra";
-    kpis("cmpK", [["Entrou no topo", String(cp.entrou_no_topo || 0), "perdas que nunca passaram de +1%", "mon"],
-      ["Stop escorregou (média)", cp.stop_medio_escorregou == null ? "–" : f(cp.stop_medio_escorregou, 1) + " pts", "além do stop configurado", "pnl"],
-      ["Por que as perdas saíram", esc(((cp.saidas_perdas || [])[0] || ["–"])[0]), (cp.saidas_perdas || []).map((x) => esc(x[0]) + " " + x[1]).join(" · ") || "sem perdas", "hit"]]);
-    const cv = (v) => (v == null ? "–" : f(v, 1));
-    table("cmpTbl", ["Número", "Nas que ganharam", "Nas que perderam"], (cp.numeros || []).map((x) => [esc(x.nome), '<span class="up">' + cv(x.ganhou) + "</span>", '<span class="down">' + cv(x.perdeu) + "</span>"]), "Ainda sem operações fechadas.");
-    table("cmpStops", ["Token", "Stop", "Saiu em", "Escorregou"], (cp.stops || []).map((x) => [pfM(x.mint || "", x.symbol), "−" + f(x.stop, 0) + "%", pc(x.saiu), f(x.escorregou, 1) + " pts"]), "Nenhuma saída por stop ainda.");
-    const ga = r.ghosts_auto || {}, gy = ga.yours || {};
-    $("gaSub").textContent = "desde " + (ga.since ? dt(ga.since) : "a próxima compra automática") + " · suas regras: " + (gy.trades || 0) + " trades, " + s4(gy.pnl_sol || 0) + " SOL · o Ajuste automático troca a regra com 20+ trades e 2+ dias";
-    table("gaTbl", ["Regra de saída", "Trades", "De onde", "Acerto", "Resultado", "Por trade", "Abertas"], [gy].concat(ga.variants || []).filter((x) => x && x.nome).map((x) => [(x.id === ga.best ? '<span class="tag win">melhor</span> ' : "") + esc(x.nome), String(x.trades || 0),
-      x.id === "suas" ? '<span class="tag sim">SUA CONTA</span>' : baseTag(x.trades, x.n_sua),
-      x.win_rate == null ? "–" : f(x.win_rate * 100, 0) + "%", sg(x.pnl_sol || 0), x.trades ? s4(x.pnl_sol / x.trades) : "–", String(x.open || 0)]), "Sem dados ainda.");
-    const al = r.learned_auto || {};
-    $("alSub").textContent = (al.fechadas || 0) + " compras automáticas fechadas (" + (al.fechadas_suas == null ? al.fechadas || 0 : al.fechadas_suas) + " suas + " + ((al.fechadas || 0) - (al.fechadas_suas == null ? al.fechadas || 0 : al.fechadas_suas)) + " de CONHECIMENTO das outras contas) · " + (al.bloqueios || []).length + " faixas bloqueadas · " + (al.morte_rapida || 0) + " perdas em até 60 s depois da compra (entrou no topo)" + (r.learn_on ? "" : " · aprender sozinho DESLIGADO");
-    table("alTbl", ["Número da entrada", "Faixa", "Operações", "De onde", "Acerto", "Média", "Resultado", "Situação"], (al.faixas || []).map((x) => [esc(x.nome), esc(x.faixa), String(x.n),
-      baseTag(x.n, x.n_sua), f(x.acerto * 100, 0) + "%",
-      (x.media_pct > 0 ? "+" : "") + f(x.media_pct, 1) + "%", sg(x.pnl_sol), x.bloqueada ? '<span class="tag loss">bloqueada</span>' : x.n < al.min_n ? '<span class="tag neutral">aprendendo (' + x.n + "/" + al.min_n + ")</span>" : '<span class="tag win">ok</span>']),
-      "Ainda sem compras automáticas fechadas para aprender.");
-    table("exLs", ["Curva quando apareceu", "Tokens", "Graduaram"], (r.learned || []).map((x) => [esc(x.faixa), String(x.n), f(x.grad_pct, 0) + "%"]), "Ainda aprendendo: cada token espera até 6 h para contar.");
-  }
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("#exTabs button"); if (!b) return;
-    EX_TAB = b.dataset.ex; document.querySelectorAll("#exTabs button").forEach((x) => x.classList.toggle("on", x === b)); renderExplore();
-  });
 
   // ------------------------------------------------------------------ base da pump.fun (/api/pump/base, 0.21.0)
   let BS_T = null;
-  async function loadBase() {
-    clearTimeout(BS_T); BS_T = setTimeout(() => { if (VIEW === "base") loadBase(); }, 20000);
-    const r = await BB.api("/api/pump/base");
-    if (r.error) { toast(r.error); return; }
-    const d = r.day || {}, L = d.labels || {}, pc = (a, b) => (b ? f(a / b * 100, 0) + "%" : "–");
-    $("bsSub").textContent = "observando desde " + dt(r.since) + " · " + r.live + " tokens em observação agora · até " + r.max_per_min + " novos por minuto" + (r.dropped ? " (" + r.dropped + " ficaram de fora por limite)" : "");
-    kpis("bsKpis", [["Tokens fechados (24 h)", String(d.finished || 0), "com as 4 fotos ou graduados", "tr"], ["Subiram", pc(d.up || 0, d.finished), (L.graduou || 0) + " graduaram · " + (L["5x"] || 0) + " deram 5x · " + (L["2x"] || 0) + " deram 2x", "hit"],
-      ["Despencaram", pc(L.despencou || 0, d.finished), "subiram e caíram mais da metade", "pos"], ["Morreram", pc(L.morreu || 0, d.finished), "ficaram parados no market cap inicial", "mon"]]);
-    const hr = (k) => new Date(k).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    table("bsHours", ["Hora", "Criados", "Observados", "Fechados", "Subiram", "Graduaram", "Despencaram", "Morreram"], (r.hours || []).slice().reverse().map((h) => [hr(h.hora), String(h.created), String(h.tracked), String(h.finished),
-      h.up_pct == null ? "–" : f(h.up_pct, 1) + "%", String(h.grad), h.rug_pct == null ? "–" : f(h.rug_pct, 1) + "%", h.dead_pct == null ? "–" : f(h.dead_pct, 1) + "%"]), "Ainda sem dados: a primeira hora fecha em até 60 min.");
-    const ls = r.lessons || {};
-    $("bsLsSub").textContent = (r.kept || 0) + " tokens guardados (até " + r.keep_days + " dias) · " + (ls.tokens || 0) + " com resultado · em média " + (ls.base_up_pct == null ? "–" : f(ls.base_up_pct, 1) + "%") + " sobem (graduou, 5x ou 2x)";
-    $("bsLsBest").innerHTML = (ls.best || []).length ? "<p><b>Sinais fortes até agora</b> (pelo menos " + ls.min_n + " tokens e o dobro da média subindo):</p>" + ls.best.map((b) => "<p>" + esc(b.sinal) + ' → <span class="up">' + f(b.up_pct, 0) + "% subiram</span> · " + f(b.rug_pct, 0) + "% despencaram · " + b.n + " tokens</p>").join("")
-      : '<p class="muted">Ainda sem sinal forte: precisa de pelo menos ' + (ls.min_n || 30) + " tokens numa faixa e o dobro da média subindo. Com algumas horas de dados as tabelas abaixo começam a dizer o que funciona.</p>";
-    $("bsLs").innerHTML = (ls.tables || []).map((tb, i) => '<div><h3 style="margin:6px 0">' + esc(tb.nome) + '</h3><div class="tbl-wrap"><table id="bsLs' + i + '"></table></div></div>').join("");
-    (ls.tables || []).forEach((tb, i) => table("bsLs" + i, ["Faixa", "Tokens", "Subiram", "Despencaram"], tb.linhas.map((x) => [esc(String(x.faixa) + (tb.nome.startsWith("Hora") ? "h" : "")), String(x.n), '<span class="' + (ls.base_up_pct != null && x.up_pct >= ls.base_up_pct * 2 && x.n >= 30 ? "up" : "") + '">' + f(x.up_pct, 1) + "%</span>", f(x.rug_pct, 1) + "%"]), "Sem dados ainda."));
-    table("bsWords", ["Palavra", "Subiram", "Criados"], (r.words || []).map((w) => [esc(w.word), String(w.up), String(w.all)]), "Nenhuma palavra repetida entre os que subiram.");
-    const bst = (b) => !b || b.t == null && !b.active ? '<span class="muted">…</span>' : b.active ? '<span class="tag win" title="o time do token está pagando boost na DexScreener">Boost ON' + (b.amount_24h ? " · " + b.amount_24h + "x" : "") + "</span>" + (b.paid && b.paid.length ? '<small>pagou: ' + esc(b.paid.join(", ")) + "</small>" : "")
-      : '<span class="tag neutral">Boost OFF</span>' + (b.paid && b.paid.length ? '<small>pagou: ' + esc(b.paid.join(", ")) + "</small>" : "");
-    const buy = (m, s) => '<button class="btn sm primary" data-buy="' + esc(m) + '" data-sym="' + esc(s || "") + '">Comprar</button>';
-    table("bsMine", ["Token", "Situação", "Investiu", "Resultado", "Boost pago", "Quando", ""], (r.mine || []).map((x) => [pfM(x.mint, x.symbol) + (x.real ? ' <span class="tag real">REAL</span>' : ' <span class="tag sim">FICTÍCIA</span>'),
-      x.open ? '<span class="tag sim">aberta</span>' : '<span class="tag neutral">fechada</span><small>' + esc(x.reason || "") + "</small>", s4(x.sol_in) + " SOL",
-      x.open ? (x.chg_pct == null ? "–" : '<span class="' + (x.chg_pct >= 0 ? "up" : "down") + '">' + (x.chg_pct > 0 ? "+" : "") + f(x.chg_pct, 1) + "%</span>") : sg(x.pnl_sol) + "<small>" + f(x.pnl_pct || 0, 1) + "%</small>",
-      bst(x.boost), dt(x.open ? x.opened_at : x.closed_at), x.open ? '<a class="btn sm" href="#posicoes">Ver posição</a>' : ""]), "Você ainda não comprou nada por esta tela.");
-    const PV = { lixo: "loss", fraco: "neutral", "possível": "sim", "chance alta": "win", suspeito: "pause" };
-    const pred = (p) => !p ? "–" : '<span class="tag ' + (PV[p.verdict] || "neutral") + '" title="' + esc((p.why || []).join(" · ")) + '">' + esc(p.verdict) + "</span>" + (p.chance == null ? "" : "<small>" + f(p.chance, 0) + "% de chance</small>") + '<small class="muted">' + esc((p.why || [])[0] || "") + "</small>";
-    const hideT = !!cfg().pump_base_hide_trash;
-    const rise = (r.rising || []).filter((x) => !(hideT && x.pred && (x.pred.verdict === "lixo" || x.pred.verdict === "suspeito")));
-    const frs2 = (x) => !x.fresh ? '<span class="muted">…</span>' : x.fresh.n + " de " + x.fresh.of;
-    table("bsRise", ["Token", "Previsão", "Ganho", "Market cap início → última foto", "Idade", "Criador", "Carteiras novas", "Traders bons", "Boost pago", ""], rise.map((x) => [pfM(x.mint, x.symbol), pred(x.pred), '<span class="up">+' + f(x.gain_pct, 0) + "%</span>",
-      f(x.mcap0, 0) + " → " + f(x.mcap, 0) + " SOL", f(x.age_min, 0) + " min · " + x.fotos + "/4 fotos",
-      x.creator_stats ? x.creator_stats.tokens + " tokens · " + x.creator_stats.x2 + " subiram · " + x.creator_stats.rugs + " despencaram" : "novo", frs2(x), String(x.smart || 0), bst(x.boost), buy(x.mint, x.symbol)]), hideT && (r.rising || []).length ? "Só lixo agora (desligue \"Esconder lixo\" para ver)." : "Nenhum token em observação subiu ainda.");
-    table("bsUp", ["Token", "Rótulo", "Market cap inicial → pico", "Criado", "Boost pago", ""], (r.recent_up || []).map((x) => [pfM(x.mint, x.symbol), '<span class="tag win">' + esc(x.label) + "</span>", f(x.mcap0 || 0, 0) + " → " + (x.label === "graduou" ? "graduou (~410)" : f(x.peak || 0, 0)) + " SOL", dt(x.created_at), bst(x.boost), buy(x.mint, x.symbol)]), "Nenhum ainda.");
-    const crt = (L2) => (L2 || []).map((c) => [pfW(c.creator), String(c.tokens), String(c.x2), String(c.rugs), c.bundles ? '<span class="down">' + c.bundles + "</span>" : "0"]);
-    table("bsBad", ["Criador", "Tokens", "Subiram", "Despencaram", "Bundle (robô)"], crt(r.bad_creators), "Nenhum criador com 2+ tokens ainda.");
-    table("bsGood", ["Criador", "Tokens", "Subiram", "Despencaram", "Bundle (robô)"], crt(r.good_creators), "Nenhum ainda.");
-  }
 
-  // ------------------------------------------------------------------ lista negra (/api/pump/blacklist, 0.20.0)
-  async function loadBlacklist() {
-    const r = await BB.api("/api/pump/blacklist");
-    if (r.error) { toast(r.error); return; }
-    $("blSub").textContent = r.count + " endereços · a opção \"Não copiar quem está na lista negra\" está " + (r.on ? "LIGADA" : "DESLIGADA") + " para você";
-    table("blTbl", ["Endereço", "Tipo", "Motivo", "Desde", ""], (r.items || []).map((x) => [pfW(x.endereco), x.tipo === "dev" ? "criador" : "carteira", esc(x.motivo || ""), dt(x.criado_em),
-      '<button class="btn sm" data-blr="' + esc(x.endereco) + '">Tirar</button>']), "Lista vazia.");
-  }
   document.addEventListener("click", async (e) => {
     const t = e.target;
-    if (t.id === "blAdd") {
-      const raw = $("blAddr").value.trim(), a = (raw.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/) || [""])[0];
-      const r = await BB.api("/api/pump/blacklist", { body: { endereco: a, tipo: $("blTipo").value, motivo: $("blMot").value.trim(), action: "add" } });
-      toast(r.error ? "Não adicionou: " + r.error : "Adicionado à lista negra."); if (!r.error) { $("blAddr").value = ""; $("blMot").value = ""; }
-      return loadBlacklist();
-    }
-    if (t.dataset.blr) { if (!confirm("Tirar da lista negra?")) return; const r = await BB.api("/api/pump/blacklist", { body: { endereco: t.dataset.blr, action: "remove" } }); toast(r.error || "Removido."); return loadBlacklist(); }
     // 0.32.21 (pedido do dono): o Comprar pergunta em qual carteira — só fictícia, só real ou nas duas
     if (t.dataset.buy) {
       const c0 = cfg(), real = !!(D && D.real && D.real.enabled);
@@ -3737,17 +2521,6 @@
       $("buyM").hidden = false; return;
     }
     // 0.32.81 (pedido do dono): "Comprar todas" os lançamentos ainda acompanhados (menos de 30 min), perguntando a carteira
-    if (t.id === "lnBuyAll") {
-      if (!LN_OPEN.length) return;
-      const c0 = cfg(), real = !!(D && D.real && D.real.enabled);
-      BUY_ALL = LN_OPEN.slice(); BUY_ORIG = "lancamento";
-      $("buyMT").textContent = "Comprar todas (" + BUY_ALL.length + " lançamentos)";
-      $("buyMS").textContent = "os lançamentos com menos de 30 min da lista · regras do botão Comprar (Base da pump.fun → Botão Comprar)";
-      $("buyMB").innerHTML = "<p>Carteira fictícia: <b>" + c0.pump_manual_sol + " SOL</b> cada · total " + s4(c0.pump_manual_sol * BUY_ALL.length) + " SOL</p><p>Carteira REAL: " + (real ? "<b>até " + c0.pump_real_max_sol + " SOL</b> cada" : '<span class="down">execução real desligada</span>') + "</p>" +
-        '<p class="muted small">' + BUY_ALL.map((x) => esc(x.symbol || x.mint.slice(0, 6))).join(", ") + "</p>";
-      $("buyReal").disabled = $("buyBoth").disabled = !real;
-      $("buyM").hidden = false; return;
-    }
     if (t.id === "buyMX") { $("buyM").hidden = true; return; }
     if (t.dataset.posdet) { openPosDet(t.dataset.posdet); return; }
     if (t.id === "posMX") { $("posM").hidden = true; POS_ID = null; return; }
@@ -3781,140 +2554,12 @@
   });
 
   let GH = null;
-  async function loadGhosts() {
-    const r = await BB.api("/api/pump/ghosts");
-    if (r.error) { toast(r.error); return; }
-    GH = r;
-    const pctW = (x) => (x == null ? "–" : f(x * 100, 0) + "%"), roi = (v) => (v == null ? "–" : (v > 0 ? "+" : "") + f(v, 1) + "%");
-    const best = (r.variants || []).find((v) => v.id === r.best), y = r.yours || {};
-    $("ghSub").textContent = r.since ? "base geral: todas as contas desde " + dt(r.since) + " · cada cópia fictícia também é \"copiada\" por " + (r.variants || []).length + " regras de saída · compare pelo resultado POR TRADE" : "começa a contar na próxima cópia fictícia";
-    kpis("ghKpis", [["Suas regras atuais", sg(y.pnl_sol), y.trades + " trades · retorno " + roi(y.roi_pct), "pnl"],
-      ["Melhor variante", best ? sg(best.pnl_sol) : "–", best ? esc(best.nome) : "ainda sem trades fechados", "hit"],
-      ["Diferença por trade", best && y.trades && best.trades ? sg(best.pnl_sol / best.trades - y.pnl_sol / y.trades) : "–", "melhor variante − suas regras (por trade; a variante soma todas as contas)", "tr"]]);
-    const rows = [y].concat(r.variants || []);
-    const src = (v) => v.id === "suas" ? '<span class="tag sim">SUA CONTA</span>' : baseTag(v.trades, v.n_sua);
-    table("ghTbl", ["Regra de saída", "Trades", "De onde", "Abertas", "Acerto", "Resultado", "Por trade", "Retorno", "Melhor momento (média)"], rows.map((v) => [
-      (v.id === "suas" ? "<b>" + esc(v.nome) + "</b>" : esc(v.nome)) + (v.id === r.best ? ' <span class="tag win">melhor</span>' : ""), String(v.trades), src(v), String(v.open), pctW(v.win_rate),
-      "<b>" + sg(v.pnl_sol) + "</b>", v.trades ? s4(v.pnl_sol / v.trades) : "–", roi(v.roi_pct), v.avg_best_pct == null ? "–" : "+" + f(v.avg_best_pct, 1) + "%"]), "");
-    const sel = $("ghSel"), cur = sel.value;
-    sel.innerHTML = (r.variants || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.nome) + "</option>").join("");
-    if (cur) sel.value = cur;
-    ghRecent();
-  }
-  function ghRecent() {
-    const rec = ((GH && GH.recent) || {})[$("ghSel").value] || [];
-    table("ghRec", ["Quando", "Token", "Saída", "Resultado", "Melhor momento"], rec.map((x) => [dt(x.at), pfM(x.mint, x.symbol), esc(x.why), sg(x.pnl_sol) + (x.pnl_pct == null ? "" : "<small> " + f(x.pnl_pct, 1) + "%</small>"), "+" + f(x.best, 1) + "%"]), "Nenhum fechamento ainda nesta variante.");
-  }
-  document.addEventListener("change", (e) => { if (e.target.id === "ghSel") ghRecent(); });
-  // ---- revisão dos ganhos falsos (0.32.1, pedido do dono): só leitura e marca, nada some dos totais
-  async function loadFalseGains(again) {
-    $("fgTbl").innerHTML = '<tr><td class="empty">Conferindo na blockchain…</td></tr>';
-    const r = await BB.api("/api/pump/false-gains" + (again ? "?check=1&n=" + Date.now() : ""));
-    if (r.error) { $("fgTbl").innerHTML = '<tr><td class="empty">' + esc(r.error) + "</td></tr>"; return; }
-    $("fgSub").textContent = "todas as contas · conferido " + dt(r.feito) + (r.consultou_precos ? "" : " · sem chave da Solana Tracker: preço de mercado não consultado");
-    kpis("fgK", [["Trades de 20×+", String(r.total), "ganho ou melhor momento", "tr"], ["Falsos prováveis", String(r.falsos), "curva em outra moeda ou mercado não subiu", "mon"],
-      ["Não confirmados", String(r.nao_confirmados), "sem base para dizer", "hit"], ["Falsos depois da " + esc(r.correcao), String(r.depois_da_correcao), r.depois_da_correcao ? "caso novo: avisar" : "nenhum caso novo", r.depois_da_correcao ? "mon" : "hit"]]);
-    const pc = (v) => (v == null ? "–" : (v > 0 ? "+" : "") + f(v, 1) + "%");
-    table("fgTbl", ["Fechou", "Conta", "Carteira", "Token", "Registrado", "Melhor", "Veredito", "Verdadeiro", "Versão"], (r.items || []).map((x) => [esc(dt(x.closed_at)), esc(x.conta),
-      x.real ? '<span class="tag loss">REAL</span>' : '<span class="tag sim">FICTÍCIA</span>', pfM(x.mint, x.symbol), pc(x.pnl_pct) + "<small>" + sg(x.pnl_sol) + "</small>", pc(x.best_pct),
-      '<span class="tag ' + (x.falso === true ? "loss" : x.falso === false ? "win" : "neutral") + '">' + esc(x.veredito) + "</span>",
-      pc(x.resultado_verdadeiro_pct) + (x.fonte_verdadeiro ? "<small>" + esc(x.fonte_verdadeiro) + "</small>" : ""), esc(x.versao || "–") + (x.depois_da_correcao ? " <small>depois da correção</small>" : "")]),
-      "Nenhum trade de +1.900% ou mais em nenhuma conta.");
-    table("fgImp", ["Conta", "Falsos", "Total fictícia", "Só os falsos", "Sem os falsos", "Versões afetadas"], (r.impacto || []).map((m) => [esc(m.conta), String(m.trades), sg(m.total_sol), sg(m.falsos_sol), "<b>" + sg(m.sem_falsos_sol) + "</b>", esc(m.versoes.join(", "))]),
-      "Nenhum ganho falso pesando nos totais.");
-    $("fgOnde").innerHTML = "<p><b>Onde esses ganhos ainda pesam</b></p>" + (r.onde_pesa || []).map((s) => "<p>" + esc(s) + "</p>").join("");
-  }
-  document.addEventListener("click", async (e) => {
-    if (e.target.closest("#fgRun")) return loadFalseGains(true);
-    if (e.target.closest("#fgAi")) return await BB.download("/api/pump/false-gains/ai", "revisao-ganhos-falsos.md");
-  });
+  document.addEventListener("change", (e) => {  });
   // ---- abas de Relatórios (0.31.7): números, PDFs do dia e mudanças da IA
   let REP_TAB = "num";
-  async function loadRepTab() {
-    $("repNum").hidden = REP_TAB !== "num"; $("repPdf").hidden = REP_TAB !== "pdf"; $("repIa").hidden = REP_TAB !== "ia"; $("repVer").hidden = REP_TAB !== "ver"; $("repFg").hidden = REP_TAB !== "fg";
-    if (REP_TAB === "fg") return loadFalseGains(false);
-    if (REP_TAB === "ver") {
-      const rm = realMode(), r = await BB.api("/api/pump/versions?real=" + (rm ? 1 : 0));
-      if (r.error) { $("verTbl").innerHTML = '<tr><td class="empty">' + esc(r.error) + "</td></tr>"; return; }
-      const k = rm ? "real" : "sim", VC = { ajudou: "win", piorou: "loss", igual: "neutral", "pouca base": "neutral", "primeira medida": "sim" };
-      $("verSub").textContent = "carteira " + (rm ? "REAL" : "fictícia") + " · " + r.versoes.length + " versões · ajudou " + r.ajudou + " · piorou " + r.piorou + " · precisa de " + r.min_trades + " trades por versão para comparar";
-      kpis("verK", [["Total fictícia", sg(r.total_sim), "todas as versões", "pnl"], ["Total real", sg(r.total_real), "todas as versões", "pnl"],
-        ["Melhor versão", esc(r.melhor || "–"), "maior média por trade", "hit"], ["Pior versão", esc(r.pior || "–"), "menor média por trade", "mon"]]);
-      $("verSug").innerHTML = "<p><b>O que ajudou e o que melhorar</b></p>" + (r.sugestoes || []).map((s) => "<p>" + esc(s) + "</p>").join("");
-      table("verTbl", ["Versão", "Entrou", "O que mudou", "No ar", "Trades", "Resultado", "Média por trade", "Acerto", "Ajudou?", "Acumulado"],
-        r.versoes.slice().reverse().filter((v) => v[k].trades || v === r.versoes[r.versoes.length - 1]).map((v) => [esc(v.versao), esc(dt(v.inicio)), esc(v.titulo), hms(v.horas * 3600), String(v[k].trades),
-          sg(v[k].pnl_sol), v[k].media == null ? "–" : sg(v[k].media) + (v.dif_media == null ? "" : "<small>" + (v.dif_media > 0 ? "+" : "") + s4(v.dif_media) + " vs " + esc(v.comparada_com) + "</small>"),
-          v[k].acerto == null ? "–" : f(v[k].acerto * 100, 0) + "%", '<span class="tag ' + (VC[v.veredito] || "neutral") + '">' + esc(v.veredito) + "</span>", sg(rm ? v.acumulado_real : v.acumulado_sim)]),
-        "Nenhum trade fechado ainda.");
-    }
-    if (REP_TAB === "pdf") {
-      const r = await BB.api("/api/pump/daily");
-      if (r.error) { $("pdfTbl").innerHTML = '<tr><td class="empty">' + esc(r.error) + "</td></tr>"; return; }
-      const days = [{ dia: r.today, pnl_sol: r.report.pnl_sol, trades: r.report.trades, acerto: r.report.acerto, sugestoes: (r.report.suggestions || []).length, closed: false }]
-        .concat((r.days || []).filter((d) => d.dia !== r.today));
-      table("pdfTbl", ["Dia", "Resultado", "Trades", "Acerto", "Sugestões", "", ""], days.map((d) => [esc(d.dia.split("-").reverse().join("/")) + (d.dia === r.today ? " <small>em andamento</small>" : ""),
-        sg(d.pnl_sol), String(d.trades || 0), d.acerto == null ? "–" : f(d.acerto * 100, 0) + "%", String(d.sugestoes || 0),
-        '<button class="btn sm" data-pdfopen="' + esc(d.dia) + '">Abrir PDF</button> <button class="btn sm" data-pdfdl="' + esc(d.dia) + '">Baixar PDF</button>',
-        '<button class="btn sm primary" data-aitxt="' + esc(d.dia) + '">Texto para IA</button>']), "Nenhum relatório ainda.");
-    }
-    if (REP_TAB === "ia") {
-      const r = await BB.api("/api/pump/changes");
-      const ch = (r.changes || []).filter((c) => !c.erro), tot = ch.reduce((a, c) => a + (c.projecao_sol_dia || 0), 0);
-      kpis("iaK", [["Mudanças registradas", String(ch.length), "relatórios das IAs", "tr"], ["Projeção somada", sg(tot) , "SOL por dia, se todas acertarem", "pnl"],
-        ["Com resultado medido", String(ch.filter((c) => c.real && c.real.dias_depois).length), "7 dias antes × depois", "hit"]]);
-      const pd = (v) => (v == null ? "–" : sg(v) + "<small>/dia</small>");
-      table("iaTbl", ["Versão", "Data", "Autor", "Baseado em", "Projeção", "Antes", "Depois", "Diferença real", ""], (r.changes || []).map((c) => c.erro ? [esc(c.nome), "–", "–", '<span class="down">' + esc(c.erro) + "</span>", "–", "–", "–", "–", ""] :
-        [esc(c.versao), esc(c.data.split("-").reverse().join("/")), esc(c.autor), esc(c.baseado_em), pd(c.projecao_sol_dia) + "<small>" + esc(c.projecao_texto) + "</small>",
-          pd(c.real.antes_sol_dia) + "<small>" + c.real.dias_antes + " dias</small>", pd(c.real.depois_sol_dia) + "<small>" + c.real.dias_depois + " dias</small>", pd(c.real.diferenca_sol_dia),
-          '<button class="btn sm" data-chview="' + esc(c.nome) + '">Ver</button> <button class="btn sm" data-chpdf="' + esc(c.nome) + '">PDF</button>']), "Nenhuma mudança registrada ainda.");
-    }
-  }
-  document.addEventListener("click", async (e) => {
-    const tb = e.target.closest("#repTabs button");
-    if (tb) { REP_TAB = tb.dataset.rt; document.querySelectorAll("#repTabs button").forEach((x) => x.classList.toggle("on", x === tb)); return loadRepTab(); }
-    if (e.target.closest("#verAi")) return await BB.download("/api/pump/versions/ai?real=" + (realMode() ? 1 : 0), "resultado-por-versao-para-ia.md");
-    const t = e.target, d = t.dataset || {};
-    try {
-      if (d.pdfopen) return await BB.download("/api/pump/daily/pdf" + dayQ(d.pdfopen), "", true);
-      if (d.pdfdl) return await BB.download("/api/pump/daily/pdf" + dayQ(d.pdfdl), "relatorio-" + d.pdfdl + (realMode() ? "-real" : "") + ".pdf");
-      if (d.aitxt) return await BB.download("/api/pump/daily/ai" + dayQ(d.aitxt), "relatorio-" + d.aitxt + (realMode() ? "-real" : "") + "-para-ia.md");
-      if (d.chpdf) return await BB.download("/api/pump/changes/" + encodeURIComponent(d.chpdf) + "?pdf=1", "mudanca-" + d.chpdf + ".pdf");
-      if (d.chview) { const c = await BB.api("/api/pump/changes/" + encodeURIComponent(d.chview)); $("iaTxt").innerHTML = "<p><b>" + esc(c.versao + " · " + c.data) + "</b></p>" + esc(c.texto || c.error || "").split("\n").map((l) => "<p>" + l + "</p>").join(""); }
-    } catch (err) { toast("Não abriu: " + err.message); }
-  });
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("#repDays button"); if (!b) return;
-    REP_DAYS = +b.dataset.d; document.querySelectorAll("#repDays button").forEach((x) => x.classList.toggle("on", x === b)); loadReports();
-  });
 
   // ------------------------------------------------------------------ aprendizado diário (/api/pump/aprendizado)
   let AP_AT = 0, AP_MODE = null, AP_SUG = [];
-  async function loadLearning() {
-    const rm = realMode(), r = await BB.api("/api/pump/aprendizado?real=" + (rm ? 1 : 0));
-    if (r.error) { toast(r.error); return; }
-    AP_AT = Date.now(); AP_MODE = rm; AP_SUG = r.suggestions || [];
-    $("apSub").textContent = "atualizado " + dt(r.generated_at) + " · o que os top traders fizeram e o que as suas cópias fizeram";
-    $("apSum").innerHTML = (r.summary || []).map((s) => "<p>" + esc(s) + "</p>").join("");
-    $("apSug").innerHTML = AP_SUG.length ? AP_SUG.map((s, i) => '<div class="sug"><div><span class="tag neutral">base: ' + s.base + " casos</span> " + esc(s.text) + "</div>" +
-      (s.action ? '<button class="btn sm" data-ap="' + i + '">Aplicar</button>' : "") + "</div>").join("")
-      : '<p class="muted">Nenhuma sugestão por enquanto: ainda não há casos suficientes ou nada fora do normal. As sugestões aparecem quando os números têm base mínima.</p>';
-    const tt = r.traders_today || {}, w = tt.winners || {}, l = tt.losers || {}, mm = hms;
-    kpis("apKpis", [["Tokens fechados", String(tt.tokens_closed || 0), (tt.watched || 0) + " carteiras acompanhadas", "tr"],
-      ["Com lucro", String(w.n || 0), "seguraram " + mm(w.hold_med_s) + " (mediana)", "hit"],
-      ["Market cap na entrada (acertos)", w.mcap_in_med == null ? "–" : f(w.mcap_in_med, 0) + "<small> SOL</small>", "erros: " + (l.mcap_in_med == null ? "–" : f(l.mcap_in_med, 0) + " SOL"), "pnl"]]);
-    $("apTtSub").textContent = "carteiras que você copia + top do ranking, vistas pelo monitor · " + (tt.traders || []).length + " negociaram";
-    table("apTr", ["Trader", "Tokens", "Acerto", "Resultado dele", "Segurou (mediana)", "Market cap na entrada", "Saldo"], (tt.traders || []).map((x) => [pfW(x.wallet, x) + (x.followed ? ' <span class="tag win">copiando</span>' : ""), String(x.closed),
-      f(x.win_rate * 100, 0) + "%", sg(x.pnl_sol), mm(x.hold_med_s), x.mcap_in_med == null ? "–" : f(x.mcap_in_med, 0) + " SOL", x.wallet_usd == null ? "–" : "$" + f(x.wallet_usd, 0)]), "Sem tokens fechados pelos traders nas últimas 24 h.");
-    const off = -new Date().getTimezoneOffset() / 60, hrs = (tt.trades_by_hour_utc || []).map((n, h) => ({ h: (h + off + 24) % 24, n }));
-    const top = hrs.filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 8);
-    table("apHr", ["Hora", "Negociações"], top.map((x) => [String(x.h).padStart(2, "0") + "h", String(x.n)]), "Sem negociações registradas.");
-    table("apRich", ["Carteira", "Saldo"], (tt.richest || []).map((x) => [pfW(x.wallet, x), "$" + f(x.usd, 0)]), "Saldo das carteiras ainda não consultado.");
-    $("apLim").innerHTML = (r.limits || []).map((s) => "<p>" + esc(s) + "</p>").join("");
-    const hi = r.history || {};
-    $("apHiSub").textContent = r.history_error ? r.history_error : hi.days ? hi.days + " dias guardados desde " + esc(String(hi.first).split("-").reverse().join("/")) + " · consistência vale mais que um dia bom" : "o primeiro dia é guardado em até 30 min";
-    table("apHiTr", ["Trader", "Dias com lucro", "Resultado somado", "Tokens"], (hi.traders || []).map((x) => [pfW(x.wallet, x) + (x.followed ? ' <span class="tag win">copiando</span>' : ""), x.days_positive + " de " + x.days_seen, sg(x.pnl_sol), String(x.tokens)]), "Ainda sem dias guardados.");
-    table("apHiDay", ["Dia", "Suas cópias", "Acerto", "Resultado"], (hi.mine_by_day || []).map((x) => [esc(String(x.dia).split("-").reverse().join("/")), String(x.trades || 0), x.win_rate == null ? "–" : f(x.win_rate * 100, 0) + "%", sg(x.pnl_sol)]), "Ainda sem dias guardados.");
-  }
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-ap]"); if (!b) return;
     const s = AP_SUG[+b.dataset.ap]; if (!s || !s.action) return;
@@ -3924,7 +2569,7 @@
       : a.type === "add" ? await BB.api("/api/pump/wallets", { body: { wallet: a.wallet, action: "add" } })
       : await BB.api("/api/pump/settings", { body: a.values });
     toast(r.error ? "Não aplicou: " + r.error : "Aplicado.");
-    poll(true); loadLearning();
+    poll(true); 
   });
 
   // ------------------------------------------------------------------ ficha do token (/api/pump/token/{mint})
@@ -3989,327 +2634,21 @@
 
   // ------------------------------------------------------------------ radar de KOLs (/api/pump/radar)
   const RADAR = { data: null, at: 0, updatedAt: 0, stale: false, error: "", busy: false, pending: false, revision: 0, dirty: false, saving: false };
-  const radarDate = (v) => dt(typeof v === "number" ? v * 1000 : v);
-  const radarOutdated = () => RADAR.stale || !RADAR.updatedAt || Date.now() - RADAR.updatedAt > 8000;
   const RADAR_LABELS = { hot: "HOT", selling: "Participantes vendendo", watch: "Em observação", stale: "Esfriou", incomplete: "Dados incompletos" };
-  function radarCallout(w, r) {
-    const c = w.callout || {}, mon = r.monitor || {}, selling = w.status === "selling" || w.seller_count > 0;
-    let state = Object.prototype.hasOwnProperty.call(RADAR_LABELS, c.state) ? c.state : "watch";
-    const reasons = Array.isArray(c.reasons) ? c.reasons.filter((s) => typeof s === "string").slice(0, 5) : [];
-    if (!c.state || (state === "hot" && (!reasons.length || !r.callout_policy))) {
-      state = "watch"; reasons.unshift("Classificação dos destaques ainda não disponível nesta leitura.");
-    }
-    if (state === "hot" && selling) state = "selling";
-    if (radarOutdated() || !mon.running || !mon.connected || r.truncated) {
-      state = "incomplete";
-      const warnings = [];
-      if (radarOutdated()) warnings.push("A tela está sem uma leitura atual; os destaques HOT ficam suspensos até atualizar.");
-      if (!mon.running || !mon.connected) warnings.push("Monitor desconectado; movimentos podem estar ausentes.");
-      if (r.truncated) warnings.push("A memória do radar atingiu o limite; primeiras entradas ou movimentos podem estar ausentes.");
-      if (selling) warnings.push("Há vendas observadas de participantes nesta onda.");
-      reasons.unshift(...warnings);
-    }
-    return { state: state, label: RADAR_LABELS[state], reasons: [...new Set(reasons)].slice(0, 5),
-      rank: Number.isInteger(c.rank) && c.rank > 0 ? c.rank : null };
-  }
-  function invalidateRadar(message) {
-    RADAR.stale = true; RADAR.error = message || "falha de conexão";
-    if (RADAR.data) renderRadar();
-    else { $("radarStatus").textContent = "Não foi possível atualizar o radar: " + RADAR.error; $("radarStatus").className = "radar-status warn"; }
-  }
-  function radarControls() {
-    const r = RADAR.data, disabled = !r || RADAR.saving;
-    ["radarToggle", "radarMin", "radarWindow", "radarSave"].forEach((id) => { $(id).disabled = disabled; });
-    const b = $("radarToggle"), on = !!(r && r.enabled);
-    b.textContent = RADAR.saving ? "Salvando…" : on ? "Ligado" : "Desligado";
-    b.className = "btn tgl sw " + (on ? "on" : "off"); b.setAttribute("aria-checked", String(on));
-    if (r && !RADAR.dirty && !RADAR.saving) { $("radarMin").value = r.min_wallets; $("radarWindow").value = r.window_min; }
-    $("radarDraft").hidden = !RADAR.dirty;
-  }
-  // 0.31.96 (pedido do dono): compras das carteiras em estudo e ondas guardadas (das calls no banco)
-  function renderRadarCalls(r) {
-    if (!$("rdBuys") || !r) return;
-    const B = r.compras || [], W = r.ondas_guardadas || [], L = r.lista || [];
-    // 0.31.97 (pedido do dono): a lista das carteiras, não só o número
-    const cp = (x, k) => String(((x.compras || {})[k]) || 0);
-    if ($("rdList")) table("rdList", ["Carteira", "Apelido", "Na lista desde", "Online", "Compras 24 h", "48 h", "3 dias", "7 dias", "Última compra"], L.map((x) => [pfW(x.wallet), esc(x.apelido || "–"),
-      x.desde ? dt(x.desde) : "–", x.online == null ? "–" : x.online ? '<span class="tag win">online</span>' : '<span class="tag neutral">offline</span>', cp(x, "24h"), cp(x, "48h"), cp(x, "3d"), cp(x, "7d"),
-      x.ultima ? pfM(x.ultima.mint, x.ultima.symbol) + "<small>há " + hms(Date.now() / 1000 - x.ultima.t) + (x.ultima.sol != null ? " · " + s4(x.ultima.sol) + " SOL" : "") + "</small>" : '<span class="dim">nenhuma em 7 dias</span>']),
-      "Sua lista está vazia: adicione carteiras em Carteiras em estudo.");
-    $("rdBuysSub").textContent = B.length + " compras de " + (r.carteiras_n || 0) + " carteiras nas últimas 24 h · guardadas no banco";
-    table("rdBuys", ["Quando", "Carteira", "Token", "Pagou", "MC na call", "Desde a entrada", "Pico", "Vendeu"], B.map((x) => [dt(new Date(x.t * 1000).toISOString()),
-      pfW(x.wallet) + "<small>" + esc(x.nome || "") + "</small>", pfM(x.mint, x.symbol) + '<div style="margin-top:4px"><button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") + '">Comprar</button></div>',
-      s4(x.sol) + " SOL", x.mcap_sol != null ? f(x.mcap_sol, 0) + " SOL" : "–", x.resultado != null ? pc(x.resultado) + "<small>15 min, com custo</small>" : '<span class="dim">medindo</span>',
-      x.pico == null ? "–" : pc(x.pico), x.despejo_s != null ? '<span class="down">despejou em ' + hms(x.despejo_s) + "</span>" : x.venda_s != null ? "vendeu parte" : "–"]),
-      (r.carteiras_n ? "Nenhuma das suas carteiras comprou nas últimas 24 h (desde que as calls começaram a ser guardadas, na 0.31.94)." : "Sua lista está vazia: adicione carteiras em Carteiras em estudo."));
-    table("rdWaves", ["Token", "Carteiras", "Em quanto tempo", "SOL somado", "Quem"], W.map((w) => [pfM(w.mint, w.symbol), String(w.carteiras.length),
-      hms(w.fim - w.inicio) + "<small>" + dt(new Date(w.inicio * 1000).toISOString()) + "</small>", s4(w.sol),
-      '<span class="wrapcell">' + w.carteiras.map((c) => esc(c.label || c.wallet.slice(0, 4)) + (c.despejou ? ' <span class="down">(despejou)</span>' : "")).join(", ") + "</span>"]),
-      "Nenhuma onda nas últimas 24 h (2+ carteiras suas no mesmo token dentro da janela).");
-  }
-  function renderRadar() {
-    const r = RADAR.data; radarControls(); if (!r) return;
-    renderRadarCalls(r);
-    const waves = r.enabled ? r.waves || [] : [], mon = r.monitor || {}, connected = !!(mon.running && mon.connected);
-    const outdated = radarOutdated(), callouts = waves.map((w) => radarCallout(w, r)), policy = r.callout_policy || {};
-    const status = $("radarStatus");
-    status.className = "radar-status " + (!r.enabled ? "muted" : !connected || outdated || r.truncated ? "warn" : "up");
-    status.textContent = !r.enabled ? "Radar desligado. Ligue para receber avisos de compras em conjunto."
-      : outdated ? (RADAR.error ? "Não foi possível atualizar o radar: " + RADAR.error + ". " : "Aguardando uma leitura atual do radar. ") + "Destaques HOT suspensos; mostrando a última leitura."
-      : !connected ? "Monitor desconectado. Os dados abaixo podem estar incompletos; aguardando reconexão."
-      : r.truncated ? "Memória incompleta: limite de dados atingido. Os destaques HOT ficam suspensos."
-      : r.wallet_count < r.min_wallets ? "Adicione mais carteiras ao estudo: são necessárias " + r.min_wallets + " e sua lista tem " + r.wallet_count + "."
-      : "Radar ligado · Hot callouts ordenam as ondas e mostram o motivo de cada destaque.";
-    $("radarSince").textContent = "Observação desde " + radarDate(r.observed_since) + " · atualização da tela a cada 4 s."
-      + (RADAR.updatedAt ? " Última leitura da tela: " + dt(RADAR.updatedAt) + "." : "")
-      + (r.truncated ? " Limite de eventos atingido: parte da memória pode estar ausente." : "");
-    kpis("radarKpis", [["Carteiras da sua lista", f(r.wallet_count, 0), "gerenciadas em Carteiras em estudo", "usr"],
-      ["Ondas nesta janela", f(waves.length, 0), "mínimo " + f(r.min_wallets, 0) + " carteiras em " + f(r.window_min, 0) + " min", "mon"],
-      ["HOT agora", f(callouts.filter((c) => c.state === "hot").length, 0), outdated || !connected || r.truncated ? "aguardando dados atuais e completos" : "convergência recente sem vendas observadas", "hit"],
-      ["Ondas com vendas", f(waves.filter((w) => w.status === "selling").length, 0), "participantes já começaram a vender", "tr"]]);
-    $("radarSub").textContent = (outdated ? "última ordem recebida · " : "ondas por prioridade · ") + "janela de " + f(r.window_min, 0) + " min · " + f(r.event_count, 0) + " eventos da sua lista · cada carteira conta uma vez";
-    $("radarPolicy").textContent = policy.entry_window_s != null && policy.last_buy_max_age_s != null && policy.stale_after_s != null && policy.min_buy_pressure_pct != null
-      ? "HOT exige pelo menos " + f(r.min_wallets, 0) + " carteiras distintas com primeira entrada observada nos últimos " + hms(policy.entry_window_s)
-        + ", última compra há no máximo " + hms(policy.last_buy_max_age_s) + ", pressão de compra observada de pelo menos " + f(policy.min_buy_pressure_pct, 0)
-        + "% e fluxo em SOL positivo, sem vendas observadas dos participantes. Sem compra por mais de " + hms(policy.stale_after_s)
-        + ", a onda esfria. " + (policy.entry_memory_s != null ? "A primeira entrada é conferida na memória de " + hms(policy.entry_memory_s) + " do radar, para uma recompra não parecer uma carteira nova. " : "Repetir a compra da mesma carteira não renova sua entrada. ")
-        + "Participantes e volumes usam a janela de compras salva acima. Monitor desconectado, memória incompleta ou tela sem atualizar suspendem HOT."
-      : "Os critérios dos destaques ainda não chegaram nesta leitura. Nenhuma onda será marcada HOT sem a classificação atual do radar.";
-    if (!waves.length) {
-      $("radarWaves").innerHTML = '<div class="radar-empty">' + (!r.enabled ? "Ligue o radar para acompanhar as ondas."
-        : r.wallet_count < r.min_wallets ? 'Sua lista ainda não tem carteiras suficientes. <a href="#estudo">Adicionar carteiras ao estudo</a>.'
-        : !connected ? "Aguardando o monitor conectar para observar novas operações."
-        : "Nenhuma onda com esses critérios por enquanto. As compras precisam ser de carteiras diferentes, no mesmo token e dentro da janela.") + "</div>";
-      return;
-    }
-    $("radarWaves").innerHTML = waves.map((w, i) => {
-      const selling = w.status === "selling", mint = String(w.mint || ""), participants = w.wallets || [];
-      const callout = callouts[i], tone = { hot: "win", selling: "pause", watch: "buy", stale: "neutral", incomplete: "neutral" }[callout.state];
-      const pressure = w.buy_pressure == null ? "–" : f(w.buy_pressure, 0) + "%";
-      const stat = (label, value) => "<div><dt>" + label + "</dt><dd>" + value + "</dd></div>";
-      return '<article class="radar-wave ' + callout.state + '"><div class="radar-wave-head"><div class="radar-wave-title"><span class="radar-rank" title="Posição na ordem de atenção recebida">#' + f(callout.rank || i + 1, 0) + '</span><h3>' + pfM(mint, String(w.symbol || "")) + '</h3></div><span class="tag ' + tone + '">'
-        + esc(callout.label) + '</span></div><div class="radar-callout"><strong>' + (outdated ? "Motivos da última leitura" : "Por que está aqui") + '</strong><ul class="radar-reasons">'
-        + callout.reasons.map((reason) => "<li>" + esc(reason) + "</li>").join("") + '</ul></div><dl class="radar-stats">'
-        + stat("Carteiras distintas", f(w.wallet_count, 0)) + stat("Compras observadas", s4(w.buy_sol) + " SOL <small>" + f(w.buy_count, 0) + " operações</small>")
-        + stat("Vendas após a compra", s4(w.sell_sol) + " SOL <small>" + f(w.seller_count, 0) + (w.seller_count === 1 ? " participante" : " participantes") + "</small>")
-        + stat("Saldo do fluxo", sg(w.net_sol)) + stat("Pressão de compra", pressure)
-        + stat("Primeira compra na janela", esc(radarDate(w.first_buy)) + "<small>há " + hms(w.age_s) + "</small>")
-        + '</dl><div class="radar-wallets"><span class="muted small">Participantes:</span>' + participants.map((p) => {
-          const sold = p.last_sell != null, title = "Primeira compra: " + radarDate(p.first_buy) + " · comprou " + s4(p.buy_sol) + " SOL · vendeu " + s4(p.sell_sol) + " SOL";
-          return '<span class="radar-wallet' + (sold ? " sold" : "") + '" title="' + esc(title) + '">' + pfW(String(p.wallet || "")) + (sold ? '<span class="small">vendeu</span>' : "") + "</span>";
-        }).join("") + '</div><div class="small muted radar-last">Último movimento: ' + esc(radarDate(w.last_trade)) + "</div></article>";
-    }).join("");
-  }
-  async function loadRadar(force) {
-    if (RADAR.data && !RADAR.stale && radarOutdated()) { RADAR.stale = true; renderRadar(); }
-    if (RADAR.saving) return;
-    if (RADAR.busy) { if (force) RADAR.pending = true; return; }
-    if (!force && Date.now() - RADAR.at < 4000) return;
-    RADAR.busy = true; RADAR.at = Date.now(); const revision = RADAR.revision;
-    try {
-      const r = await BB.api("/api/pump/radar");
-      if (revision !== RADAR.revision) return;
-      if (r.error) throw new Error(r.error);
-      RADAR.data = r; RADAR.updatedAt = Date.now(); RADAR.stale = false; RADAR.error = ""; renderRadar();
-    } catch (e) {
-      if (revision === RADAR.revision) {
-        invalidateRadar(e.message || "falha de conexão");
-      }
-    } finally {
-      RADAR.busy = false;
-      if (RADAR.pending) { RADAR.pending = false; loadRadar(true); }
-    }
-  }
-  async function saveRadar(body, criteria) {
-    if (RADAR.saving || !RADAR.data) return;
-    RADAR.saving = true; RADAR.revision += 1; radarControls();
-    try {
-      const r = await BB.api("/api/pump/settings", { body: body }), errors = Object.values(r.errors || {});
-      if (r.error || errors.length) throw new Error(r.error || errors.join("; "));
-      const applied = r.applied || {}, fields = { pump_radar_enabled: "enabled", pump_radar_min_wallets: "min_wallets", pump_radar_window_min: "window_min" };
-      Object.keys(fields).forEach((key) => { if (Object.prototype.hasOwnProperty.call(applied, key)) RADAR.data[fields[key]] = applied[key]; });
-      if (criteria) RADAR.dirty = false;
-      RADAR.stale = true; RADAR.error = "";
-      toast(criteria ? "Critérios do radar salvos." : body.pump_radar_enabled ? "Radar ligado." : "Radar desligado.");
-    } catch (e) { toast("Não salvou o radar: " + (e.message || "falha de conexão")); }
-    finally { RADAR.saving = false; renderRadar(); await loadRadar(true); }
-  }
-  $("radarToggle").addEventListener("click", () => saveRadar({ pump_radar_enabled: !RADAR.data.enabled }, false));
-  ["radarMin", "radarWindow"].forEach((id) => $(id).addEventListener("input", () => { RADAR.dirty = true; $("radarDraft").hidden = false; }));
-  $("radarForm").addEventListener("submit", (e) => {
-    e.preventDefault(); if (!$("radarForm").reportValidity()) return;
-    const n = Number($("radarMin").value), windowMin = Number($("radarWindow").value);
-    if (!Number.isInteger(n) || n < 2 || n > 30 || !Number.isInteger(windowMin) || windowMin < 1 || windowMin > 30) { toast("Use 2 a 30 carteiras e uma janela de 1 a 30 minutos, com números inteiros."); return; }
-    saveRadar({ pump_radar_min_wallets: n, pump_radar_window_min: windowMin }, true);
-  });
 
   // ------------------------------------------------------------------ carteiras em estudo (/api/pump/study)
   const money = (v, u) => (v == null ? "–" : (u === "US$" ? (v < 0 ? "−$" : "$") + f(Math.abs(v), Math.abs(v) < 10 ? 2 : 0) : s4(v) + " SOL"));
-  const mny = (v, u) => (v == null ? "–" : '<span class="' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + (v > 0 ? "+" : "") + money(v, u) + "</span>");
   // 0.32.211 (pedido do dono: "muito scroll"): a tela de estudo em abas; Decisões da IA com sub-abas por decisão
   let STT = "ia", SA_F = "", ST_R = null;
   try { STT = localStorage.getItem("pf_stt") || "ia"; SA_F = localStorage.getItem("pf_saf") || ""; } catch (e) { /* */ }
-  function stTab(t) {
-    if (t) { STT = t; try { localStorage.setItem("pf_stt", t); } catch (e) { /* */ } }
-    document.querySelectorAll("#stTabs [data-stt]").forEach((b) => b.classList.toggle("on", b.dataset.stt === STT));
-    document.querySelectorAll('section[data-view="estudo"] .card[data-stt]').forEach((c) => c.classList.toggle("ctoff", c.dataset.stt !== STT));
-  }
-  function drawLucro(r) {
-    if (!$("stLu")) return;
-    const lu = r.lucro || {}, cop = new Set(lu.copiando || []), mine = {};
-    ((r.mine || {}).rows || []).filter((x) => !x.real).forEach((x) => { mine[x.wallet] = x; });
-    const sim = {}; (r.ranking || []).forEach((x) => { sim[x.wallet] = x; });
-    const ws = (r.wallets || []).filter((x) => ((sim[x.wallet] || {}).pnl_30d || 0) > 0 || ((mine[x.wallet] || {}).pnl_sol || 0) > 0);
-    ws.sort((a, b) => ((sim[b.wallet] || {}).pnl_30d || 0) - ((sim[a.wallet] || {}).pnl_30d || 0));
-    const tot = ws.reduce((s, x) => s + ((mine[x.wallet] || {}).pnl_sol || 0), 0);
-    kpis("stLuK", [["Deram lucro", String(ws.length), "de " + (r.wallets || []).length + " carteiras em estudo", "hit"],
-      ["Copiando pela chave", String(cop.size), lu.on ? "só na FICTÍCIA · lista refeita a cada 30 min" : "chave desligada", "usr"],
-      ["Seu resultado com elas", sg(tot), "cópias de verdade (fictícia), desde que começou", "pnl"]]);
-    table("stLu", ["Carteira", "Simulação 30 d", "Por dia (7 d)", "Acerto copiando", "Sua cópia (fictícia)", "Situação", ""], ws.map((x) => { const s = sim[x.wallet] || {}, m = mine[x.wallet];
-      const st = cop.has(x.wallet) ? '<span class="tag win">copiando pela chave</span>' : x.followed ? '<span class="tag win">copiando</span>'
-        : (s.n_30d || 0) < (lu.min_tokens || 3) ? '<span class="tag neutral">poucos tokens (' + (s.n_30d || 0) + ")</span>" : '<span class="tag neutral">fora da cópia</span>';
-      return [pfW(x.wallet, x) + (x.apelido ? " <b>" + esc(x.apelido) + "</b>" : ""), s.pnl_30d == null ? "–" : "<b>" + sg(s.pnl_30d) + "</b><small>" + (s.n_30d || 0) + " tokens</small>",
-        s.per_day_7d == null ? "–" : sg(s.per_day_7d), s.win_rate == null ? "–" : f(s.win_rate * 100, 0) + "%",
-        m ? sg(m.pnl_sol) + "<small>" + m.trades + " trades</small>" : '<span class="dim">–</span>', st,
-        '<button class="btn sm" data-stp="' + esc(x.wallet) + '">Perfil</button>']; }),
-      "Nenhuma carteira do estudo deu lucro ainda (simulação de 30 dias ou cópia de verdade).");
-  }
   const SA_AC = { adicionou: "neutral", aprovou: "win", descartou: "loss", parou_de_copiar: "loss", sugere_parar: "pause", copiou_lucro: "win" };
-  function drawSaLog() {
-    if (!$("saLog")) return;
-    const AC = SA_AC, base = ["descartou", "adicionou", "aprovou", "copiou_lucro"];
-    document.querySelectorAll("#saF [data-saf]").forEach((b) => {
-      const n = SA_LOG.filter((x) => !b.dataset.saf || (b.dataset.saf === "outras" ? !base.includes(x.acao) : x.acao === b.dataset.saf)).length;
-      b.classList.toggle("on", b.dataset.saf === SA_F); b.textContent = b.textContent.replace(/ \(\d+\)$/, "") + " (" + n + ")"; });
-    const keep = (x) => !SA_F || (SA_F === "outras" ? !base.includes(x.acao) : x.acao === SA_F);
-    table("saLog", ["Quando", "Carteira", "Decisão", "Nota", "Resumo", "Última operação", "Saldo (US$)", ""], SA_LOG.map((x, i) => [x, i]).filter((p) => keep(p[0])).map(([x, i]) => { const d = x.digest || {}, fx = x.facts || {};
-      const copying = copyState(x.wallet);
-      return [dt(x.em), pfW(x.wallet, x), '<span class="tag ' + (AC[x.acao] || "neutral") + '">' + esc(x.acao) + "</span>", scoreTag(d),
-        x.digest ? '<span class="nowrap">' + (d.n_acertos || 0) + " acertos · " + (d.n_erros || 0) + " erros" + (d.pump_pct == null ? "" : " · " + d.pump_pct + "% pump.fun") + "</span>" : '<span class="muted">sem histórico ainda</span>',
-        d.ultima_op ? hms(Math.max(0, Date.now() / 1000 - d.ultima_op)) + " atrás" : "–", fx.usd == null ? "–" : "$" + f(fx.usd, 0),
-        '<span class="nowrap"><button class="btn sm" data-sadet="' + i + '">Ver tudo</button>' + (x.acao === "aprovou" && x.no_estudo ? (copying ? " " + copyTag(copying) : ' <button class="btn sm" data-stc="' + esc(x.wallet) + '" title="Aprovou = continua no estudo. Este botão passa a copiar.">Copiar</button>') : "") + "</span>"]; }),
-      "Nenhuma decisão ainda. Clique em Rodar agora ou espere a próxima volta.");
-  }
   // o quadrado "Estudo · deram lucro" do Usar ou descartar abre a tela de estudo já na aba Deram lucro
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest(".uscard[data-stgo]");
     if (a && !e.target.closest("[data-toggle]")) { STT = a.dataset.stgo; try { localStorage.setItem("pf_stt", STT); } catch (x) { /* */ } }
   }, true);
-  async function loadStudy() {
-    stTab();
-    const r = await BB.api("/api/pump/study");
-    ST_R = r;
-    if (r.error && !(r.wallets || []).length) { $("stList").innerHTML = '<tbody><tr><td class="muted">' + esc(r.error) + "</td></tr></tbody>"; return; }
-    const VD = { "compensa copiar": "win", "não compensa": "loss", "no limite": "pause", "poucos dados": "neutral" };
-    const pr = r.params || {};
-    $("stRkSub").textContent = "quanto VOCÊ teria ganho copiando com " + s4(pr.amt) + " SOL por cópia nos últimos 30 dias · atraso " + f(pr.lag_s, 1) + " s" + (pr.lag_measured ? " (medido nas suas cópias)" : " (estimado)") + (pr.delay_s ? " + espera " + f(pr.delay_s, 0) + " s" : "") + " · taxas e slippage do simulado";
-    table("stRank", ["#", "Carteira", "Você copiando (30 d)", "Por dia (7 d)", "Acerto copiando", "Rápido demais p/ copiar", "Veredito", ""], (r.ranking || []).map((x, i) => [String(i + 1),
-      pfW(x.wallet, x) + (x.apelido ? " <b>" + esc(x.apelido) + "</b>" : ""), "<b>" + sg(x.pnl_30d) + "</b><small>" + x.n_30d + " tokens</small>", sg(x.per_day_7d),
-      x.win_rate == null ? "–" : f(x.win_rate * 100, 0) + "%", x.fast_pct == null ? "–" : f(x.fast_pct * 100, 0) + "%", '<span class="tag ' + (VD[x.verdict] || "neutral") + '">' + esc(x.verdict) + "</span>",
-      x.followed ? '<span class="tag win">copiando</span>' : '<button class="btn sm" data-stc="' + esc(x.wallet) + '">Copiar</button>']), "Ainda sem tokens fechados suficientes para calcular.");
-    $("stSub").textContent = "o sistema acompanha e aprende com a carteira, sem copiar · " + (r.wallets || []).length + " de " + r.limit +
-      (r.key ? " · histórico pela Solana Tracker" : " · sem chave da Solana Tracker: só o que o monitor ver daqui em diante");
-    const mm = hms;
-    table("stList", ["Carteira", "Ganho/hora (24 h)", "Ganho/dia (média 7 d)", "Acerto", "Segura (mediana)", "Tokens fechados", ...FACTS_H, ""], (r.wallets || []).map((x) => { const s = x.summary || {};
-      return [pfW(x.wallet, x) + (x.apelido ? " <b>" + esc(x.apelido) + "</b>" : "") + (x.followed ? ' <span class="tag win">copiando</span>' : ""), mny(s.per_hour, s.unit), mny(s.per_day_7d, s.unit),
-        s.win_rate == null ? "–" : f(s.win_rate * 100, 0) + "%", mm(s.hold_med_s), s.closed == null ? "–" : String(s.closed), ...factsCells(x.facts),
-        '<button class="btn sm" data-stp="' + esc(x.wallet) + '">Perfil</button> <button class="btn sm" data-stai="' + esc(x.wallet) + '" title="Relatório desta carteira com o prompt para o ChatGPT">Relatório + prompt</button> <button class="btn sm" data-sts="' + esc(x.wallet) + '">Compartilhar</button> ' + (x.followed ? "" : '<button class="btn sm" data-stc="' + esc(x.wallet) + '">Copiar</button> ') + '<button class="btn sm" data-str="' + esc(x.wallet) + '">Remover</button>']; }),
-      "Nenhuma carteira em estudo. Cole um endereço acima.");
-    const sa = r.auto || {}, sc = sa.counts || {}, nAuto = (r.wallets || []).filter((x) => String(x.apelido || "").startsWith(sa.tag || "auto · ")).length;
-    $("saSub").textContent = (sa.on ? "LIGADO" : "DESLIGADO") + " · " + nAuto + " de " + (sa.max || 0) + " carteiras automáticas no estudo · última volta " + (sa.last_run ? dt(sa.last_run) : "ainda não rodou (roda a cada 30 min)");
-    kpis("saK", [["Adicionadas", String(sc.adicionou || 0), "pela IA, desde o início", "pos"], ["Aprovadas", String(sc.aprovou || 0), "compensa copiar", "hit"], ["Descartadas", String(sc.descartou || 0), "não compensa ou paradas", "mon"]]);
-    // 0.32.15 (pedido do dono): clicar no cartão abre a lista das carteiras com a nota
-    ["adicionou", "aprovou", "descartou"].forEach((a, i) => { const k = $("saK").children[i]; if (k) { k.dataset.saact = a; k.classList.add("clickable"); k.title = "Clique para ver as carteiras"; } });
-    table("saRates", ["Característica", "Aprovadas", "Julgadas", "Chance de compensar (aprendida)"], (sa.rates || []).map((x) => ['<button class="linkbtn" data-sarate="' + esc(x.valor) + '" title="Ver as carteiras com esta característica">' + esc(x.valor) + " ›</button>", String(x.aprovadas), String(x.julgadas), f(x.taxa * 100, 0) + "%"]),
-      "Ainda sem carteiras julgadas: a primeira decisão sai quando uma carteira tiver 5 tokens fechados.");
-    // 0.32.12 (pedido do dono: "está muito espremida"): uma linha por decisão; o resto abre em "Ver tudo"
-    // 0.32.14 (pedido do dono): ordem pela nota (maior primeiro; sem nota no fim, depois a mais recente)
-    SA_LOG = (sa.log || []).slice().sort((a, b) => ((b.digest || {}).score ?? -1) - ((a.digest || {}).score ?? -1) || String(b.em).localeCompare(String(a.em)));
-    drawSaLog(sa);
-    drawLucro(r);
-    const mi = r.mine || {}, tt = mi.total || {}, ts = tt.sim || {}, tr = tt.real || {};
-
-    const roi = (v) => (v == null ? "–" : '<span class="' + (v >= 0 ? "up" : "down") + '">' + (v > 0 ? "+" : "") + f(v, 1) + "%</span>");
-    kpis("stMineK", [["Fictícia: seu resultado", sg(ts.pnl_sol), (ts.trades || 0) + " trades · acerto " + (ts.win_rate == null ? "–" : f(ts.win_rate * 100, 0) + "%"), "pnl"],
-      ["Fictícia: retorno", roi(ts.roi_pct), "sobre o valor investido", "tr"],
-      ["Real: seu resultado", sg(tr.pnl_sol), (tr.trades || 0) + " trades" + (tr.trades ? " · retorno " + (tr.roi_pct == null ? "–" : f(tr.roi_pct, 1) + "%") : ""), "wallet"]]);
-    const dg = (d) => !d ? "–" : d.buys_seen + " compras vistas · " + d.copied + " copiadas" + (d.top_skips && d.top_skips.length ? "<small>não copiou: " + d.top_skips.map((s) => esc(s.reason) + " (" + s.n + ")").join(" · ") + "</small>" : "");
-    // 0.32.17 (pedido do dono): fictícia e real em tabelas separadas; a real diz se copia ou se está "só fictícia (teste)"
-    const mrow = (x) => [pfW(x.wallet, x) + (x.apelido ? " <b>" + esc(x.apelido) + "</b>" : "") + (x.followed ? ' <span class="tag win">copiando</span>' : ""),
-      dt(x.since), String(x.trades), x.win_rate == null ? "–" : f(x.win_rate * 100, 0) + "%",
-      "<b>" + sg(x.pnl_sol) + "</b><small>investiu " + s4(x.invested_sol) + " SOL</small>", roi(x.roi_pct),
-      x.open ? x.open + " · " + s4(x.open_sol) + " SOL" + (x.open_chg == null ? "" : " · " + (x.open_chg > 0 ? "+" : "") + f(x.open_chg, 1) + "%") : "–", dt(x.last)];
-    const MH = ["Carteira", "Desde", "Trades", "Acerto", "Seu resultado", "Retorno", "Abertas agora", "Último"];
-    table("stMine", [...MH, "O que aconteceu"], (mi.rows || []).filter((x) => !x.real).map((x) => [...mrow(x), dg(x.diag)]),
-      "Você ainda não copiou nenhuma destas carteiras. Clique em Copiar numa delas e o resultado aparece aqui.");
-    table("stMineR", [...MH, "Situação na real"], (mi.rows || []).filter((x) => x.real).map((x) => [...mrow(x),
-      x.real_state === "copia na real" ? '<span class="tag real">copia na real</span>' : '<span class="tag sim">' + esc(x.real_state || "–") + "</span>"]),
-      "Nenhuma carteira do estudo copiada na real.");
-  }
-  // compartilhar uma carteira em estudo com outro usuário (0.17.1): ela entra na lista de estudo da pessoa
-  async function openShare(w) {
-    const r = await BB.api("/api/pump/study/share-targets");
-    const us = r.users || [];
-    $("stShW").textContent = w.slice(0, 4) + "…" + w.slice(-4); $("stShare").dataset.w = w;
-    $("stShU").innerHTML = us.length ? us.map((u) => '<option value="' + esc(u.user_id) + '">' + esc((u.nome || "sem nome") + (u.email ? " · " + u.email : "")) + "</option>").join("")
-      : '<option value="">Nenhum outro usuário cadastrado</option>';
-    $("stShGo").disabled = !us.length; $("stShare").hidden = false;
-    $("stShare").scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-  async function openStudy(w) {
-    const r = await BB.api("/api/pump/study/" + encodeURIComponent(w));
-    $("stProf").hidden = false; $("stPT").innerHTML = "Perfil · " + pfW(w);
-    if (r.error) { $("stK").innerHTML = '<p class="muted">' + esc(r.error) + "</p>"; return; }
-    const m = r.main || r.live || {}, u = m.unit, mm = hms;
-    $("stPS").textContent = "fonte: " + (m.source || "sem dados ainda") + " · " + r.trades_seen + " operações vistas pelo monitor";
-    kpis("stK", [["Ganho por minuto", mny(m.per_min, u), "média das últimas 24 h", "pnl"], ["Ganho por hora", mny(m.per_hour, u), (m.n_24h || 0) + " tokens fechados em 24 h", "pnl"],
-      ["Ganho por dia", mny(m.per_day_7d, u), "média dos últimos 7 dias", "pnl"], ["Últimos 7 / 30 dias", mny(m.pnl_7d, u) + "<small> / " + money(m.pnl_30d, u) + "</small>", (m.n_7d || 0) + " / " + (m.n_30d || 0) + " tokens", "tr"],
-      ["Acerto", m.win_rate == null ? "–" : f(m.win_rate * 100, 0) + "%", (m.closed || 0) + " fechados", "hit"], ["Segura (mediana)", mm(m.hold_med_s), m.invested_med != null ? "aposta mediana " + money(m.invested_med, u) : "", "pos"]]);
-    const cp = r.copy;
-    if (cp) {
-      const as = cp.assumptions || {};
-      kpis("stCK", [["Você copiando (30 d)", sg(cp.pnl_30d), cp.n_30d + " tokens · " + s4(cp.amt) + " SOL por cópia", "pnl"], ["Por dia (7 d)", sg(cp.per_day_7d), "média por dia", "pnl"],
-        ["Acerto copiando", cp.win_rate == null ? "–" : f(cp.win_rate * 100, 0) + "%", "a carteira: " + (cp.trader_win_rate == null ? "–" : f(cp.trader_win_rate * 100, 0) + "%"), "hit"],
-        ["Rápido demais", cp.fast_pct == null ? "–" : f(cp.fast_pct * 100, 0) + "%", "saiu antes do seu atraso + espera", "mon"]]);
-      $("stCN").textContent = "Veredito: " + cp.verdict + ". Premissas: taxa " + f(as.fee_pct_each_side, 2) + "% e slippage " + f(as.slip_pct_each_side, 2) + "% em cada lado, prioridade " + s4(as.prio_sol) + " SOL por operação, atraso " + f(as.lag_s, 1) + " s" + (as.lag_measured ? " (medido)" : " (estimado)") + (as.delay_s ? " + espera " + f(as.delay_s, 0) + " s" : "") + ". Estimativa: quando a carteira sai antes de você entrar, conta só a perda de taxas e slippage — na prática costuma ser pior.";
-    } else { $("stCK").innerHTML = '<p class="muted">Ainda sem tokens vendidos por inteiro para calcular.</p>'; $("stCN").textContent = ""; }
-    table("stDay", ["Dia", "Resultado"], (m.days || []).map((d) => [esc(d[0].split("-").reverse().join("/")), mny(d[1], u)]), "Sem dias ainda.");
-    const off = -new Date().getTimezoneOffset() / 60, hrs = (m.buys_by_hour_utc || []).map((n, h) => ({ h: (h + off + 24) % 24, n })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 8);
-    table("stHr", ["Hora", "Compras"], hrs.map((x) => [String(x.h).padStart(2, "0") + "h", String(x.n)]), "Sem dados de horário.");
-    table("stBest", ["Token", "Resultado", "ROI", "Investiu", "Segurou"], (m.best || []).map((p) => [pfM(p.token, p.symbol), mny(p.realized, u), p.roi == null ? "–" : f(p.roi, 0) + "%", money(p.invested, u), mm(p.hold_s)]), "Sem histórico da Solana Tracker.");
-    table("stRec", ["Quando", "Token", "Operação", "SOL", "Market cap"], (r.recent || []).map((t) => [dt(t.at), pfM(t.mint), t.side === "buy" ? '<span class="tag buy">Compra</span>' : '<span class="tag loss">Venda</span>', s4(t.sol), t.mcap_sol == null ? "–" : f(t.mcap_sol, 0) + " SOL"]), "O monitor ainda não viu operações desta carteira.");
-    $("stNotes").innerHTML = (r.notes || []).map((s) => "<p>" + esc(s) + "</p>").join("");
-    $("stProf").scrollIntoView({ behavior: "smooth", block: "start" });
-  }
   document.addEventListener("click", async (e) => {
     const t = e.target;
-    if (t.id === "stAdd") {
-      const raw = $("stW").value.trim(), w = (raw.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/) || [""])[0];
-      const r = await BB.api("/api/pump/study", { body: { wallet: w, action: "add", apelido: $("stA").value.trim() } });
-      toast(r.error ? "Não adicionou: " + r.error : r.already ? "Essa carteira já está no estudo." : "Carteira adicionada ao estudo. O histórico chega em alguns segundos.");
-      if (!r.error) { $("stW").value = ""; $("stA").value = ""; setTimeout(loadStudy, 4000); }
-      return loadStudy();
-    }
-    if (t.dataset.exsh) {
-      const part = t.dataset.exsh, r = await BB.api("/api/pump/study/share-targets"), us = r.users || [];
-      const NM = { tudo: "toda a configuração do Explorar", filtros: "os filtros de entrada", protecoes: "as proteções das automáticas" };
-      $("exShT").textContent = "Compartilhar " + NM[part]; $("exShare").dataset.part = part;
-      $("exShU").innerHTML = us.length ? us.map((u) => '<option value="' + esc(u.user_id) + '">' + esc((u.nome || "sem nome") + (u.email ? " · " + u.email : "")) + "</option>").join("")
-        : '<option value="">Nenhum outro admin cadastrado</option>';
-      $("exShGo").disabled = !us.length; $("exShare").hidden = false;
-      $("exShare").scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    if (t.id === "exShX") { $("exShare").hidden = true; return; }
-    if (t.id === "exShGo") {
-      const to = $("exShU").value; if (!to) return;
-      t.disabled = true;
-      const r = await BB.api("/api/pump/explore/share", { body: { to, part: $("exShare").dataset.part } });
-      t.disabled = false;
-      toast(r.error ? "Não compartilhou: " + r.error : "Convite enviado (" + r.opcoes + " opções). A pessoa decide se aceita.");
-      if (!r.error) $("exShare").hidden = true;
-      return;
-    }
     if (t.dataset.cfsh) {
       // 0.31.18: escolhe uma, várias ou todas as seções da tela (pedido do dono: "enviar todas, não só uma")
       const cards = cfgShareCards(), mine = t.closest(".card");
@@ -4358,15 +2697,6 @@
       loadApplied();
       return loadOffers();
     }
-    if (t.id === "cmpGo") { runCompare(); return; }
-    if (t.id === "cmpSave") {
-      const id = $("cmpSel").value; if (!id) return;
-      t.disabled = true; const r = await BB.api("/api/pump/compare/" + encodeURIComponent(id) + "/save", { body: {} }); t.disabled = false;
-      toast(r.error ? "Não salvou: " + r.error : "Análise salva no banco para a IA estudar."); if (!r.error) loadCompare(); return;
-    }
-    if (t.id === "cmpCopy") { const id = $("cmpSel").value; if (!id) return; const r = await BB.api("/api/pump/compare/" + encodeURIComponent(id) + "/ai"); if (r.error) { toast(r.error); return; } copyText(r.texto); return; }
-    if (t.dataset.cmptxt) { const s = CMP.saved.find((x) => String(x.id) === t.dataset.cmptxt); if (s) copyText(s.texto || ""); return; }
-    if (t.dataset.xcf) { XC.f = t.dataset.xcf; renderExCopy(); return; }
     if (t.dataset.utf) { UTR.f = t.dataset.utf; renderUserTrades(); return; }
     if (t.id === "uTrX" || t.id === "uTrades") { $("uTrades").hidden = true; return; }
     if (t.hasAttribute && t.hasAttribute("data-cfgu-ver")) {
@@ -4389,59 +2719,17 @@
     if (t.dataset.cfgdiff) { openCfgDiff(t.dataset.cfgdiff, t.dataset.card); return; }
     if (t.dataset.copydiff) { openCopyDiff(t.dataset.copydiff); return; }
     if (t.id === "apiURef") { loadApiUsage(); return; }
-    if (t.id === "cdRef") { loadCopyDiag(); return; }
     if (t.dataset.ct && t.closest("#cfgTabs")) { cfgTab(t.dataset.ct); return; }
     if (t.dataset.wm && t.closest("#walTabs")) { walTab(t.dataset.wm); if (t.dataset.wm === "espelho") loadMirror(); if (t.dataset.wm === "hist") loadCfgHist(); return; }
-    if (t.dataset.usm) { US.rm = t.dataset.usm === "real"; try { localStorage.setItem("pf_usm", t.dataset.usm); } catch (e) { /* */ } loadUsar(); return; }
     if (t.dataset.lg && t.closest("#lgTabs")) { lgTab(t.dataset.lg); return; }
-    if (t.dataset.bdh) { BD.h = +t.dataset.bdh; try { localStorage.setItem("pf_bdh", BD.h); } catch (e) { /* */ } loadBuyDiff(); return; }
-    if (t.dataset.bdadd) { bdAdd(t.dataset.bdadd); return; }
-    if (t.dataset.bdundo) { bdUndo(t.dataset.bdundo); return; }
-    if (t.dataset.stt && t.closest("#stTabs")) { stTab(t.dataset.stt); return; }
-    if (t.dataset.saf !== undefined && t.closest("#saF")) { SA_F = t.dataset.saf; try { localStorage.setItem("pf_saf", SA_F); } catch (x) { /* */ } drawSaLog(); return; }
     if (t.dataset.rsync) { if (t.dataset.rsync === "ver") openRealSync(); else applyRealSync(); return; }
     if (t.dataset.rsundo) { rsUndo(+t.dataset.rsundo); return; }
     if (t.dataset.rshist) { e.preventDefault(); CHF = "carteiras"; walTab("hist"); loadCfgHist(); return; }
     if (t.dataset.chf && t.closest("#chF")) { CHF = t.dataset.chf; loadCfgHist(); return; }
-    if (t.dataset.trt && t.closest("#trTabs")) { trTab(t.dataset.trt); return; }
     if (t.dataset.bmt && t.closest("#bmTabs")) { bmTab(t.dataset.bmt); return; }
     if (t.dataset.bmdt && t.closest("#bmDevTabs")) { bmDevTab(t.dataset.bmdt); return; }
-    if (t.dataset.bdres) { bdAdd(t.dataset.bdres, true); return; }
-    if (t.id === "exLogRef") { loadExLog(); return; }
-    const ltb = t.closest && t.closest("[data-logtab]"); if (ltb) { LOGTAB = ltb.dataset.logtab; if (VIEW === "logs") { e.preventDefault(); showLogTab(LOGTAB); } return; }
-    if (t.dataset.rlh) { const [md, hh] = t.dataset.rlh.split(":"); RLH[md] = +hh; loadRobotLog(md); return; }
-    if (t.dataset.exlogh) { EXLOGH = +t.dataset.exlogh; loadExLog(); return; }
-    if (t.dataset.evorep) { showEvo(t.dataset.evorep); return; }
-    if (t.id === "evoCmp") { compareEvo(); return; }
-    if (t.dataset.evoback) {
-      if (!confirm("Voltar o cérebro da SUA conta para a evolução E" + t.dataset.evoback + "?\n\nO Explorar passa a usar as faixas bloqueadas daquela evolução, as regras de saída voltam a ser as de antes dos ajustes automáticos feitos depois dela e o Ajuste automático fica parado até você clicar em Voltar ao automático.")) return;
-      const r = await BB.api("/api/pump/base/evolucoes/" + t.dataset.evoback + "/voltar", { body: {} });
-      toast(r.error || "Cérebro voltou para a E" + t.dataset.evoback + (r.saida_restaurada && r.saida_restaurada.length ? " (regras de saída restauradas)" : "") + ".");
-      loadEvo(); poll(true); return;
-    }
-    if (t.id === "evoAuto") {
-      if (!confirm("Voltar ao automático? O cérebro volta a usar o que aprendeu agora e o Ajuste automático volta a funcionar.")) return;
-      const r = await BB.api("/api/pump/base/automatico", { body: {} }); toast(r.error || "Cérebro de volta ao automático."); loadEvo(); return;
-    }
+    const ltb = t.closest && t.closest("[data-logtab]"); if (ltb) { LOGTAB = ltb.dataset.logtab;  return; }
     if (t.dataset.feedf) { FEEDF = t.dataset.feedf; renderFeed(); return; }
-    if (t.id === "trShGo") {
-      const to = $("trShU").value; if (!to) { toast("Escolha a pessoa."); return; }
-      t.disabled = true; const r = await BB.api("/api/pump/traders/share", { body: { to } }); t.disabled = false;
-      toast(r.error || "Lista enviada (" + r.carteiras + " carteiras). A pessoa recebe um convite no topo do painel."); if (!r.error) $("trShBox").hidden = true; return;
-    }
-    if (t.id === "trShBtn") {
-      const box = $("trShBox"); box.hidden = !box.hidden; if (box.hidden) return;
-      const r = await BB.api("/api/pump/config/share-targets"), us = (r && r.users) || [];
-      $("trShU").innerHTML = us.length ? '<option value="">Escolha a pessoa…</option>' + us.map((u) => '<option value="' + esc(u.user_id) + '">' + esc((u.nome || "sem nome") + (u.email ? " · " + u.email : "")) + "</option>").join("") : '<option value="">Nenhum outro usuário</option>';
-      $("trShN").textContent = ((D && D.manual) || []).length + " carteira(s) adicionada(s) à mão serão enviadas como convite: a pessoa aceita ou não.";
-      return;
-    }
-    if (t.id === "eqSave" || t.id === "eqSeed") {
-      const ws = t.id === "eqSeed" ? ((EQ && EQ.padrao) || []) : $("eqList").value.split(/[\s,;]+/).filter(Boolean);
-      const r = await BB.api("/api/pump/copy-equal", { body: { wallets: ws } });
-      toast(r.error || ("Lista salva: " + r.wallets.length + " carteiras" + (r.invalidas && r.invalidas.length ? " · ignorados (não são endereço): " + r.invalidas.length : "")));
-      $("eqList").blur(); loadEq(); return;
-    }
     if (t.closest && t.closest("#sysBox")) { openSys(); return; }
     if (t.dataset.syt && t.closest("#sysTabs")) { sysTab(t.dataset.syt); return; }
     if (t.dataset.sam) { SAM = t.dataset.sam === "real"; loadAbaLucro(); return; }
@@ -4461,12 +2749,6 @@
       setCfg(body).then(() => { if (VIEW === "boost") loadBm(); });
       return;
     }
-    if (t.id === "jtFReset") {          // 0.32.102: filtros do Jev Trade de volta à regra padrão
-      setCfg({ pump_jt_min_holders: 40, pump_jt_age_min: 5, pump_jt_age_max: 8, pump_jt_janela_min: 2, pump_jt_cresc_pct: 0, pump_jt_prazo_min: 7,
-        pump_jt_stop_pct: 25, pump_jt_empate_pct: 50, pump_jt_parcial_pct: 100, pump_jt_parcial_frac: 50, pump_jt_trail_apos: 30,
-        pump_jt_trail_pct: 25, pump_jt_saida_det_pct: 15, pump_jt_parado_min: 3, pump_jt_parado_pct: 5 }).then(() => { if (VIEW === "jevtrade") loadJt(); });
-      return;
-    }
     if (t.id === "tcReset") {
       if (!confirm("Restaurar os Padrões Pump.fun na SUA conta?\n\nCompra 0,1 SOL (fictícia e REAL), slippage real 15%, priority 0,005 SOL, stop −25%, stop móvel em +30% saindo 15 pontos abaixo do pico, stop por tempo 180 s, 1º alvo +100% vende 50%, 2º alvo +300% vende 25% (moonbag 25%), sair quando o dev vende, market cap máximo 100 SOL e curva de 0% a 85%.\n\nA compra REAL passa a ser 0,1 SOL.")) return;
       setCfg({ pump_copy_sol: 0.1, pump_real_max_sol: 0.1, pump_real_slippage_pct: 15, pump_priority_sol: 0.005, pump_real_jito_tip_sol: 0.001,
@@ -4476,7 +2758,6 @@
       toast("Padrões Pump.fun gravados na sua conta."); return;
     }
     const sk = t.closest && t.closest("[data-saact]"); if (sk) { openSaList(sk.dataset.saact); return; }
-    if (t.dataset.sarate) { openSaRate(t.dataset.sarate); return; }
     if (t.dataset.sadet) { openSaDet(+t.dataset.sadet); return; }
     if (t.dataset.gomine) { e.preventDefault(); $("saM").hidden = true; const c = $("stMineCard"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (t.id === "saMX") { $("saM").hidden = true; return; }
@@ -4502,88 +2783,19 @@
       return;
     }
     if (t.id === "cfgDiffX" || t.id === "cfgDiff") { $("cfgDiff").hidden = true; return; }
-    if (t.dataset.autoFilt) { EX_AUTO.filt = t.dataset.autoFilt; renderAutoTrades(); return; }
-    if (t.dataset.realFilt) { EX_AUTO.rfilt = t.dataset.realFilt; renderAutoTrades(); return; }
     if (t.dataset.htab) { HIST.tab = t.dataset.htab; renderHistory(); navFeedMark(); return; }
     if (t.dataset.hres) { HIST.res = t.dataset.hres; HIST.n = 24; renderHistory(); return; }
     if (t.dataset.hh !== undefined && t.closest("#hPer")) { HIST.h = +t.dataset.hh; HIST.n = 24; renderHistory(); return; }
     if (t.dataset.haba != null) { HIST.aba = t.dataset.haba; HIST.w = ""; HIST.n = 24; renderHistory(); return; }
     if (t.dataset.hw) { HIST.w = HIST.w === t.dataset.hw ? "" : t.dataset.hw; HIST.n = 24; renderHistory(); return; }
-    if (t.dataset.hrel) { t.disabled = true; const r = await BB.api("/api/pump/trader-report", { body: { aba: HIST.aba, real: realMode() } }); t.disabled = false; if (r.error) { toast(r.error); return; } toast("Relatório salvo na Base geral"); openTrRep(r, null); return; }
-    if (t.dataset.trv) { ovShow("Relatório", "carregando…", ""); const r = await BB.api("/api/pump/trader-report/item?id=" + encodeURIComponent(t.dataset.trv)); if (r.error) { $("jtMS").textContent = r.error; return; } openTrRep(r, t.dataset.trem); return; }
     if (t.id === "hMore") { HIST.n += 24; renderHistory(); return; }
-    if (t.dataset.abaopen != null) { openAba(+t.dataset.abaopen); return; }
     if (t.dataset.abtab && ABM) { ABM.tab = t.dataset.abtab; ABM.all = false; abaRows(); return; }
     if (t.dataset.abmore && ABM) { ABM.all = true; abaRows(); return; }
-    if (t.dataset.abafoco) {
-      const a = ABAS_TR.find((x) => x[1] === t.dataset.abafoco);
-      if (!confirm("Deixar comprando só " + a[0] + "?\n\nAs outras abas param de abrir compras novas. As posições abertas continuam com stop e venda normais. As opções REAL de cada aba não mudam.")) return;
-      abasBackup(); const b = {}; abasKeys().forEach((k) => { b[k] = k === a[1]; }); return abasSet(b);
-    }
-    if (t.id === "abOff") {
-      if (!confirm("Parar as compras novas de todas as abas?\n\nAs posições abertas continuam com stop e venda normais.")) return;
-      abasBackup(); const b = {}; abasKeys().forEach((k) => { b[k] = false; }); return abasSet(b);
-    }
-    if (t.id === "abUndo") {
-      let b = null; try { b = JSON.parse(localStorage.getItem(ABAS_MEM) || "null"); } catch (e) { b = null; }
-      if (!b) return; if (!confirm("Voltar as abas como estavam antes do último clique?")) return;
-      try { localStorage.removeItem(ABAS_MEM); } catch (e) { /* segue */ }
-      return abasSet(b);
-    }
-    if (t.dataset.tlpause) {
-      if (!confirm("Pausar este trader por 48 h?\n\nAs cópias dele param nas carteiras FICTÍCIA e REAL até acabar a pausa.")) return;
-      const r = await BB.api("/api/pump/wallets", { body: { wallet: t.dataset.tlpause, action: "pause", hours: 48 } });
-      toast(r.error ? r.error : "Trader pausado por 48 h"); return loadTopLab();
-    }
-    if (t.dataset.tusug) {
-      const x = TUSUG.find((y) => y.id === t.dataset.tusug); if (!x) return;
-      const txt = x.tipo === "trader" ? "A cópia desse trader para nas carteiras FICTÍCIA e REAL até acabar a pausa." : "A regra de saída muda nas carteiras FICTÍCIA e REAL (" + x.alvo + "). Não liga nem desliga a execução real.";
-      if (!confirm("Aplicar esta sugestão?\n\n" + x.nome + "\n\n" + txt)) return;
-      t.disabled = true;
-      const r = await BB.api("/api/pump/tune/apply", { body: { id: x.id } });
-      toast(r.error ? r.error : "Aplicado: " + r.nome);
-      return loadTuneBase();
-    }
-    if (t.id === "tuRun") {
-      t.disabled = true;
-      const r = await BB.api("/api/pump/tune/run", { body: {} });
-      t.disabled = false;
-      toast(r.error ? "Não rodou: " + r.error : !r.ok ? "Ajuste automático: " + (r.motivo || "desligado") : (r.acoes || []).length ? "Ajuste automático: " + r.acoes.join(", ") : r.testando ? "Ajuste automático: regra em teste, ainda sem base para decidir." : "Ajuste automático: nada para mudar agora.");
-      return loadTune();
-    }
-    if (t.id === "saRun") {
-      t.disabled = true;
-      const r = await BB.api("/api/pump/study/auto/run", { body: {} });
-      t.disabled = false;
-      toast(r.error ? "Não rodou: " + r.error : !r.ok ? "Estudo automático desligado." : "Estudo automático: " + r.adicionou + " adicionadas, " + r.aprovou + " aprovadas, " + r.descartou + " descartadas.");
-      return loadStudy();
-    }
-    if (t.id === "stPX") { $("stProf").hidden = true; return; }
-    if (t.dataset.stp) return openStudy(t.dataset.stp);
-    if (t.dataset.sts) return openShare(t.dataset.sts);
-    if (t.id === "stShX") { $("stShare").hidden = true; return; }
-    if (t.id === "stShGo") {
-      const to = $("stShU").value; if (!to) return;
-      const r = await BB.api("/api/pump/study/share", { body: { wallet: $("stShare").dataset.w, to } });
-      toast(r.error ? "Não compartilhou: " + r.error : r.already ? "Essa pessoa já estuda essa carteira." : "Carteira compartilhada. Ela já aparece nas Carteiras em estudo da pessoa.");
-      if (!r.error) $("stShare").hidden = true;
-      return;
-    }
     // 0.32.65 (pedido do dono): Copiar igual por carteira — pergunta fictícia ou REAL
-    if (t.dataset.eqc) { EQ_W = t.dataset.eqc; const real = !!(D && D.real && D.real.enabled);
-      $("eqMS").textContent = EQ_W === "*" ? "TODAS as " + ((EQ && EQ.wallets) || []).length + " carteiras da lista · copia toda compra e venda delas, na hora e sem filtros"
-        : EQ_W.slice(0, 4) + "…" + EQ_W.slice(-4) + " · copia TODA compra e venda dela, na hora e sem filtros";
-      $("eqMB").innerHTML = "<p>Carteira fictícia: <b>" + (cfg().pump_eq_sol || 0.05) + " SOL</b> por compra; vende a mesma parte quando ela vende.</p><p>Carteira REAL: " + (real ? "<b>até " + cfg().pump_real_max_sol + " SOL</b> por compra" : '<span class="down">execução real desligada</span> (o botão REAL fica guardado e só vale quando você ligar)') + "</p>" +
-        '<p class="muted small">Só copia o que o monitor VÊ: se o Status do sistema mostra o Solana RPC com erro (429), as compras dela não chegam e nada é copiado.</p>';
-      $("eqM").hidden = false; return; }
     if (t.id === "eqMX") { $("eqM").hidden = true; return; }
     // 0.32.70 (pedido do dono): acompanhar o que a carteira copiada está fazendo
-    if (t.dataset.eqd || t.id === "eqDR") { if (t.dataset.eqd) EQ_D = t.dataset.eqd; return openEqDetail(); }
+    if (t.dataset.eqd || t.id === "eqDR") {   }
     if (t.id === "eqDX") { $("eqD").hidden = true; return; }
-    if (t.dataset.eqgo) { const md = t.dataset.eqgo; if (md === "both" && !confirm((EQ_W === "*" ? "Copiar TODAS as carteiras" : "Copiar esta carteira") + " também na carteira REAL (dinheiro de verdade)?")) return;
-      const r = await BB.api("/api/pump/copy-equal/mode", { body: { wallet: EQ_W, mode: md } }); $("eqM").hidden = true;
-      toast(r.error || (EQ_W === "*" ? (md === "off" ? "Parou de copiar todas." : r.n + " carteiras copiando " + (md === "both" ? "na fictícia e na REAL." : "na fictícia.")) : md === "off" ? "Parou de copiar esta carteira." : (md === "both" ? "Copiando na fictícia e na REAL" + (r.real_ligada ? "." : " (a REAL só sai quando a Execução real estiver ligada).") : "Copiando na fictícia.") + (r.ligou_modo ? " O Copiar igual foi ligado." : "")));
-      poll(true); return loadEq(); }
     // 0.32.38 (pedido do dono): o Copiar do estudo pergunta em qual carteira copiar
     if (t.dataset.stc) { STC_W = t.dataset.stc; const real = !!(D && D.real && D.real.enabled);
       $("stcMS").textContent = STC_W.slice(0, 4) + "…" + STC_W.slice(-4) + " · copia toda compra e venda dela com os filtros de Configurações";
@@ -4592,25 +2804,9 @@
       $("stcBoth").disabled = !real; $("stcM").hidden = false; return; }
     if (t.id === "stcMX") { $("stcM").hidden = true; return; }
     // 0.32.47 (pedido do dono): relatório da carteira em estudo + prompt para o ChatGPT fazer a varredura das transações
-    if (t.dataset.stai !== undefined && t.closest("[data-stai]") === t) { STAI_ID = ""; $("staiT").value = "Gerando o relatório…"; $("staiR").value = ""; $("staiRM").textContent = ""; $("staiAn").hidden = true; $("staiM").hidden = false;
-      const r = await BB.api("/api/pump/study/ai" + (t.dataset.stai ? "?wallet=" + encodeURIComponent(t.dataset.stai) : ""));
-      $("staiT").value = r.error || r.text || "–"; STAI_ID = r.id || "";
-      $("staiMT").textContent = "Relatório " + (r.id || "") + " · " + (r.carteiras || 0) + " carteira(s)"; $("staiMS").textContent = "guardado no histórico · copie e mande para o ChatGPT"; loadStudyAi(); return; }
-    if (t.dataset.saio) { openStudyAi(t.dataset.saio); return; }
-    if (t.id === "saiNewGo") { const b = $("staiM"); STAI_ID = ""; $("staiT").value = "Gerando o relatório das carteiras novas…"; $("staiR").value = ""; $("staiAn").hidden = true; b.hidden = false;
-      const r = await BB.api("/api/pump/study/ai/reports/novas", { body: {} }); if (r.error) { $("staiT").value = r.error; return; } openStudyAi(r.id); return; }
     if (t.id === "staiX") { $("staiM").hidden = true; return; }
     if (t.id === "staiCp") { const ta = $("staiT"); ta.select(); try { await navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand("copy"); }
-      if (STAI_ID) { await BB.api("/api/pump/study/ai/reports/" + encodeURIComponent(STAI_ID), { body: { acao: "copiado" } }); $("staiMS").textContent = "copiado · esperando a resposta do ChatGPT para processar"; loadStudyAi(); }
       toast("Copiado e guardado no histórico. Esperando a resposta do ChatGPT."); return; }
-    if (t.id === "staiRS") { if (!STAI_ID) return; const r = await BB.api("/api/pump/study/ai/reports/" + encodeURIComponent(STAI_ID), { body: { acao: "resposta", texto: $("staiR").value } });
-      if (r.error) { $("staiRM").textContent = r.error; return; }
-      // 0.32.53 (pedido do dono): salvou → fecha a janela e o histórico mostra "esperando o Claude analisar"
-      $("staiM").hidden = true; toast("Resposta salva (relatório " + STAI_ID + "). Esperando o Claude analisar."); loadStudyAi(); return; }
-    if (t.dataset.stcgo) { const tg = t.dataset.stcgo; if (tg === "both" && !confirm("Copiar também na carteira REAL (dinheiro de verdade)?")) return;
-      const r = await BB.api("/api/pump/study/copy", { body: { wallet: STC_W, target: tg } }); $("stcM").hidden = true;
-      toast(r.error || (tg === "both" ? "Copiando na fictícia e na REAL." : "Copiando só na fictícia.")); poll(true); return loadStudy(); }
-    if (t.dataset.str) { if (!confirm("Remover do estudo?")) return; await BB.api("/api/pump/study", { body: { wallet: t.dataset.str, action: "remove" } }); $("stProf").hidden = true; return loadStudy(); }
   });
 
   // ------------------------------------------------------------------ novidades (só admin: /api/admin/novidades, lista em app/novidades.json)
@@ -4810,10 +3006,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     document.querySelectorAll("#tabbar [data-tv]").forEach((a) => a.classList.toggle("on", a.dataset.tv === VIEW));
     if ($("tbMenu")) $("tbMenu").classList.toggle("on", !["visao", "traders", "posicoes", "historico"].includes(VIEW));
     // 0.32.184: as telas do Usar ou descartar acendem o link dele no menu
-    if (USAR_V.includes(VIEW) && $("navGrp")) { $("navGrp").classList.add("on"); if ($("navLimp")) $("navLimp").classList.add("on"); }   // 0.32.553: dentro da Limpeza
-    document.querySelectorAll('#navLimpSub [data-limgo]').forEach((a) => a.classList.toggle("on", LIMPA_V.includes(VIEW) || VIEW === "limpeza"));
     // 0.32.444 (pedido do dono): Top traders, Posições, Feed, Semana × fim de semana e Como funciona foram para o menu Limpeza
-    if (LIMPA_V.includes(VIEW) && $("navLimp")) $("navLimp").classList.add("on");
     const laB = LA && VIEW === "boost", laSubTxt = { historico: "o que o robô já comprou e vendeu", carteiras: "ligar, desligar e proteger o seu dinheiro" }[VIEW];
     $("pgTitle").textContent = laB ? "BOOST" : TITLES[VIEW][0]; $("pgSub").textContent = laB ? "o robô compra e vende sozinho moedas que acabaram de migrar" : (LA && laSubTxt) || TITLES[VIEW][1];
     navGroups(); navCrumb();
@@ -4821,35 +3014,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // Limpeza deixa a gaveta aberta para escolher a parte no submenu (antes fechava e o submenu nunca aparecia)
     if (NAV_KEEP) NAV_KEEP = false; else closeDrawer();
     if (VIEW === "visao") { loadDaily(); loadApplied(); buildAllCfg(); loadFollow(); loadWk(true); }
-    if (VIEW === "semanas") loadWk(true);
-    if (VIEW === "tradershist") loadTH(true);
     if (VIEW === "carteiras") { drawRealTabs(); drawTabGate(); buildAllCfg(); loadFollow(); loadSecrets(); loadApplied(); loadConfigUsers(); loadCmpAll().then(() => cfgTab()); loadQ().then(() => cfgTab()); cfgTab(); walTab(); walletLoad(true); loadMirror(); loadSg(); if (WALT === "hist") loadCfgHist(); }
     if (VIEW === "admin") { admTab(ADMT); loadApiUsage(); loadAdmin(); loadSysKeys(); loadUsers(); }
     if (VIEW === "loggeral") lgTab();
     if (VIEW === "sistema") { sysTab(); openSys(); }
-    if (VIEW === "graduando" && window.GRAD) window.GRAD.open();     // 0.32.583: web/graduando.js
-    if (VIEW === "usar") loadUsar(true);
-    if (VIEW === "relatorios") loadReports();
-    if (VIEW === "fantasma") loadGhosts();
-    if (VIEW === "listanegra") loadBlacklist();
-    if (VIEW === "base") loadBase();
-    if (VIEW === "explorar") { loadExplore(); renderAutoTrades(); loadAutoTrades(true); loadApplied(); loadConfigUsers(); }
-    if (VIEW === "comparar") loadCompare();
-    if (VIEW === "basegeral") loadBaseGeral();
-    if (VIEW === "logs") showLogTab(LOGTAB);
-    if (VIEW === "calls") loadCalls();
-    if (VIEW === "bruxo") { loadBruxo(); loadBxReports(); }
-    if (VIEW === "jev") loadJev();
-    if (VIEW === "jevtrade") loadJt();
+         // 0.32.583: web/graduando.js
     if (VIEW === "boost") { bmTab(); loadBm(); }
-    if (VIEW === "basegeral") { loadRsBase(); loadBrainShadow(); loadTuneBase(); loadTrBase(); }
-    if (VIEW === "abas") loadAbas();
-    if (VIEW === "traders") trTab();
-    if (VIEW === "elite") { loadElite(); loadSteps(); }
-    if (VIEW === "igual") { loadEq(); loadEqRep(); }
-    if (VIEW === "aprendizado") loadLearning();
-    if (VIEW === "estudo") { loadStudy(); loadStudyAi(); }
-    if (VIEW === "radar") loadRadar(true);
     render();
     laAviso();
     window.scrollTo(0, 0);
@@ -4871,8 +3041,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const lk = document.querySelector('#nav a[data-v="' + VIEW + '"]:not([hidden])');
     const grp = (a) => { const g = a && a.closest(".navg"); return g ? g.querySelector(".navgh span").textContent : ""; };
     if (lk) { parts.push(grp(lk)); if (lk.closest(".navsub")) parts.push(T("limpeza")); }
-    else if (USAR_V.includes(VIEW)) parts.push(grp($("navLimp")), T("limpeza"), T("usar"));
-    else if (LIMPA_V.includes(VIEW)) parts.push(grp($("navLimp")), T("limpeza"));
     parts.push(T(VIEW));
     if (VIEW === "boost") { const b = document.querySelector("#navBoostSub a.on"); if (b && b.dataset.bmgo !== "tokens") parts.push(b.textContent); }
     const h = parts.filter(Boolean).map((p, i, a) => i === a.length - 1 ? "<b>" + esc(p) + "</b>" : esc(p)).join(' <i aria-hidden="true">›</i> ');
@@ -5225,20 +3393,23 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   window.BB.mascote = mascReact;   // para testar a reação no console: BB.mascote("[PUMP SIM] fechou X … → +0.01 SOL (+5.0%)")
 
   // ------------------------------------------------------------------ dados
+  let TV_AT = 0;
   async function poll(force) {
     // O intervalo do painel continua expirando os destaques mesmo se uma consulta ficar pendurada.
-    if (VIEW === "radar" && RADAR.data && !RADAR.stale && radarOutdated()) { RADAR.stale = true; renderRadar(); }
-    if (VIEW === "explorar" && EX_AUTO.data && !EX_AUTO.stale && Date.now() - EX_AUTO.updatedAt > 30000) { EX_AUTO.stale = true; renderAutoTrades(); }
     if (BUSY && !force) return; BUSY = true;
     try {
-      const r = await BB.api("/api/pump?ev=" + Math.max(EV, 0));
-      if (r.error) { $("sysS").textContent = r.error; if (VIEW === "radar") invalidateRadar(r.error); return; }
+      // 0.32.591: manda a marca dos trades que já tem; o servidor só reenvia os trades quando mudam (a cada 30 s pede tudo de novo)
+      const full = !D || !D.trades || Date.now() - TV_AT > 30000;
+      const r = await BB.api("/api/pump?ev=" + Math.max(EV, 0) + (full ? "" : "&tv=" + encodeURIComponent(D.trades_ver || "")));
+      if (!r.error && r.trades_same && D && D.trades) { r.trades = D.trades; r.recent_closed = D.recent_closed; }
+      else if (!r.error) TV_AT = Date.now();
+      if (r.error) { $("sysS").textContent = r.error; return; }
       D = r;
       const evs = r.events || [];
       if (EV < 0) { EV = evs.length ? evs[evs.length - 1].id : 0; evs.filter((e) => OWN_TRADE.test(e.msg || "") && !/pausad/i.test(e.msg || "")).slice(-30).forEach((e) => ntfPush(e, false)); }
       else evs.forEach((e) => { if (e.id > EV) { EV = e.id; onEvent(e); } });
       render();
-    } catch (e) { if (VIEW === "radar") invalidateRadar(e.message || "falha de conexão"); } finally { BUSY = false; }
+    } catch (e) { /* tenta de novo na próxima volta */ } finally { BUSY = false; }
   }
   async function loadMirror() {
     const r = await BB.api("/api/pump/real/mirror"); if (r.error || !$("rmT")) return;
@@ -5346,7 +3517,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     USE_AT = Date.now();
     try { USE = await BB.api("/api/admin/api-usage", { quiet: true }); } catch (e) { USE = { error: String(e) }; }
     if (VIEW === "sistema" && $("sysUse")) $("sysUse").innerHTML = useHtml();
-    if (VIEW === "sistema" && $("sysAba")) $("sysAba").innerHTML = abaUseHtml();
   }
   // 0.32.188/0.32.189 (pedido do dono): Uso por aba = os mesmos quadrados do Usar ou descartar, cada um com o lucro de 1/6/12/24 h e o
   // que gastou de cada serviço (soma dos laços do servidor que trabalham para aquela tela). Em cima, a tabela geral (laranja/vermelho).
@@ -5367,51 +3537,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       let r; try { r = await BB.api("/api/pump/result-tabs?real=" + (rm ? 1 : 0), { quiet: true }); } catch (e) { r = null; }
       if (r && !r.error) { US.r[rm] = r; US.at = Date.now(); }
     }
-    if ($("sysAba") && SAM === rm) $("sysAba").innerHTML = abaUseHtml();
-  }
-  function usoSoma(orig) {
-    const g = {};
-    (USE.por_aba || []).filter((x) => orig.includes(x.aba)).forEach((x) => x.servicos.forEach((s) => {
-      const k = s.api + "|" + s.tipo, d = g[k] || (g[k] = { api: s.api, tipo: s.tipo, janelas: { 1: 0, 6: 0, 12: 0, 24: 0 }, desde_inicio: 0 });
-      ["1", "6", "12", "24"].forEach((h) => { d.janelas[h] += s.janelas[h] || 0; }); d.desde_inicio += s.desde_inicio || 0;
-    }));
-    return Object.values(g).sort((a, b) => b.janelas["24"] - a.janelas["24"]);
   }
   // 0.32.190 (pedido do dono): cada tela mostra sempre quanto gastou de cada serviço principal, mesmo quando é zero
   const USO_BASE = [["Helius (RPC da Solana)", "requisições"], ["Helius (RPC da Solana)", "créditos"], ["Solana Tracker", "requisições"],
     ["DexScreener", "requisições"], ["Jupiter", "requisições"], ["PumpPortal", "requisições"]];
-  function usoTabela(L) {
-    const HS = ["Serviço", "O quê", "1 h", "6 h", "12 h", "24 h", "Desde o início"];
-    L = L.slice();
-    USO_BASE.forEach(([api, tipo]) => { if (!L.some((s) => s.api === api && s.tipo === tipo)) L.push({ api, tipo, janelas: { 1: 0, 6: 0, 12: 0, 24: 0 }, desde_inicio: 0 }); });
-    return '<div class="tbl-wrap"><table class="systbl"><thead><tr>' + HS.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
-      L.map((s) => "<tr>" + [esc(s.api), esc(s.tipo), f(s.janelas["1"], 0), f(s.janelas["6"], 0), f(s.janelas["12"], 0), f(s.janelas["24"], 0), f(s.desde_inicio, 0)]
-        .map((c, i) => '<td data-l="' + HS[i] + '">' + c + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
-  }
-  function abaUseHtml() {
-    if (!(ME && ME.role === "admin")) return "";
-    if (!USE) return '<p class="muted">carregando…</p>';
-    if (USE.error) return '<p class="down">' + esc(USE.error) + "</p>";
-    const rm = !!SAM, R = US.r[rm], abas = (R && R.abas) || [];
-    const usados = new Set();
-    const cards = [...document.querySelectorAll("#usGrid .uscard")].map((c) => {
-      const v = c.dataset.us, orig = USAR_ORIG[v] || [], nome = USAR_ABAS[v];
-      orig.forEach((o) => usados.add(o));
-      const P = nome ? [1, 6, 12, 24].map((h) => [h, usPer(abas, nome, h)]) : null, d = P && P[3][1], sinal = d && d.n ? Math.sign(d.s) : 0;
-      const luc = P ? '<div class="usg">' + P.map(([h, p]) => "<div><small>" + h + " h</small><b>" + (p.n ? pc(p.pct) : "–") + "</b><em>" + (p.n ? sg(p.s, "") + " · " + p.n + " tr" : "sem trade") + "</em></div>").join("") + "</div>"
-        : '<div class="usg"><div class="usno">esta tela não compra: sem lucro próprio</div></div>';
-      const gasto = orig.length ? usoTabela(usoSoma(orig)) : '<p class="muted small" style="margin:6px 0 0">Sem laço próprio no servidor: só gasta quando você abre a tela (conta em Telas do painel).</p>';
-      const html = '<div class="uscard sysabac' + (sinal > 0 ? " uspos" : sinal < 0 ? " usneg" : "") + '"><span class="usic">' + ((c.querySelector(".usic") || {}).innerHTML || "") + "</span><b>" +
-        esc((c.querySelector("b") || {}).textContent || v) + '</b><small>lucro da tela (' + (rm ? "REAL" : "FICTÍCIA") + ")</small>" + luc + '<small style="margin-top:6px">o que gastou</small>' + gasto + "</div>";
-      return [html, sinal, d && d.n ? -d.s : 0];
-    }).sort((a, b) => (b[1] - a[1]) || (a[2] - b[2]));
-    const resto = (USE.por_aba || []).filter((x) => !usados.has(x.aba));
-    // 0.32.191 (pedido do dono): a tabela geral fica só em "Uso de cada serviço"; aqui, só as telas
-    return '<div class="usgrid sysaba">' + cards.map((x) => x[0]).join("") + "</div>" +
-      (resto.length ? '<h3 style="margin:18px 0 8px;font-size:13px">Outras partes do robô (não são telas)</h3>' + resto.map((x) => '<div class="card sysrest"><b>' + esc(x.aba) + "</b>" + usoTabela(x.servicos) + "</div>").join("") : "") +
-      '<p class="muted" style="margin-top:8px">Cada parte do robô que roda sozinha conta os pedidos que fez; a tela soma as partes dela. "Telas do painel" = pedidos feitos quando alguém abre ou clica numa tela. ' +
-      "O painel da BNB é outro projeto e não entra nesta conta. As janelas de 1 a 24 h ficam guardadas a partir de 04/11 16 h (a separação por tela começou nesse dia).</p>";
-  }
   function useHtml() {
     if (!(ME && ME.role === "admin")) return "";
     if (!USE) return '<p class="muted">carregando…</p>';
@@ -5490,14 +3619,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   function render() {
     if (!D) return;
     if (VIEW === "carteiras") cfgTab();                  // 0.32.184: a aba aparece quando o cartão dela aparece
-    if (VIEW === "usar" && Date.now() - US.at > 60000) loadUsar();
-    if (VIEW === "usar" || VIEW === "traders") usCmpBar();
     const fh = $("feeHint"); if (fh) fh.hidden = !!cfg().pump_swap_fee_official;
     const c = cfg(), R = D.real || {}, RP = D.rpc || {};
     const rm = realMode();
     document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === (rm ? "real" : "sim")));
     document.querySelectorAll("[data-mtag]").forEach((e) => { e.textContent = rm ? "REAL" : "FICTÍCIA"; e.className = "tag " + (rm ? "real" : "sim"); });
-    $("nbTr").textContent = (D.followed || []).length || "";
     $("nbPos").textContent = (D.positions || []).filter((p) => !!p.real === rm).length || "";
     if ($("tbPos")) $("tbPos").textContent = $("nbPos").textContent;
     $("nbReal").textContent = R.enabled ? "ON" : "";
@@ -5522,7 +3648,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     // 0.31.70 (pedido do dono): campo em HORAS para uma opção guardada em minutos (ex.: tempo máximo das automáticas)
     document.querySelectorAll("[data-hcfg]").forEach((el) => { const v = isAutoCfg(el.dataset.hcfg) ? autoValue(el.dataset.hcfg, c) : c[el.dataset.hcfg];
       if (document.activeElement !== el && v != null) el.value = +(v / 60).toFixed(2);
-      if (el.id === "exAutoHold" && v != null) $("exAutoHoldN").textContent = "= " + f(v, 0) + " min · máximo 24 h"; });
+       });
     abasSync(); keysSync(); bmOrgSync();                 // 0.32.465: blocos e resumos do BOOST acompanham a chave na hora
     document.querySelectorAll("[data-toggle]").forEach((b) => { const on = !!(isAutoCfg(b.dataset.toggle) ? autoValue(b.dataset.toggle, c) : c[b.dataset.toggle]); const sc = tglScope(b.dataset.toggle, c); b.textContent = (on ? "Ligado" : "Desligado") + " · " + sc[0]; b.title = sc[1]; b.classList.add("tgl", "sw"); b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.classList.toggle("on", on); b.classList.toggle("off", !on); if (isAutoCfg(b.dataset.toggle)) b.setAttribute("aria-pressed", String(on)); });
     if (APPLIED.length && (VIEW === "carteiras" || VIEW === "explorar")) { try { renderApplied(); } catch (e) { /* nunca derruba o painel */ } }
@@ -5534,32 +3660,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if ($("tcMoon")) { const a = c.pump_tp1_on ? +c.pump_tp1_frac_pct || 0 : 0, b = c.pump_tp1_on && +c.pump_tp2_pct ? +c.pump_tp2_frac_pct || 0 : 0;
       $("tcMoon").textContent = Math.max(0, 100 - a - b) + "%" + (c.pump_tp_pct > 0 ? " até o alvo fixo de +" + c.pump_tp_pct + "%" : " · segue no stop móvel"); }
     // 0.32.32 (pedido do dono): por que as automáticas do Explorar entram ou não na REAL
-    if ($("exRealDiag") && VIEW === "explorar") {
-      const R = D.real || {}, why = [];
-      if (!R.wallet_configured) why.push('<span class="down">carteira real não configurada</span>');
-      if (!R.enabled) why.push('<span class="down">Execução real desligada</span> (<a href="#real">Carteiras → REAL</a>)');
-      if (!c.pump_ex_real_on) why.push('<span class="down">"Também na carteira REAL" desligado</span>');
-      if (c.pump_real_mirror === false && !c.pump_auto_real) why.push('<span class="down">espelho da real desligado</span>');
-      const amtR = +c.pump_ar_real_sol > 0 ? Math.min(+c.pump_ar_real_sol, +c.pump_real_max_sol) : +c.pump_real_max_sol;
-      const last = (D.feed || []).filter((e) => e.wallet === "manual" && /^REAL/.test(e.action || "")).slice(0, 3);
-      $("exRealDiag").innerHTML = (why.length ? "A real NÃO entra agora: " + why.join(" · ") : '<span class="up">A real entra</span> junto com cada entrada automática, com ' + s4(amtR) + " SOL (máx. " + s4(c.pump_real_max_sol) + " por compra, " + (c.pump_real_max_open || 5) + " posições reais).") +
-        (last.length ? "<br>Últimas na real: " + last.map((e) => esc((e.symbol || "?") + ": " + e.action + (e.reason ? " — " + e.reason : ""))).join(" · ") : "");
-    }
     ntfTraders();                                   // 0.32.74: contador "novos" da aba Traders copiados do sino
     $("foot").textContent = "versão " + (D.version || "") + (D.started_at ? " · no ar desde " + D.started_at : "") + " · SOL $" + f(D.sol_usd, 2);
     if (VIEW === "visao") { renderOverview(); renderSummary(); if (DAY_MODE !== null && DAY_MODE !== realMode()) loadDaily(); loadWk(); loadRealWhy(); }
-    if (VIEW === "abas") loadRealWhy();
-    if (VIEW === "semanas") loadWk();
-    if (VIEW === "tradershist") loadTH();
-    if (VIEW === "explorar" && XC.mode !== undefined && XC.mode !== realMode()) loadExCopy();
     if (VIEW === "carteiras") { renderAllCfgCopy(); renderReal(); renderSimW(); renderRealSync(); drawTabGate(); }
-    else if (VIEW === "traders") renderTraders();
     else if (VIEW === "posicoes") renderPositions();
     else if (VIEW === "historico") { renderHistory(); renderErrs(); renderHMon(); renderFeed(); }
-    else if (VIEW === "relatorios" && (Date.now() - REP_AT > 30000 || REP_MODE !== realMode())) loadReports();
-    else if (VIEW === "aprendizado" && (Date.now() - AP_AT > 60000 || AP_MODE !== realMode())) loadLearning();
-    else if (VIEW === "radar") loadRadar(false);
-    else if (VIEW === "explorar") { renderAutoState(); loadAutoTrades(false); }
     if (LA && laPosView() !== "boost" && VIEW === laPosView()) renderPositions();   // posições no A: só para quem não tem o BOOST
     if (LA && VIEW === "boost") laBoost();
     laAviso();
@@ -5619,15 +3725,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   const ABAS_TOPX = ["pump_copy_sol", "pump_extra_slip_pct", "pump_portal_fee_pct", "pump_priority_sol", "pump_hold_until_profit", "pump_hold_min_profit_pct", "pump_min_trader_sol", "pump_copy_delay_s", "pump_max_open", "pump_top_n", "pump_only_online", "pump_online_min", "pump_min_winrate"];
   const ABAS_OPT = { "Top traders": (x) => x.tc || ABAS_TOPX.includes(x.k), "Explorar": (x) => x.v === "explorar" && !/^pump_bar_/.test(x.k), "Explorar · barrados": (x) => /^pump_bar_/.test(x.k), "Base da pump.fun": (x) => x.v === "base",
     "Maiores traders": (x) => x.v === "elite", "Calls quentes": (x) => x.v === "calls", "Aba do Bruxo": (x) => x.v === "bruxo", "Jev Trade": (x) => x.v === "jevtrade", "BOOST da migração": (x) => x.v === "boost", "Copiar igual": (x) => x.v === "igual", "Carteiras em estudo": (x) => x.v === "estudo" };
-  const abasKeys = () => ABAS_TR.map((a) => a[1]);
-  function abasBackup() { const c = cfg(), b = {}; abasKeys().forEach((k) => { b[k] = !!(isAutoCfg(k) ? autoValue(k, c) : c[k]); }); try { localStorage.setItem(ABAS_MEM, JSON.stringify(b)); } catch (e) { /* sem navegador guardando, só não dá para voltar */ } }
-  async function abasSet(body) {
-    const auto = {}, rest = {};
-    Object.entries(body).forEach(([k, v]) => { (isAutoCfg(k) ? auto : rest)[k] = v; });
-    if (Object.keys(rest).length) await setCfg(rest);
-    if (Object.keys(auto).length) await setCfg(auto);
-    loadAbas();
-  }
   // 0.32.131 (opção B aprovada pelo dono no PDF): quadrados agrupados, desligadas recolhidas e Ajustes numa janela só
   const ABAS_COPIA = ["Top traders", "Maiores traders (80%+)", "Copiar igual", "Carteiras em estudo"];
   const ABA_TAB = { s: "Saída", e: "Entrada", l: "Valores e limites" };
@@ -5638,53 +3735,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   const ABA_DICA = [[/hold_until_profit/, "Ligado: se estiver no prejuízo, segura até ficar positivo. Desligado: vende junto com o trader."], [/follow_sell/, "Vende quando o trader vende."], [/stop_pct/, "Vende se cair esse percentual."],
     [/trail_enabled/, "Depois de subir, protege o lucro."], [/tp1_on/, "Vende uma parte no lucro."], [/max_hold/, "Fecha a posição depois desse tempo."]];
   let ABAS_R = [], ABAS_SIG = "", ABM = null, ABAS_W = {};
-  const abaRank = (x) => { const i = ABA_ORD.findIndex((r) => r.test(x.k)); return i < 0 ? 99 : i; };
   const abaTabOf = (x) => (ABA_SAI.test(x.k) ? "s" : ABA_LIM.test(x.k) ? "l" : "e");
-  const abaSig = () => abasKeys().map((k) => (cfgNow(k) ? 1 : 0)).join("") + ABAS_TR.map((a) => (cfg()[a[2]] ? 1 : 0)).join("") + (realMode() ? "r" : "f") + (cfg().pump_real_enabled ? "R" : "") + ((D && D.real && D.real.wallet_configured) ? "W" : "");
-  function abaOpts(i) {
-    const [nome, k] = ABAS_TR[i], f = ABAS_OPT[nome], L = f ? cfgItems().filter((x) => f(x) && x.k !== k && !/real|jito/.test(x.k)) : [];
-    return L.map((x, n) => [x, n]).sort((a, b) => abaRank(a[0]) - abaRank(b[0]) || a[1] - b[1]).map((a) => a[0]);
-  }
-  function abaBox(a, i) {
-    const [nome, k, rk] = a, x = ABAS_R.find((y) => y.aba === nome), d = x && x.periodos.find((p) => p.horas === 24), rm = realMode(), n = ((D && D.positions) || []).filter((p) => !!p.real === rm && p.aba === nome).length, c = cfg();
-    return '<div class="abc"><div class="abc-t"><b>' + esc(nome) + "</b>" + (c.pump_real_enabled && (c[rk] || rk === "pump_real_mirror") ? '<span class="tag loss" title="esta aba pode comprar na carteira REAL">REAL</span>' : "") + '<span class="sp"></span><button class="btn sm tgl sw" data-toggle="' + k + '" data-clone="1">…</button></div>' +
-      '<div class="abc-d">' + esc(ABA_INFO[nome] || "") + '</div><div class="abc-n"><div><small>24 h</small><b>' + (d && d.trades ? pc(d.pct) : "–") + "</b></div><div><small>Trades</small><b>" + (d ? d.trades : 0) + "</b></div><div><small>Abertas</small><b>" + n + "</b></div></div>" +
-      // 0.32.150 (pedido do dono): resultado de 12, 6 e 1 h dentro do quadrado (% e trades fechados)
-      '<div class="abc-h">' + [12, 6, 1].map((h) => { const q = x && x.periodos.find((p) => p.horas === h); return "<div><small>" + h + " h</small><b>" + (q && q.trades ? pc(q.pct) : "–") + "</b><small>" + (q ? q.trades : 0) + " trades</small></div>"; }).join("") + "</div>" +
-      // 0.32.161 (pedido do dono): a aba nos dias de semana × nos fins de semana (todos os trades fechados)
-      '<div class="abc-h abc-w">' + [["Dias de semana", "semana"], ["Fim de semana", "fds"]].map(([t, k2]) => { const q = (ABAS_W[nome] || {})[k2]; return "<div><small>" + t + "</small><b>" + (q && q.trades ? pc(q.pct) : "–") + "</b><small>" + (q ? q.trades : 0) + " trades" + (q && q.acerto != null ? " · acerto " + q.acerto + "%" : "") + "</small></div>"; }).join("") + "</div>" +
-      '<div class="abc-b"><button class="btn sm" data-abafoco="' + k + '">Só esta</button><button class="btn sm primary" data-abaopen="' + i + '">Ajustes</button></div></div>';
-  }
-  function abasDraw() {
-    if (!$("abGrid")) return;
-    ABAS_SIG = abaSig();
-    const L = ABAS_TR.map((a, i) => [a, i]), n = L.filter(([a]) => cfgNow(a[1])).length, rm = realMode(), np = ((D && D.positions) || []).filter((p) => !!p.real === rm).length;
-    const grp = (t, s, G) => '<div class="abg"><b>' + t + '</b> <span class="muted">' + s + '</span></div><div class="abgrid">' + G.map(([a, i]) => abaBox(a, i)).join("") + "</div>";
-    // 0.32.148 (pedido do dono): quadro em cima dizendo se a carteira REAL está ligada e quais abas compram nela
-    const c = cfg(), R = (D && D.real) || {}, on = !!c.pump_real_enabled, rl = L.filter(([a]) => cfgNow(a[1]) && (c[a[2]] || a[2] === "pump_real_mirror")).map(([a]) => a[0]);   // 0.32.158: sem espelho, as cópias de trader vão direto para a real
-    $("abReal").className = "card abreal " + (on ? "on" : "off");
-    $("abReal").hidden = !rm;                         // 0.32.149 (pedido do dono): só no modo Real
-    $("abReal").innerHTML = '<div class="abr-l"><small>Carteira REAL</small><b>' + (on ? "LIGADA" : "DESLIGADA") + "</b></div><div class=\"abr-t\">" +
-      (on ? (rl.length ? "Compram com dinheiro de verdade: <b>" + rl.map(esc).join(", ") + "</b>." : "Ligada, mas nenhuma aba ligada está com a opção REAL: nada compra na real agora.") + (R.wallet_configured === false ? ' <span class="down">Carteira real não configurada.</span>' : "")
-        : "Nenhuma aba compra na carteira real. As abas ligadas abaixo compram só na FICTÍCIA.") +
-      '</div><button type="button" class="btn tgl sw ' + (on ? "on" : "off") + '" data-realall="1" role="switch" aria-checked="' + on + '" aria-label="Execução real">' + (on ? "Ligado" : "Desligado") + "</button>";
-    $("abSum").innerHTML = "<b>" + n + " de " + ABAS_TR.length + " abas</b> comprando · " + np + (np === 1 ? " posição aberta" : " posições abertas");
-    $("abGrid").innerHTML = grp("Copiam carteiras", "repetem o que uma carteira faz", L.filter(([a]) => ABAS_COPIA.includes(a[0]))) + grp("Compram sozinhas", "decidem pelas próprias regras", L.filter(([a]) => !ABAS_COPIA.includes(a[0])));
-    let tem = false; try { tem = !!localStorage.getItem(ABAS_MEM); } catch (e) { /* idem */ }
-    $("abUndo").hidden = !tem;
-  }
   // 0.32.156 (pedido do dono): os números de cada aba seguem o botão FICTÍCIA/REAL; ao trocar, busca de novo (antes só redesenhava
   // e o modo REAL mostrava os percentuais da fictícia)
   let ABAS_RM = null;
-  function abasSync() { if (VIEW !== "abas") return; if (ABAS_RM !== null && ABAS_RM !== realMode()) { ABAS_RM = realMode(); loadAbas(); return; } if (abaSig() !== ABAS_SIG) abasDraw(); }
-  async function loadAbas() {
-    if (!$("abGrid")) return;
-    const rm = realMode(); ABAS_RM = rm;
-    const r = await BB.api("/api/pump/result-tabs?real=" + (rm ? 1 : 0), { quiet: true });
-    if (rm !== realMode()) return;
-    ABAS_R = r.abas || []; ABAS_W = r.semanas || {}; abasDraw();
-    if (D) render();
-  }
+  function abasSync() { if (VIEW !== "abas") return; if (ABAS_RM !== null && ABAS_RM !== realMode()) { ABAS_RM = realMode();  return; }  }
   function abaRows() {
     const m = ABM; if (!m || !$("abRows")) return;
     const L = m.L.filter((x) => abaTabOf(x) === m.tab), V = m.all ? L : L.slice(0, ABA_LIST), val = cfgNow;
@@ -5696,38 +3751,9 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (D) render();
     return val;
   }
-  function openAba(i) {
-    const nota = ABAS_OPT[ABAS_TR[i][0]] ? "" : ABAS_TR[i][0] + " usa as regras de Top traders.", j = nota ? 0 : i, [nome] = ABAS_TR[j], L = abaOpts(j), x = ABAS_R.find((y) => y.aba === ABAS_TR[i][0]), M = ((x && x.motivos) || []).slice().sort((a, b) => b.sol - a.sol), d = x && x.periodos.find((p) => p.horas === 24);
-    const fmt = (y) => { const v = cfgNow(y.k); return esc(y.label) + ": " + (v === true ? "ligado" : v === false ? "desligado" : (typeof v === "number" ? s4(v) : esc(String(v))) + (y.unit ? " " + esc(y.unit) : "")); };
-    const res = L.filter((y) => abaTabOf(y) === "s").slice(0, 4).map(fmt).join(" · ");
-    ABM = { L, tab: "s", all: false };
-    ovShow(ABAS_TR[i][0], "Ajustes desta aba", (nota ? '<p class="small" style="margin:0 0 8px">' + esc(nota) + "</p>" : "") + (res ? '<div class="abres"><b>Como ' + (nota ? esc(nome) : "esta aba") + " sai hoje:</b> " + res + "</div>" : "") + '<div class="abcmp" id="abCmp"></div><div class="kpis" id="abK"></div><div class="posabas abtabs" id="abTabs"></div><div id="abRows"></div><p class="muted small" style="margin:10px 0 0">São as mesmas opções da tela da aba: mudar aqui muda lá. As opções da carteira REAL ficam só nas telas originais.</p>');
-    kpis("abK", [["24 h", d && d.trades ? pc(d.pct) : "–", d ? d.trades + " trades" : "sem trades", "pnl"], ["Melhor saída", M[0] ? sg(M[0].sol, "") : "–", M[0] ? esc(M[0].nome) + " · " + M[0].n + " trades" : "sem dados", "hit"], ["Pior saída", M.length > 1 ? sg(M[M.length - 1].sol, "") : "–", M.length > 1 ? esc(M[M.length - 1].nome) + " · " + M[M.length - 1].n + " trades" : "sem dados", "mon"]]);
-    abaRows();
-    abaCmpInit(L); ABC.nome = ABAS_TR[i][0];
-  }
   // 0.32.151 (pedido do dono): Ajustes compara a aba com a de outro usuário (padrão: quem te mandou a configuração por último,
   // senão o Bruxo), mostra o que está diferente, deixa igual com um clique e compartilha a sua por convite
   let ABC = null, ABC_USERS = null;
-  async function abaCmpInit(L) {
-    ABC = { L, peer: null, r: null };
-    if (!$("abCmp")) return;
-    if (!ABC_USERS) { try { ABC_USERS = ((await BB.api("/api/pump/config/share-targets?cmp=1", { quiet: true })) || {}).users || []; } catch (e) { ABC_USERS = []; } }
-    let pick = ""; try { pick = localStorage.getItem("pf_abcmp") || ""; } catch (e) { /* */ }
-    const ids = ABC_USERS.map((u) => u.user_id), ap = (APPLIED || []).find((a) => a.de_user && ids.includes(a.de_user));
-    if (!ids.includes(pick)) pick = (ap && ap.de_user) || (ABC_USERS.find((u) => /bruxo/i.test(u.nome + " " + u.email)) || ABC_USERS[0] || {}).user_id || "";
-    const opts = (sel) => ABC_USERS.map((u) => '<option value="' + esc(u.user_id) + '"' + (u.user_id === sel ? " selected" : "") + ">" + esc(u.nome || u.email) + "</option>").join("");
-    $("abCmp").innerHTML = '<div class="abcmp-h"><b>Comparar com</b><select class="in" id="abCmpU" aria-label="Comparar com o usuário">' + opts(pick) + '</select><span class="sp"></span>' +
-      '<b>Compartilhar a minha com</b><select class="in" id="abShU" aria-label="Compartilhar com o usuário">' + opts(pick) + '</select><button class="btn sm" data-abshare="1">Enviar</button></div><div id="abCmpR" class="small">' + (pick ? "comparando…" : "Nenhum outro usuário para comparar.") + "</div>";
-    if (pick) abaCmpLoad(pick);
-  }
-  async function abaCmpLoad(uid) {
-    if (!ABC || !$("abCmpR")) return;
-    ABC.peer = uid; try { localStorage.setItem("pf_abcmp", uid); } catch (e) { /* */ }
-    const r = await BB.api("/api/pump/config/peer", { body: { user: uid, keys: ABC.L.map((x) => x.k) }, quiet: true });
-    if (!ABC || ABC.peer !== uid || !$("abCmpR")) return;
-    ABC.r = r; ABC.pend = null; abaCmpDraw();
-  }
   const abcSame = (a, b) => (typeof a === "number" || typeof b === "number") ? Math.abs(+a - +b) < 1e-9 : a === b;
   // 0.32.152 (pedido do dono): antes de trocar, mostra o que vai mudar; o "Desfazer" volta as opções de antes (guardadas neste navegador)
   const abcFv = (v, x) => v === true ? "ligado" : v === false ? "desligado" : v == null ? "–" : (typeof v === "number" ? s4(v) : esc(String(v))) + (x.unit ? " " + esc(x.unit) : "");
@@ -5769,7 +3795,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
         '<div class="tbl-wrap"><table class="daytbl"><thead><tr><th>Opção</th><th>Sua</th><th>De ' + nm + "</th></tr></thead><tbody>" +
         dif.map((x) => "<tr><td>" + esc(x.label) + "</td><td>" + fv(cfgNow(x.k), x) + "</td><td><b>" + fv(V[x.k], x) + "</b></td></tr>").join("") + "</tbody></table></div>");
   }
-  document.addEventListener("change", (e) => { if (e.target && e.target.id === "abCmpU") abaCmpLoad(e.target.value); });
+  document.addEventListener("change", (e) => {  });
   document.addEventListener("click", async (e) => {
     const t = e.target.closest && e.target.closest("[data-abequal],[data-abshare],[data-abundo],[data-abok],[data-abcancel]"); if (!t || !ABC) return;
     if (t.dataset.abequal) abcPlan((ABC.r && ABC.r.valores) || {}, "igual", "Deixar igual à de " + ABC.r.nome);
@@ -6023,7 +4049,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       if (a.dataset.bmt && !a.matches("button") && typeof bmTab === "function") bmTab(a.dataset.bmt);
       if (a.dataset.ct && a.classList.contains("card") && typeof cfgTab === "function") cfgTab(a.dataset.ct);
       if (a.dataset.wp && typeof walTab === "function") walTab(a.dataset.wp);
-      if (a.dataset.trt && a.classList.contains("card") && typeof trTab === "function") trTab(a.dataset.trt);
       if (a.tagName === "DETAILS") a.open = true;
       if (a.classList.contains("fechado")) a.classList.remove("fechado");
       if (a.classList.contains("bmreal") && typeof bmRealShow === "function") bmRealShow("real");
@@ -6035,11 +4060,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     }
     (row || el).scrollIntoView({ block: "center", behavior: "smooth" });
     (row || el).classList.add("cmpflash"); setTimeout(() => (row || el).classList.remove("cmpflash"), 2600);
-  }
-  // opções diferentes da outra pessoa marcadas em laranja na tela, com "<nome>: valor · você: valor"
-  function cmpDifSig(r) {
-    const V = (r && r.valores) || {};
-    return (r && r.user_id || "") + "|" + ((r && r.dif) || []).map((x) => x.k + "=" + JSON.stringify(V[x.k]) + "/" + JSON.stringify(cfgNow(x.k))).sort().join(",");
   }
   function cmpMark() {
     const r = CXA.r, on = !!(CXA.mark && r && !r.error && r.dif && r.dif.length);
@@ -6187,7 +4207,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       abas();
     } else if (tp === "traders") {
       const by = {}; T.filter((t) => t.wallet && t.wallet !== "manual").forEach((t) => { const b = (by[t.wallet] = by[t.wallet] || { t, n: 0, w: 0, sol: 0 }); b.n++; b.w += t.pnl_sol > 0 ? 1 : 0; b.sol += t.pnl_sol || 0; });
-      ovShow("Traders copiados " + hh + " h", (p.traders || 0) + " com trades fechados · " + nome, '<p class="small"><a href="#traders" data-jtclose="1">Abrir a tela de Top traders</a></p>' + nota + tb("ovT"));
+      ovShow("Traders copiados " + hh + " h", (p.traders || 0) + " com trades fechados · " + nome, nota + tb("ovT"));
       table("ovT", ["Trader", "Trades", "Acerto", "Resultado"], Object.values(by).sort((a, b) => b.sol - a.sol).map((b) => [pfW(b.t.wallet, b.t), String(b.n), f(b.w / b.n * 100, 0) + "%", sg(b.sol, "")]), "Nenhum trader copiado fechou trade nas últimas " + hh + " h.");
     }
   }
@@ -6217,7 +4237,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       table("ovP", ["Período", ...OV_CONTA, "Trades", "Saldo antes", ""], (Wt.periodos || []).map((p) => [ovPer(p.horas), ...ovConta(p), p.trades + "<small>" + p.ganhos + " ganhos · " + p.perdas + " perdas</small>", rm ? "–" : s4(p.saldo_antes) + " SOL", p.trades ? '<button type="button" class="btn sm" data-rsh="' + p.horas + '">Estudar</button>' : "–"]), "Sem dados.");
       kpis("ovK", [["Lucro total", sg(Wt.pnl_sol, ""), "fechado + posições abertas", "pnl"], ["Já fechado", sg(Wt.realized_sol, ""), (Wt.count || 0) + " trades", "tr"], ["Ganhos somados", sg(Wt.gains_sol, ""), (Wt.wins || 0) + " trades", "hit"], ["Perdas somadas", sg(Wt.losses_sol, ""), (Wt.losses || 0) + " trades", "mon"]]);
       ovTrades("ovT", T.slice(0, 30));
-      rsPaint(); rsMarks(rm);
+      rsPaint(); 
     } else if (k === "ov_pos") {
       ovShow("Posições abertas", P.length + " na carteira " + nome, '<p class="small"><a href="#posicoes" data-jtclose="1">Abrir a tela de Posições</a></p>' + tb("ovT"));
       table("ovT", ["Token", "Aba", "Investido", "Agora", "Aberta há"], P.map((p) => [pfM(p.mint, p.symbol), esc(p.aba || "–"), s4(p.sol_in) + " SOL", p.pnl_now_pct == null ? "–" : pc(p.pnl_now_pct), hms(Date.now() / 1000 - (p.open_t || Date.now() / 1000))]), "Nenhuma posição aberta.");
@@ -6233,7 +4253,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       table("ovT", ["Aba", "Trades", "Acerto", "Resultado"], Object.entries(G).sort((a, b) => a[1].sol - b[1].sol).map(([a, g]) => [esc(a), String(g.n), f(g.w / g.n * 100, 0) + "%", sg(g.sol, "")]), "Nenhum trade ainda.");
     } else if (k === "ov_traders") {
       const Fo = D.followed || [], Pa = D.paused || [];
-      ovShow("Traders copiados", Fo.length + " copiados · " + Pa.length + " pausados", '<p class="small"><a href="#traders" data-jtclose="1">Abrir a tela de Top traders</a></p>' + tb("ovT") + (Pa.length ? '<h3 class="small">Pausados</h3>' + tb("ovU") : ""));
+      ovShow("Traders copiados", Fo.length + " copiados · " + Pa.length + " pausados", tb("ovT") + (Pa.length ? '<h3 class="small">Pausados</h3>' + tb("ovU") : ""));
       table("ovT", ["Trader", "Origem"], Fo.map((x) => [pfW(x.wallet, x), x.manual ? "lista manual" : "ranking"]), "Nenhum trader copiado.");
       if (Pa.length) table("ovU", ["Trader", "Motivo"], Pa.map((x) => [pfW(x.wallet, x), '<span class="wrapcell">' + esc(x.reason || "–") + "</span>"]), "");
     }
@@ -6244,74 +4264,14 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     document.querySelectorAll("[data-rsh]").forEach((b) => { const em = RS_MK[b.dataset.rsh]; if (!em) return;
       b.classList.add("rsdone"); b.innerHTML = "✓ Estudado<small>" + esc(dt(em)) + "</small>"; b.title = "Enviado para a Base geral. Clique para estudar de novo."; });
   }
-  async function rsMarks(rm) { const r = await BB.api("/api/pump/result-study/marcas?real=" + (rm ? 1 : 0), { quiet: true }); if (!r.error) { RS_MK = r; rsPaint(); } }
-  function renderRs(E, guard) {
-    const tb = (id) => '<div class="tbl-wrap"><table id="' + id + '" class="daytbl"></table></div>';
-    $("jtMB").innerHTML = (guard ? '<p class="small"><a href="#" data-kpi-back="ov_resultado">‹ Voltar ao Resultado</a></p>' : "") + '<div class="kpis" id="rsK"></div><h3 class="small">O que este período ensina</h3><ul class="small" id="rsL"></ul>' +
-      '<h3 class="small">Por aba</h3>' + tb("rsA") + '<h3 class="small">Por motivo de saída</h3>' + tb("rsM") + '<h3 class="small">Por tempo de posição</h3>' + tb("rsT") + '<h3 class="small">Maiores ganhos</h3>' + tb("rsG") + '<h3 class="small">Maiores perdas</h3>' + tb("rsP") + (guard ? '<h3 class="small">Estudos guardados</h3>' + tb("rsH") : "") + '<p class="muted small">Só mede: não muda filtro, compra ou venda. A Base geral soma os dias fechados, que o robô grava sozinho, para não contar o mesmo trade duas vezes.</p>';
-    kpis("rsK", [["Saldo do período", sg(E.saldo_sol, ""), (E.trades || 0) + " trades", "pnl"], ["Retorno sobre o investido", E.retorno_pct == null ? "–" : pc(E.retorno_pct), s4(E.investido_sol) + " SOL investidos", "tr"],
-      ["Acerto", (E.acerto || 0) + "%", E.acerto_empate == null ? "" : "para empatar: " + E.acerto_empate + "%", "hit"], ["Ganhos × perdas", sg(E.ganhos_sol, ""), "perdas " + sg(E.perdas_sol, ""), "mon"]]);
-    $("rsL").innerHTML = (E.licoes || []).map((x) => "<li>" + esc(x) + "</li>").join("") || "<li>Sem lições neste período.</li>";
-    const g = (id, a, L) => table(id, [a, "Trades", "Acerto", "Média", "Resultado"], (L || []).map((x) => [esc(x.nome), String(x.n), x.acerto + "%", pc(x.media_pct), sg(x.sol, "")]), "Sem dados.");
-    g("rsA", "Aba", E.por_aba); g("rsM", "Motivo", E.por_motivo); g("rsT", "Tempo", E.por_tempo);
-    const it = (id, L) => table(id, ["Token", "Aba", "Resultado", "%", "Motivo"], (L || []).map((x) => [pfM(x.mint || "", x.symbol), esc(x.aba || "–"), sg(x.sol, ""), pc(x.pct), '<span class="wrapcell">' + esc(x.motivo || "–") + "</span>"]), "Nenhum.");
-    it("rsG", E.melhores); it("rsP", E.piores);
-    if (guard) table("rsH", ["Guardado", "Tipo", "Trades", "Acerto", "Saldo"], guard.map((x) => [dt(x.em), x.origem === "dia" ? "dia " + esc(x.dia || "") : (x.horas || "?") + " h", String(x.trades || 0), (x.acerto || 0) + "%", sg(x.saldo_sol, "")]), "O primeiro estudo será guardado agora.");
-  }
-  async function openRs(h) {
-    const rm = realMode(), nome = rm ? "REAL" : "FICTÍCIA", view = document.body.classList.contains("viewas");
-    ovShow("Estudo: " + (h === 1 ? "última hora" : "últimas " + h + " h"), "carregando…", "");
-    const s = view ? null : await BB.api("/api/pump/result-study", { body: { horas: h, real: rm }, quiet: true });   // primeiro guarda, para só dizer "enviado" se gravou
-    const r = await BB.api("/api/pump/result-study?horas=" + h + "&real=" + (rm ? 1 : 0)); if (r.error) { $("jtMS").textContent = r.error; return; }
-    renderRs(r.estudo || {}, r.guardados || []);
-    $("jtMS").innerHTML = "carteira " + nome + (view ? " · visualização: não guarda" : s && s.ok ? ' · <span class="tag win">✓ Estudado e enviado para a Base geral</span>' : ' · <span class="tag loss">não guardou: ' + esc((s && s.error) || "erro") + "</span>");
-    if (s && s.ok) RS_MK[h] = new Date().toISOString();
-  }
-  async function openRsItem(id) {
-    ovShow("Estudo guardado", "carregando…", "");
-    const E = await BB.api("/api/pump/result-study/item?id=" + encodeURIComponent(id)); if (E.error) { $("jtMS").textContent = E.error; return; }
-    renderRs(E, null); $("jtMS").textContent = (E.real ? "carteira REAL" : "carteira FICTÍCIA") + " · " + (E.horas === 1 ? "última hora" : "últimas " + E.horas + " h") + " · " + dt(E.fim);
-  }
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-rsh]"); if (b) { openRs(+b.dataset.rsh); return; }
-    const v = e.target.closest("[data-rsv]"); if (v) { openRsItem(v.dataset.rsv); return; }
+    const b = e.target.closest("[data-rsh]"); if (b) {  return; }
+    const v = e.target.closest("[data-rsv]"); if (v) {  return; }
     const oa = e.target.closest("[data-ovaba]"); if (oa) { openOvAba(+oa.dataset.ovaba); return; }
     const om = e.target.closest("[data-ovmot]"); if (om) { const [ai, mi] = om.dataset.ovmot.split(":").map(Number); ovMot(ai, mi); return; }
     const ht = e.target.closest("[data-htrade]"); if (ht && !e.target.closest("a,button")) { const x = HIST_L[+ht.dataset.htrade]; if (x) openTradeDet(x); return; }
     const k = e.target.closest("[data-kpi-back]"); if (k) { e.preventDefault(); openOv(k.dataset.kpiBack); }
   });
-  // 0.32.117: cérebro em sombra; o veredito vem da faixa de confiança por dia, nunca só do total em SOL
-  async function loadBrainShadow() {
-    const r = await BB.api("/api/pump/base-geral/sombra", { quiet: true }); if (r.error || !$("bgSh")) return;
-    $("bgShSub").textContent = "carteira FICTÍCIA · todas as contas · " + (r.fechadas || 0) + " trades fechados · faixa com " + r.min_n + "+ fechadas, acerto abaixo de " + r.max_acerto + "% e média abaixo de " + r.max_media + "%";
-    const L = r.abas || [];
-    const cell = (x) => x.n ? x.n + " trades · " + x.ganhos + " ganhos" : "nenhum";
-    const sol = (v) => '<span class="' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + s4(v) + " SOL</span>";
-    const vd = (x) => '<span class="shv">' + esc(x) + "</span>";
-    const rows = [];
-    L.forEach((a) => [["Regra atual", a.atual], ["Regra rígida", a.wilson]].forEach(([nome, x]) => rows.push([esc(a.aba), nome, vd(x.leitura), cell(x), s4(x.poupado_sol) + " SOL", s4(x.perderia_sol) + " SOL", sol(x.efeito_sol), a.fechadas + " · " + s4(a.saldo_sol) + " SOL"])));
-    table("bgSh", ["Aba", "Regra", "Veredito", "Teria barrado", "Perdas evitadas", "Ganhos perdidos", "Efeito", "Fechados · saldo"], rows, "Ainda não há trades fechados nas outras abas.");
-    const F = []; L.forEach((a) => (a.faixas || []).forEach((x) => F.push([esc(a.aba), esc(x.sinal), esc(x.faixa), String(x.n), x.acerto + "%", x.media_pct + "%", x.wilson ? "atual e rígida" : "atual"])));
-    table("bgShF", ["Aba", "Sinal", "Faixa", "Trades", "Acerto", "Média", "Regra"], F, "Nenhuma faixa ruim com base mínima por enquanto.");
-    table("bgShL", ["Aba", "Limite por hora", "Veredito", "Cortaria", "Perdas evitadas", "Ganhos perdidos", "Efeito", "Pico por hora"], (r.limites || []).map((x) => [esc(x.aba), String(x.limite), vd(x.leitura), cell(x), s4(x.poupado_sol) + " SOL", s4(x.perderia_sol) + " SOL", sol(x.efeito_sol), String(x.pico_hora)]), "Nenhuma aba passou desses limites até agora.");
-    const sem = (b) => b.n ? b.n + " trades · " + (b.acerto == null ? "–" : b.acerto + "%") + " · " + (b.media == null ? "–" : f(b.media, 1) + "%") + (b.lo == null ? "" : " (" + f(b.lo, 1) + "% a " + f(b.hi, 1) + "%)") : "sem trades";
-    const EVT = { melhorou: "win", piorou: "loss" };
-    table("bgEv", ["Aba", "Veredito", "Últimos 7 dias", "7 dias antes", "Saldo recente", "Leitura"], (r.evolucao || []).map((x) => [esc(x.aba), '<span class="tag ' + (EVT[x.veredito] || "") + '">' + esc(x.veredito) + "</span>", sem(x.recente), sem(x.antes), sol(x.recente.saldo_sol), esc(x.leitura)]), "Ainda não há trades fechados nas últimas duas semanas.");
-  }
-  async function loadRsBase() {
-    const rm = realMode(), r = await BB.api("/api/pump/result-study/learn?real=" + (rm ? 1 : 0), { quiet: true }); if (r.error || !$("bgRsA")) return;
-    $("bgRsSub").textContent = (rm ? "carteira REAL" : "carteira FICTÍCIA") + " · todas as contas · " + (r.dias || 0) + " dias · " + (r.trades || 0) + " trades · " + s4(r.saldo_sol || 0) + " SOL";
-    const VD = { "lucro repetido": "win", "perda repetida": "loss" };
-    const g = (id, a, L) => table(id, [a, "Dias com lucro", "Trades", "Acerto", "Média", "Resultado", "Veredito"], (L || []).map((x) => [esc(x.nome), x.dias_positivos + " de " + x.dias, String(x.n), x.acerto + "%", x.media_pct == null ? "–" : pc(x.media_pct), sg(x.sol, ""), '<span class="tag ' + (VD[x.veredito] || "neutral") + '">' + esc(x.veredito) + "</span>"]), "Aparece depois do primeiro dia fechado.");
-    g("bgRsA", "Aba", r.por_aba); g("bgRsM", "Motivo de saída", r.por_motivo); g("bgRsT", "Tempo de posição", r.por_tempo);
-    const DM = r.dias_mercado || [];
-    $("bgRsFS").textContent = "Dados de mercado: pumpdata.fun. Frio = criações e volume abaixo da mediana dos 14 dias anteriores. Só se sabe depois que o dia fecha, então serve para estudar, não para decidir entrada." + (DM.length ? " Últimos dias: " + DM.slice(-7).map((x) => x.dia.slice(8) + " " + x.tipo).join(" · ") + "." : "");
-    table("bgRsF", ["Mercado", "Dias", "Trades", "Acerto", "Saldo", "Retorno"], (r.mercado || []).map((x) => [esc(x.tipo), String(x.dias), String(x.trades), x.acerto == null ? "–" : x.acerto + "%", sg(x.saldo_sol, ""), x.retorno_pct == null ? "–" : pc(x.retorno_pct)]), "Aparece depois do primeiro dia fechado.");
-    const b = await BB.api("/api/pump/result-study/base?real=" + (rm ? 1 : 0), { quiet: true }); if (b.error || !$("bgRsS")) return;
-    const L = b.estudos || [];
-    $("bgRsSSub").textContent = (rm ? "carteira REAL" : "carteira FICTÍCIA") + " · " + L.length + " estudos guardados pelo botão Estudar";
-    table("bgRsS", ["Quando", "Conta", "Período", "Trades", "Acerto", "Saldo", "Investido", "Retorno", ""], L.map((x) => [dt(x.em), esc(x.conta), x.horas === 1 ? "última hora" : "últimas " + x.horas + " h", String(x.trades || 0), (x.acerto || 0) + "%", sg(x.saldo_sol, ""), s4(x.investido_sol) + " SOL", x.retorno_pct == null ? "–" : pc(x.retorno_pct), '<button type="button" class="btn sm" data-rsv="' + esc(x.id) + '">Ver estudo</button>']), "Nenhum estudo guardado ainda. Em Visão geral → Resultado, clique em Estudar.");
-  }
   // 0.32.103 (pedido do dono): chave geral da REAL; desligar é na hora, ligar continua pedindo a confirmação de sempre
   async function openRealPlaces() {
     ovShow("Execução real", "carregando…", "");
@@ -6337,9 +4297,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     TH.rm = rm; TH.at = Date.now();
     const r = await BB.api("/api/pump/trader-hist?real=" + (rm ? 1 : 0), { quiet: true });
     if (!r || r.error || rm !== realMode()) return;
-    TH.r = r; renderTH();
+    TH.r = r; 
   }
-  const thName = (x) => (x.nome ? solW(x.wallet, esc(x.nome)) + "<small>" + esc(shortW(x.wallet)) + "</small>" : solW(x.wallet, esc(shortW(x.wallet))));
   const thRank = (k) => k ? "#" + (k.rank || "–") + (k.winrate != null ? " · acerto " + f(k.winrate, 0) + "%" : "") + (k.realized_usd != null ? " · lucro " + usd(k.realized_usd, 0) : "") : '<span class="dim">fora do ranking</span>';
   // 0.32.251 (pedido do dono): se a carteira está sendo copiada agora, na carteira do botão FICTÍCIA/REAL, e o motivo
   const TH_NOW = { sim: ["win", "Copiando"], so_ficticia: ["pause", "Só na FICTÍCIA"], parado: ["pause", "Parado"], nao: ["neutral", "Não copia"] };
@@ -6357,34 +4316,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     poll(true); await loadTH(true);
     if (TH.one && TH.one.wallet === w && !$("jtM").hidden) { TH.one.agora = a; drawTH(); }
   }
-  function renderTH() {
-    const r = TH.r; if (!r || !$("thT")) return;
-    const q = (($("thQ") || {}).value || "").trim().toLowerCase(), sort = ($("thSort") || {}).value || "saldo";
-    let L = (r.traders || []).concat((r.guardados || []).map((g) => Object.assign({}, g, { guardado: true })));
-    if (q) L = L.filter((x) => (x.wallet + " " + (x.nome || "")).toLowerCase().includes(q));
-    const key = { saldo: (x) => -(x.saldo_sol || 0), perda: (x) => x.saldo_sol || 0, trades: (x) => -(x.trades || 0), acerto: (x) => -(x.acerto ?? -1), ultimo: (x) => -(x.ultimo || 0) }[sort];
-    const NOW_O = { sim: 0, so_ficticia: 1, parado: 2, nao: 3 };
-    L.sort(sort === "agora" ? (a, b) => (NOW_O[(a.agora || {}).estado] ?? 4) - (NOW_O[(b.agora || {}).estado] ?? 4) || (b.saldo_sol || 0) - (a.saldo_sol || 0) : (a, b) => key(a) - key(b));
-    const nNow = (r.traders || []).concat(r.guardados || []).filter((x) => (x.agora || {}).estado === "sim").length;
-    const tot = (r.traders || []).reduce((s, x) => ({ n: s.n + (x.trades || 0), sol: s.sol + (x.saldo_sol || 0), g: s.g + (x.ganhos || 0), pos: s.pos + ((x.saldo_sol || 0) > 0 ? 1 : 0) }), { n: 0, sol: 0, g: 0, pos: 0 });
-    const best = (r.traders || [])[0];
-    kpis("thK", [["Traders copiados", String((r.traders || []).length), tot.pos + " no lucro · " + ((r.traders || []).length - tot.pos) + " no prejuízo", "usr"],
-      ["Copiando agora", String(nNow), "desta lista, na carteira " + (realMode() ? "REAL" : "FICTÍCIA"), "usr"],
-      ["Trades", String(tot.n), tot.n ? f(tot.g / tot.n * 100, 0) + "% de acerto" : "–", "tr"],
-      ["Resultado somado", sg(tot.sol, ""), "copiando todos eles, já com taxas", "pnl"],
-      ["Melhor trader", best ? sg(best.saldo_sol, "") : "–", best ? esc(best.nome || shortW(best.wallet)) + " · " + best.trades + " trades" : "", "hit"]]);
-    table("thT", ["Trader", "Copiando agora", "Trades", "Acerto", "Resultado", "%", "Último", "Abas", "Ranking", ""], L.map((x) => [thName(x) + (x.guardado ? ' <span class="tag neutral" title="só no guardado (os trades não estão mais na carteira)">guardado</span>' : ""),
-      thNow(x.agora) + thAct(x.wallet, x.agora), String(x.trades || 0) + (x.falsos ? '<small class="dim">+' + x.falsos + " falso(s)</small>" : ""), x.acerto != null ? x.acerto + "%" : "–", sg(x.saldo_sol || 0, ""), pc(x.pct),
-      x.ultimo ? "há " + hms(Date.now() / 1000 - x.ultimo) : "–", esc(Object.keys(x.abas || {}).slice(0, 2).join(", ")), thRank(x.ranking),
-      '<button type="button" class="btn sm thbtn" data-th="' + esc(x.wallet) + '" data-thc="' + (realMode() ? "real" : "ficticia") + '">Resultados do trader</button>']), "Nenhum trader copiado com trade fechado ainda.");
-  }
-  async function openTH(wallet, aba) {
-    $("posM").hidden = true; POS_ID = null;                    // o detalhe da posição fecha; o do trader abre no lugar
-    ovShow("Trader " + shortW(wallet), "carregando…", "");
-    const r = await BB.api("/api/pump/trader-hist/w/" + encodeURIComponent(wallet));
-    if (!r || r.error) { $("jtMS").textContent = (r && r.error) || "não consegui abrir"; return; }
-    TH.one = r; TH.aba = aba === "real" ? "real" : "ficticia"; TH.all = false; drawTH();
-  }
   function drawTH() {
     const r = TH.one; if (!r) return;
     const b = r[TH.aba] || {}, tb = (id) => '<div class="tbl-wrap"><table id="' + id + '" class="daytbl"></table></div>';
@@ -6392,7 +4323,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const dias = Object.entries(r.ranking_dias || {}).sort((a, c) => (a[0] < c[0] ? 1 : -1)).slice(0, 14);
     ovShow(r.nome || shortW(r.wallet), "tudo o que você copiou desta carteira",
       '<p class="small">' + solW(r.wallet, "Abrir a carteira no Solscan") + ' · <a href="https://pump.fun/profile/' + encodeURIComponent(r.wallet) + '" target="_blank" rel="noopener">perfil na pump.fun</a> · Ranking: ' + thRank(r.ranking) +
-        ' · <a href="#tradershist" data-jtclose="1"><b>Ver todos os traders copiados →</b></a></p>' +
+        ' · <b>Ver todos os traders copiados →</b></p>' +
       '<p class="small">Copiando agora (' + (TH.aba === "real" ? "REAL" : "FICTÍCIA") + "): " + thNow((r.agora || {})[TH.aba]).replace("<small>", " ").replace("</small>", "") + thAct(r.wallet, (r.agora || {})[TH.aba]) + "</p>" +
       '<div class="posabas">' + tabs + '</div><div class="kpis" id="ovK"></div>' +
       ((b.abertas || []).length ? '<h3 class="small">Abertas agora</h3>' + tb("ovTHo") : "") +
@@ -6419,8 +4350,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     else if (t.dataset.thab) { TH.aba = t.dataset.thab; TH.all = false; drawTH(); }
     else { TH.all = true; drawTH(); }
   }, true);
-  document.addEventListener("input", (e) => { if (e.target && e.target.id === "thQ") renderTH(); });
-  document.addEventListener("change", (e) => { if (e.target && e.target.id === "thSort") renderTH(); });
+  document.addEventListener("input", (e) => {  });
+  document.addEventListener("change", (e) => {  });
   // 0.32.161 (pedido do dono): dias de semana × fins de semana — linha na Visão geral, janela de cada bloco e tela própria
   const WK = { rm: null, at: 0, r: null };
   async function loadWk(force) {
@@ -6459,75 +4390,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     table("wkA", ["Aba", "Dias de semana", "Fim de semana", "Melhor"], (R.abas || []).map((x) => [esc(x.aba), wkCell(x.semana), wkCell(x.fds),
       !(x.semana || {}).trades || !(x.fds || {}).trades ? '<span class="dim">falta um dos dois</span>' : ((x.semana.pct || 0) >= (x.fds.pct || 0) ? "dias de semana" : "fim de semana")]), "Nenhum trade fechado ainda.");
     table("wkT", ["Trader", "Dias de semana", "Fim de semana"], (R.traders || []).map((x) => [wkName(x), wkCell(x.semana), wkCell(x.fds)]), "Nenhum trader copiado com trade fechado.");
-    wkCharts(r);
   }
   // 0.32.166 (pedido do dono: "dividir por dia da semana e pelas horas do dia, e um gráfico como o da Visão geral para ver o progresso
   // ou o regresso"): linha do acumulado dia a dia e barras por bloco, por dia da semana e por hora. Mouse ou toque mostra cada número.
   const WKC = {};
   const ddm = (iso) => String(iso || "").split("-").reverse().slice(0, 2).join("/");
   const tipRow = (k, v) => "<span>" + k + " <b>" + v + "</b></span>";
-  function wkCharts(r) {
-    const R = r.resumo || {}, S = R.serie || [];
-    wkLine("wkLine", S);
-    if ($("wkLineRes")) {
-      const best = S.reduce((m, p) => (!m || p.saldo_sol > m.saldo_sol ? p : m), null), worst = S.reduce((m, p) => (!m || p.saldo_sol < m.saldo_sol ? p : m), null);
-      $("wkLineRes").innerHTML = S.length ? [["Dias com trade", String(S.length)], ["Melhor dia", sg(best.saldo_sol, "") + " · " + best.nome.slice(0, 3) + " " + ddm(best.dia)],
-        ["Pior dia", sg(worst.saldo_sol, "") + " · " + worst.nome.slice(0, 3) + " " + ddm(worst.dia)], ["Acumulado", sg(S[S.length - 1].acumulado_sol, "")]].map((x) => "<div><small>" + x[0] + "</small><b>" + x[1] + "</b></div>").join("") : "";
-    }
-    const DW = R.dias_semana || [];
-    wkBars("wkDow", DW.map((d) => ({ label: d.nome.slice(0, 3), v: d.por_dia_sol || 0, n: d.trades, fds: d.fds,
-      tip: "<b>" + d.nome + "</b>" + tipRow("Média por dia", sg(d.por_dia_sol || 0, "")) + tipRow("Total", sg(d.saldo_sol || 0, "")) + tipRow("Trades", String(d.trades)) + tipRow("Acerto", d.acerto != null ? d.acerto + "%" : "–") + tipRow("Dias", String(d.dias || 0)) })), 1);
-    table("wkDowT", ["Dia", "Trades", "Acerto", "Resultado", "Média por dia", "%"], DW.map((d) => [esc(d.nome) + (d.fds ? ' <span class="tag sim">fim de semana</span>' : ""), String(d.trades), d.acerto != null ? d.acerto + "%" : "–",
-      sg(d.saldo_sol || 0, ""), d.por_dia_sol != null ? sg(d.por_dia_sol, "") + "<small>" + (d.dias || 0) + " dias</small>" : "–", pc(d.pct)]), "");
-    const HR = R.horas || [], hh = (h) => String(h).padStart(2, "0");
-    wkBars("wkHr", HR.map((x) => ({ label: hh(x.hora), v: x.saldo_sol || 0, n: x.trades,
-      tip: "<b>" + hh(x.hora) + ":00 – " + hh(x.hora) + ":59</b>" + tipRow("Resultado", sg(x.saldo_sol || 0, "")) + tipRow("Trades", String(x.trades)) + tipRow("Acerto", x.acerto != null ? x.acerto + "%" : "–") + tipRow("Sobre o investido", x.pct != null ? f(x.pct, 1) + "%" : "–") })), 3);
-    const comT = HR.filter((x) => x.trades), bestH = comT.slice().sort((a, b) => b.saldo_sol - a.saldo_sol).filter((x) => x.saldo_sol > 0).slice(0, 3), worstH = comT.slice().sort((a, b) => a.saldo_sol - b.saldo_sol).filter((x) => x.saldo_sol < 0).slice(0, 3);
-    if ($("wkHrS")) $("wkHrS").innerHTML = comT.length ? "Melhores horas: " + (bestH.map((x) => "<b>" + hh(x.hora) + "h</b> " + sg(x.saldo_sol, "")).join(" · ") || "nenhuma no lucro") +
-      "<br>Piores horas: " + (worstH.map((x) => "<b>" + hh(x.hora) + "h</b> " + sg(x.saldo_sol, "")).join(" · ") || "nenhuma no prejuízo") : "Sem trades fechados ainda.";
-    table("wkHrT", ["Hora", "Trades", "Acerto", "Resultado", "%"], comT.map((x) => [hh(x.hora) + ":00", String(x.trades), x.acerto != null ? x.acerto + "%" : "–", sg(x.saldo_sol, ""), pc(x.pct)]), "Sem trades fechados ainda.");
-    const BL = wkAll().slice().sort((a, b) => (a.ini || 0) - (b.ini || 0));
-    wkBars("wkBlk", BL.map((b) => ({ label: (b.tipo === "fds" ? "FDS " : "Sem ") + ddm(String(b.key || "").slice(0, 10)), v: b.saldo_sol || 0, n: b.trades || 0, fds: b.tipo === "fds",
-      tip: "<b>" + esc(b.nome || "") + "</b><span>" + esc(b.rotulo || "") + "</span>" + tipRow("Resultado", sg(b.saldo_sol || 0, "")) + tipRow("Trades", String(b.trades || 0)) + tipRow("Acerto", b.acerto != null ? b.acerto + "%" : "–") + tipRow("Por dia", b.por_dia_sol != null ? sg(b.por_dia_sol, "") : "–") })));
-  }
-  const wkEmpty = (el, txt) => { el.innerHTML = '<div class="empty" style="padding-top:60px">' + txt + "</div>"; };
-  function wkLine(id, S) {
-    const el = $(id); if (!el) return;
-    if (!S.length) { WKC[id] = null; wkEmpty(el, "A linha aparece a partir do primeiro trade fechado."); return; }
-    const Wd = el.clientWidth || 600, H = el.clientHeight || 240, P = 54, B = 22, n = S.length, Wp = Wd - P - 10;
-    const ys = [0].concat(S.map((p) => p.acumulado_sol)); let lo = Math.min(...ys), hi = Math.max(...ys); if (hi - lo < 0.01) { lo -= 0.005; hi += 0.005; }
-    const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
-    const X = (i) => P + (n === 1 ? Wp / 2 : (i / (n - 1)) * Wp), Y = (v) => 10 + ((hi - v) / (hi - lo)) * (H - B - 14), bw = n > 1 ? Wp / (n - 1) : 40;
-    const col = S[n - 1].acumulado_sol >= 0 ? "#22c55e" : "#ef4444";
-    const shade = S.map((p, i) => (p.fds ? '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="10" width="' + bw.toFixed(1) + '" height="' + (H - B - 14) + '" fill="rgba(154,164,255,.10)"/>' : "")).join("");
-    const grid = [0, 1, 2, 3].map((i) => { const v = lo + ((hi - lo) * i) / 3; return '<line x1="' + P + '" x2="' + Wd + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#1e1e22"/><text x="4" y="' + (Y(v) + 4) + '" font-size="10.5" fill="#5d5d66" font-family="JetBrains Mono,monospace">' + v.toFixed(3) + "</text>"; }).join("");
-    const path = S.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.acumulado_sol).toFixed(1)).join(" ");
-    const xl = (n === 1 ? [0] : [0, Math.floor((n - 1) / 2), n - 1]).map((i) => '<text x="' + Math.min(Wd - 40, Math.max(P, X(i) - 16)) + '" y="' + (H - 4) + '" font-size="10.5" fill="#5d5d66">' + ddm(S[i].dia) + "</text>").join("");
-    const dots = n <= 45 ? S.map((p, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.acumulado_sol).toFixed(1) + '" r="2.5" fill="' + (p.saldo_sol >= 0 ? "#22c55e" : "#ef4444") + '"/>').join("") : "";
-    el.innerHTML = '<svg viewBox="0 0 ' + Wd + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Resultado acumulado dia a dia">' + shade + grid +
-      '<line x1="' + P + '" x2="' + Wd + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#5d5d66" stroke-dasharray="3 4" opacity=".6"/>' +
-      '<path d="' + path + '" fill="none" stroke="' + col + '" stroke-width="2"/>' + dots + xl + '</svg><i class="cline" hidden></i><i class="cdot" hidden></i><div class="ctip" hidden></div>';
-    WKC[id] = { kind: "line", S, X, Y, P, Wd, Wp, H, B, n };
-  }
-  function wkBars(id, rows, every) {
-    const el = $(id); if (!el) return;
-    if (!rows.some((r) => r.n)) { WKC[id] = null; wkEmpty(el, "Aparece quando houver trades fechados."); return; }
-    const Wd = el.clientWidth || 600, H = el.clientHeight || 190, P = 50, B = 22, n = rows.length, slot = (Wd - P - 6) / n, bw = Math.max(3, Math.min(46, slot - 2));
-    const mx = Math.max(0.0001, ...rows.map((r) => Math.abs(r.v))), neg = rows.some((r) => r.v < 0), pos = rows.some((r) => r.v > 0);
-    let lo = neg ? -mx : 0, hi = pos ? mx : 0; if (lo === hi) { lo = -1; hi = 1; } const pad = (hi - lo) * 0.08; lo -= neg ? pad : 0; hi += pos ? pad : 0;
-    const Y = (v) => 8 + ((hi - v) / (hi - lo)) * (H - B - 12), y0 = Y(0), step = every || Math.max(1, Math.ceil(n / Math.max(1, Math.floor((Wd - P) / 44))));
-    const body = rows.map((r, i) => {
-      const x = P + i * slot, bx = x + (slot - bw) / 2, yv = Y(r.v), y = Math.min(yv, y0), h = Math.max(r.n ? 1.5 : 0, Math.abs(yv - y0));
-      return (r.fds ? '<rect x="' + x.toFixed(1) + '" y="8" width="' + slot.toFixed(1) + '" height="' + (H - B - 12) + '" fill="rgba(154,164,255,.10)"/>' : "") +
-        (r.n ? '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + (r.v >= 0 ? "#22c55e" : "#ef4444") + '"/>' : "") +
-        (i % step === 0 ? '<text x="' + (x + slot / 2).toFixed(1) + '" y="' + (H - 5) + '" font-size="10" fill="#5d5d66" text-anchor="middle">' + esc(r.label) + "</text>" : "");
-    }).join("");
-    const yl = [hi, lo].filter((v) => v !== 0).map((v) => '<text x="4" y="' + (Y(v) + 4) + '" font-size="10.5" fill="#5d5d66" font-family="JetBrains Mono,monospace">' + v.toFixed(3) + "</text>").join("");
-    el.innerHTML = '<svg viewBox="0 0 ' + Wd + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Resultado por grupo">' + body +
-      '<line x1="' + P + '" x2="' + Wd + '" y1="' + y0 + '" y2="' + y0 + '" stroke="#5d5d66" opacity=".7"/>' + yl + '<text x="4" y="' + (y0 + 4) + '" font-size="10.5" fill="#5d5d66" font-family="JetBrains Mono,monospace">0</text>' +
-      '</svg><i class="cline" hidden></i><div class="ctip" hidden></div>';
-    WKC[id] = { kind: "bars", rows, P, Wd, H, B, slot };
-  }
   function wkTip(el, clientX) {
     const c = WKC[el.id]; if (!c) return;
     const r = el.getBoundingClientRect(), x = (clientX - r.left) * (c.Wd / r.width), tip = el.querySelector(".ctip"), line = el.querySelector(".cline"), dot = el.querySelector(".cdot");
@@ -6553,12 +4421,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     else if (document.querySelector(".wkc .ctip:not([hidden])")) wkTipHide();
   }));
   let WK_RS = null;
-  window.addEventListener("resize", () => { clearTimeout(WK_RS); WK_RS = setTimeout(() => { if (VIEW === "semanas" && WK.r) wkCharts(WK.r); }, 200); });
+  window.addEventListener("resize", () => { clearTimeout(WK_RS); WK_RS = setTimeout(() => {  }, 200); });
   function openWk(key) {
     const b = wkAll().find((x) => x.key === key); if (!b) return;
     const tb = (id) => '<div class="tbl-wrap"><table id="' + id + '" class="daytbl"></table></div>';
     ovShow((b.nome || "Período") + " · " + (b.rotulo || b.key), "carteira " + (realMode() ? "REAL" : "FICTÍCIA") + (b.fechado === false ? " · em andamento" : " · fechado"),
-      '<div class="kpis" id="ovK"></div><h3 class="small">Por aba</h3>' + tb("ovWA") + '<h3 class="small">Traders</h3>' + tb("ovWT") + '<p class="small"><a href="#semanas" data-jtclose="1">Abrir a tela Semana × fim de semana</a></p>');
+      '<div class="kpis" id="ovK"></div><h3 class="small">Por aba</h3>' + tb("ovWA") + '<h3 class="small">Traders</h3>' + tb("ovWT") + '<p class="small">Abrir a tela Semana × fim de semana</p>');
     kpis("ovK", [["Resultado", sg(b.saldo_sol || 0, ""), pc(b.pct) + " sobre " + s4(b.investido_sol || 0) + " SOL", "pnl"],
       ["Trades", String(b.trades || 0), '<span class="up">' + (b.ganhos || 0) + " ganhos</span> · <span class=\"down\">" + (b.perdas || 0) + " perdas</span>", "tr"],
       ["Acerto", b.acerto != null ? b.acerto + "%" : "–", b.por_dia_sol != null ? "por dia " + sg(b.por_dia_sol, "") + " SOL" : "", "hit"],
@@ -6761,89 +4629,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
 
   // ------------------------------------------------------------------ top traders
   const ST = { online: '<span class="tag win">● online</span>', inativo: '<span class="tag pause">● inativo</span>', "sem atividade": '<span class="tag neutral">○ sem atividade</span>', robô: '<span class="tag loss">robô</span>' };
-  function stat(a, last) {
-    a = a || {};
-    if (a.status === "sem atividade" && last) { const s = (Date.now() - last) / 1000; return (s < 600 ? ST.online : s < 86400 ? ST.inativo : ST["sem atividade"]) + "<small>último trade há " + hms(s) + "</small>"; }
-    return (ST[a.status] || "–") + (a.bot_reason ? "<small>" + esc(a.bot_reason) + "</small>" : a.last ? "<small>tx há " + agoT(a.last) + (a.pump_last ? " · pump há " + agoT(a.pump_last) : "") + "</small>" : "");
-  }
-  // 0.32.204 (pedido do dono): aba "Copiados manualmente" = toda a lista manual da conta, com a origem de cada carteira
-  function renderManual() {
-    if (!$("tMan")) return;
-    const M = ((D && D.manual) || []).map(String), A = bdAddedGet(), names = D.wallet_names || {};
-    const fol = {}; (D.followed || []).forEach((r) => { fol[r.wallet] = r; });
-    const pau = {}; (D.paused || []).forEach((r) => { pau[r.wallet] = r; });
-    const n = { on: 0, off: 0, p: 0 };
-    const rows = M.map((w) => {
-      const r = fol[w] || {}, a = r.act || {}, p = pau[w], cp = r.copied, lbn = (r.lb || {}).name || names[w];
-      const orig = A[w] ? '<span class="tag neutral">de ' + esc(A[w].de) + "</span><small>Copiar também · " + dt(A[w].t) + "</small>"
-        : r.ia_sim ? '<span class="tag pause">IA · estudo</span><small>só fictícia</small>' : '<span class="tag neutral">você</span>';
-      const on = a.status === "online";
-      const st = p ? '<span class="tag pause">⏸ Pausado</span><small>' + esc(p.reason || "") + "</small>" : on ? '<span class="tag win">Copiando · ativo</span>' : '<span class="tag neutral">Copiando · inativo</span>';
-      if (p) n.p++; else if (on) n.on++; else n.off++;
-      return [pfW(w, r) + (lbn ? "<small>" + esc(lbn) + "</small>" : ""), orig, st, a.last ? "há " + agoT(a.last) : '<span class="dim">nenhuma desde a conexão</span>',
-        cp ? sg(cp.pnl_sol) + "<small>" + cp.n + " trades</small>" : '<span class="dim">–</span>',
-        (p ? btn("Retomar", "w", { a: "resume", w: w }, "tgl on") : btn("Pausar", "w", { a: "pause", w: w })) + " " + btn("Tirar", "w", { a: "remove", w: w })];
-    });
-    $("manSub").textContent = M.length + " carteiras · " + n.on + " ativas agora · " + n.off + " inativas · " + n.p + " pausadas";
-    table("tMan", ["Carteira", "Origem", "Situação", "Última transação", "Copiado", "Ações"], rows, "Nenhuma carteira na sua lista manual. Cole o endereço acima e clique em Adicionar carteira.");
-  }
   let LBOFF = "copiados";            // quadro "Traders inativos": copiados (padrão) ou todos do ranking
-  function renderTraders() {
-    const c = cfg(), L = D.leaderboard || [], ls = D.lb_status || {};
-    document.querySelectorAll("#lbDays button").forEach((b) => b.classList.toggle("on", +b.dataset.d === +(c.pump_lb_days || 7)));
-    $("lbKey").hidden = !!ls.key_set;
-    $("lbSub").textContent = ls.key_set ? L.length + " traders · Solana Tracker (app pump.fun)" + (ls.own_key === false ? " · usando a chave do sistema (visualização)" : "") + (ls.at ? " · atualizado há " + agoIso(ls.at) : "") + " · copiando pelo " + (ls.source || "") : "precisa da chave grátis da Solana Tracker";
-    // 0.32.43 (pedido do dono): aqui só os traders ATIVOS (online); os inativos ficam no quadro "Traders inativos" mais abaixo
-    const lbRow = (r) => [String(r.rank), pfW(r.wallet, r) + (r.name ? "<small>" + esc(r.name) + "</small>" : ""), stat(r.act, r.last_trade),
-      r.wallet_usd == null ? '<span class="dim">…</span>' : usd(r.wallet_usd), usdS(r.realized_usd), r.roi == null ? "–" : pc(r.roi, 0), r.winrate == null ? "–" : f(r.winrate, 0) + "%", r.trades == null ? "–" : String(r.trades), r.tokens == null ? "–" : String(r.tokens), r.days_active == null ? "–" : String(r.days_active), r.last_trade ? agoIso(r.last_trade) : "–",
-      r.paused ? '<span class="tag pause">Pausado</span>' : r.followed ? '<span class="tag win">Copiando</span>' : r.eligible ? (c.pump_only_online && !r.online ? '<span class="tag pause">Apto · fora (inativo)</span>' : '<span class="tag neutral">Apto</span>') : '<span class="dim" style="white-space:normal;display:block;max-width:260px">' + esc((r.flags || []).join(" · ")) + "</span>",
-      r.paused ? btn("Retomar", "w", { a: "resume", w: r.wallet }, "tgl on") : r.followed ? btn("Pausar", "w", { a: "pause", w: r.wallet }) : r.manual ? "" : btn("Copiar", "w", { a: "add", w: r.wallet })];
-    const LBCOLS = ["#", "Trader", "Status", "Saldo", "Lucro", "ROI", "Acerto", "Trades", "Tokens", "Dias", "Último trade", "Situação", ""];
-    const isOn = (r) => !!r.online && !((r.act || {}).status === "robô");
-    const LA = L.filter(isOn), LO = L.filter((r) => !isOn(r));
-    table("tLb", LBCOLS, LA.map(lbRow),
-      ls.key_set ? (ls.error ? '<span class="down">Erro da Solana Tracker: ' + esc(ls.error) + "</span>" : (L.length ? "Nenhum trader do ranking está ativo agora (negociou nos últimos " + (c.pump_online_min || 10) + " min). Os inativos estão no quadro abaixo; assim que algum voltar a negociar, ele aparece aqui." : BB.loader("Buscando o ranking"))) : "A lista aparece assim que a chave da Solana Tracker for salva.");
-    const Fall = D.followed || [], fOff = Fall.filter((r) => ((r.act || {}).status !== "online") && !(L.find((x) => x.wallet === r.wallet && x.online)));
-    const topA = LA.filter((r) => r.top_active).length, nTop = c.pump_top_n || 10;
-    $("lbAct").innerHTML = '<span class="tag win">● ' + LA.length + " ativos agora</span> " + '<span class="tag neutral">copiando ' + topA + " de " + nTop + " vagas dos top ativos</span> " +
-      (LO.length || fOff.length ? '<button class="btn sm chip" data-lboff="1">' + LO.length + " inativos no ranking · " + fOff.length + " copiados inativos ↓</button>" : "") + (c.pump_only_online ? "" : ' <span class="tag pause">"Só copiar traders online" está desligado</span>');
-    // quadro dos inativos: copiados que estão inativos (padrão) ou todos os inativos do ranking
-    document.querySelectorAll("#lbOffSeg button").forEach((b) => b.classList.toggle("on", b.dataset.off === LBOFF));
-    $("lbOffSub").textContent = LBOFF === "copiados" ? fOff.length + " carteiras copiadas sem negociar nos últimos " + (c.pump_online_min || 10) + " min · manuais, do estudo e quem ainda tem posição aberta continuam copiadas" : LO.length + " traders do ranking inativos agora · voltam para a lista de cima quando negociarem";
-    if (LBOFF === "copiados") table("tLbOff", ["Carteira", "Origem", "Última transação", "Lucro (top)", "Copiado", "Por que ainda copia", "Ações"], fOff.map((r) => { const a = r.act || {}, lb = r.lb || {}, cp = r.copied, held = (D.positions || []).some((p) => p.wallet === r.wallet);
-        return [pfW(r.wallet, r), r.manual ? (r.ia_sim ? '<span class="tag pause">Manual · IA · só fictícia</span>' : '<span class="tag pause">Manual</span>') : '<span class="tag neutral">' + esc(r.source || "") + "</span>",
-          a.last ? "há " + agoT(a.last) : '<span class="dim">nenhuma desde a conexão</span>', lb.realized_usd != null ? usdS(lb.realized_usd) : "–", cp ? sg(cp.pnl_sol) + "<small>" + cp.n + " trades</small>" : '<span class="dim">–</span>',
-          held ? "tem posição aberta (para copiar a venda)" : r.manual ? "carteira manual (você ou a IA adicionou)" : "–",
-          (r.manual ? btn("Tirar", "w", { a: "remove", w: r.wallet }) + " " : "") + btn("Pausar", "w", { a: "pause", w: r.wallet })]; }), "Nenhuma carteira copiada está inativa.");
-    else table("tLbOff", LBCOLS, LO.map(lbRow), "Nenhum trader do ranking está inativo.");
-    $("lbNote").innerHTML = (ls.error && ls.key_set && L.length ? '<span class="down">Erro da Solana Tracker: ' + esc(ls.error) + "</span><br>" : "") + "Ranking por lucro realizado em US$ no período. Os " + (c.pump_top_n || 10) + " melhores aptos e ATIVOS são copiados, em vagas próprias (as carteiras manuais não tiram essas vagas). Só copia quem tem acerto ACIMA de " + (c.pump_min_winrate || 50) + "% e pelo menos " + (c.pump_lb_min_trades || 0) + " trades no período. Robôs, devs de token e corretoras ficam de fora. " + (c.pump_only_online ? "Só copia quem está ONLINE (negociou nos últimos " + (c.pump_online_min || 10) + " min): a cada 10 min quem ficou inativo sai e entra o melhor do top que estiver online. " : "") + "O ranking é consultado a cada 10 min.";
-    const F = (D.followed || []).filter((r) => !fOff.includes(r));
-    $("folSub").textContent = F.length + " ativas agora" + (fOff.length ? " · " + fOff.length + " copiadas inativas no quadro Traders inativos" : "") + ((D.paused || []).length ? " · " + D.paused.length + " pausadas" : "") + " · manuais primeiro";
-    table("tFol", ["#", "Carteira", "Origem", "Status", "Última transação", "Trades pump.fun", "Fora da pump.fun", "Lucro (top)", "Copiado", "Ações"],
-      F.map((r, i) => { const cp = r.copied, a = r.act || {}, lb = r.lb || {}; return [String(i + 1), pfW(r.wallet, r), (r.manual ? (r.ia_sim && !r.prova ? '<span class="tag pause" title="Aprovada pelo estudo automático: copiada só na carteira fictícia">Manual · IA · só fictícia</span>' : '<span class="tag pause">Manual</span>') : r.source === "leaderboard" ? '<span class="tag win">Top #' + lb.rank + "</span>" : '<span class="tag neutral">Ranking próprio</span>') + (r.prova ? ' <span class="tag pause" title="Sem cópia fictícia com lucro nas últimas 24 h: copia só na fictícia até uma fechar com lucro; depois vai também para a REAL">só fictícia até dar lucro</span>' : ""),
-        (ST[a.status] || "–") + (a.bot_reason ? "<small>" + esc(a.bot_reason) + "</small>" : a.tx_min ? "<small>" + a.tx_min + " tx/min</small>" : ""), a.last ? "há " + agoT(a.last) + (a.pump_last ? "<small>pump.fun há " + agoT(a.pump_last) + "</small>" : "") : '<span class="dim">nenhuma desde a conexão</span>',
-        String(a.pump || 0), a.other ? a.other + " tx<small>" + (r.other_copied || 0) + " de token · " + (r.ignored || 0) + " ignoradas</small>" : "0", lb.realized_usd != null ? usdS(lb.realized_usd) + "<small>" + (lb.winrate != null ? f(lb.winrate, 0) + "% acerto" : "") + "</small>" : "–",
-        cp ? sg(cp.pnl_sol) + "<small>" + cp.n + " trades</small>" : '<span class="dim">–</span>',
-        (r.manual ? btn("Tirar", "w", { a: "remove", w: r.wallet }) + " " : "") + btn("Pausar", "w", { a: "pause", w: r.wallet }) + " " + btn("Banir", "w", { a: "ban", w: r.wallet }, "tgl off")]; })
-        .concat((D.paused || []).map((r) => { const a = r.act || {}, lb = r.lb || {}, cp = r.copied; return ["–", pfW(r.wallet, r), '<span class="tag pause">⏸ Pausado</span>', ST[a.status] || "–", esc(r.reason || "") + "<small>" + (r.until ? "volta em " + hms(r.until - Date.now() / 1000) : "até você retomar") + "</small>", "–", "–", lb.realized_usd != null ? usdS(lb.realized_usd) : "–", cp ? sg(cp.pnl_sol) : "–", btn("Retomar", "w", { a: "resume", w: r.wallet }, "tgl on")]; })),
-      fOff.length ? "Nenhuma carteira copiada está ativa agora. As " + fOff.length + " copiadas inativas estão no quadro Traders inativos, logo abaixo." : "Nenhum trader copiado ainda — salve a chave da Solana Tracker ou adicione uma carteira manual.");
-    renderManual();
-    // monitor
-    document.querySelectorAll("#monSeg button").forEach((b) => b.classList.toggle("on", b.dataset.f === MONF));
-    const RP = D.rpc || {}, Lv = (D.live || []).filter((e) => MONF === "all" || e.kind === MONF);
-    $("monSub").innerHTML = (RP.ws ? '<span class="up">● conectado</span>' : '<span class="down">● desconectado</span>') + " · " + Fall.length + " carteiras · " + (D.live || []).length + " eventos";
-    table("tMon", MON_H, Lv.map(monRow), Fall.length ? "Aguardando a próxima compra ou venda dos traders copiados…" : "Nenhum trader copiado ainda.");
-    table("tTP", ["Trader", "Token", "Investiu", "Preço médio", "Agora", "Variação", "Valor", "Mcap", "Segurando há"], (D.trader_pos || []).map((p) => [pfW(p.wallet, p), pfM(p.mint, p.symbol) + (p.dev ? ' <span class="tag pause" title="Esta carteira CRIOU o token: o valor é a compra do criador no lançamento. O robô não copia lançamentos, só compras em tokens que já existem.">criou o token</span>' : ""), s4(p.invested_sol) + " SOL", ex(p.avg_price), ex(p.price), pc(p.chg_pct), p.value_sol == null ? "–" : s4(p.value_sol) + " SOL", p.mcap_sol == null ? "–" : f(p.mcap_sol, 0) + " SOL", hms(p.held_s)]),
-      "Nenhuma posição aberta vista ainda (aparece quando um trader copiado compra).");
-    // ranking próprio
-    const rr = D.ranking || [];
-    $("rkSub").textContent = rr.length + " carteiras com ≥ " + c.pump_min_closed + " tokens fechados em " + (c.pump_rank_hours || 24) + " h";
-    table("tRk", ["Carteira", "Lucro 24h", "Acerto", "Segura", "Trades/h", "Abertos", "Situação", ""], rr.slice(0, 40).map((r) => [pfW(r.wallet, r), sg(r.pnl_sol), f(r.winrate, 0) + "% (" + r.wins + "/" + r.closed + ")", hms(r.hold_s), String(r.trades_h), String(r.open),
-      r.followed ? '<span class="tag win">Copiando</span>' : r.eligible ? '<span class="tag neutral">Apta</span>' : '<span class="dim">' + esc((r.flags || []).join(" · ")) + "</span>", r.followed ? "" : btn("Copiar", "w", { a: "add", w: r.wallet })]),
-      "O ranking próprio enche com o tempo (ele precisa ver os trades de todos os tokens novos).");
-    $("rkNote").innerHTML = (D.paid_stream ? "" : "<b>Sem dados:</b> o ranking próprio precisa ver os trades de todos os tokens novos, e a PumpPortal cobra por isso. Por isso o bot copia pelos Top traders acima. ") + "Filtros: acerto ≥ " + c.pump_min_winrate + "%, segura ≥ " + c.pump_min_hold_s + " s (abaixo disso é robô sniper), até " + c.pump_max_trades_h + " trades/h, sem dev." +
-      ((D.banned || []).length ? "<br>Banidas: " + D.banned.map((w) => pfW(w) + " " + btn("liberar", "w", { a: "unban", w: w })).join(" · ") : "");
-  }
 
   // ------------------------------------------------------------------ posições / histórico / feed
   // ------------------------------------------------------------------ card de posição (0.32.40)
@@ -7031,7 +4817,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       if (h == null || !open) return "–";
       if (h >= 3e8) return '<span class="tag win">sem limite</span>' + holdBtns(p);
       const rest = h - (Date.now() / 1000 - open);
-      const src = p.hold_src === "posição" ? (p.auto ? ' <a href="#explorar">Explorar → Proteções</a>' : " desta posição") : ' <a href="#config">Configurações</a>';
+      const src = p.hold_src === "posição" ? (p.auto ? ' Explorar → Proteções' : " desta posição") : ' <a href="#config">Configurações</a>';
       return (rest > 0 ? "<b>faltam " + hms(rest) + "</b>" : '<b class="down">vencido · saindo</b>') + "<small>limite " + hms(h) + " ·" + src + "</small>" + holdBtns(p);
     };
     // 0.31.87 (Bruxo, áudio de 28/10): desligar stop de perda, stop móvel e venda em partes só desta posição
@@ -7107,13 +4893,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const k = (t, x) => [t, sg(x.saldo_sol, ""), x.trades + " trades · " + x.traders + " traders", "pnl"];
     kpis("ovK", [k("Todo o tempo", R.total), k("Últimas 24 h", R.total24)]);
     tab("ovT", R.todo); tab("ovU", R.h24);
-  }
-  async function loadTrBase() {
-    if (!$("bgTr")) return;
-    const r = await BB.api("/api/pump/trader-report/base?real=" + (realMode() ? 1 : 0), { quiet: true }); if (r.error) return;
-    const L = r.relatorios || [], VD = { provado: "win", ruim: "loss", promissor: "sim" };
-    table("bgTrT", ["Trader", "Contas", "Trades", "Acerto", "Resultado", "Vereditos"], (r.traders || []).map((x) => [(x.nome ? esc(x.nome) + "<small>" + esc(shortW(x.wallet)) + "</small>" : esc(shortW(x.wallet))), String(x.contas), String(x.trades), x.acerto + "%", sg(x.saldo_sol, ""), Object.entries(x.vereditos).map(([v, n]) => '<span class="tag ' + (VD[v] || "neutral") + '">' + esc(v) + " " + n + "</span>").join(" ")]), "Nenhum relatório ainda.");
-    table("bgTr", ["Quando", "Conta", "Aba", "Trades", "Resultado", "24 h", "Origem", ""], L.map((x) => [dt(x.em), esc(x.conta), esc(x.aba), String((x.total || {}).trades || 0), sg((x.total || {}).saldo_sol, ""), sg((x.total24 || {}).saldo_sol, ""), x.origem === "dia" ? "automático" : "botão", '<button class="btn sm" data-trv="' + esc(x.id) + '" data-trem="' + esc(x.em) + '">Abrir</button>']), "Nenhum relatório ainda. Gere pelo Histórico, escolhendo uma aba.");
   }
   const hSet = (id, h) => { if (HIST_H[id] !== h && $(id)) { HIST_H[id] = h; $(id).innerHTML = h; } };
   const soma0 = (L) => L.reduce((x, t) => x + (t.sol_in || 0), 0);
@@ -7308,7 +5087,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
         ["Chave PumpPortal (opcional)", R.api_key_set ? "salva" : "não"], ["Trava do servidor", R.allowed ? '<span class="up">liberado</span>' : '<span class="down">travado (.env)</span>'], ["Fila real", ((D && D.real_pending) || {}).queue || 0]]
         .map((x) => '<div><span class="k">' + x[0] + '</span><span class="v">' + x[1] + "</span></div>").join("") + "</div>";
     renderRwAmt(c, p);
-    $("rMaxN").textContent = "Só a cópia de traders (e as telas sem valor próprio). O BOOST e o Explorar têm o valor deles: veja o quadro em Carteiras → REAL. Cada cópia real compra no máximo este valor (+ taxa da pump.fun, 0,5% da PumpPortal e taxa de rede)." + (p && c.pump_real_max_sol ? " ≈ $" + f(c.pump_real_max_sol * p, 2) : "");
     $("rLossU").textContent = p && c.pump_real_daily_loss_sol ? "≈ $" + f(c.pump_real_daily_loss_sol * p, 2) : "";
     // 0.32.255 (dono: "limita em 20 sendo que configurei 40"): o 40 era da REAL e o 20 da FICTÍCIA; com o espelho, a REAL
     // só abre quando a fictícia abre, então o menor dos dois manda
@@ -7349,7 +5127,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     L.forEach((x) => { const a = chAba(x.k); (by[a] = by[a] || []).push(x); });
     return Object.keys(by).sort((a, b) => (a === "Outras opções") - (b === "Outras opções") || a.localeCompare(b, "pt-BR")).map((aba) => ({ aba, items: by[aba], keys: by[aba].map((x) => x.k) }));
   }
-  const chWhat = (M) => chGroups(M).map((g) => '<div class="chg"><b>' + esc(g.aba) + '</b><span class="wrapcell">' + g.items.slice(0, 3).map(chItem).join(" · ") + (g.items.length > 3 ? " · e mais " + (g.items.length - 3) : "") + "</span></div>").join("");
   const chKeysOf = (card) => [...new Set([...card.querySelectorAll("[data-cfg]:not([data-clone]),[data-toggle]:not([data-clone]),[data-hcfg]")].map((e) => e.dataset.cfg || e.dataset.toggle || e.dataset.hcfg))];
   // No topo de cada quadro: em que versão ele mudou por último e o botão de voltar só ele para a versão de antes
   // 0.32.533 (pedido do dono, 28/11: "Só na REAL muito longa"): resumo de cada bloco fechado, para ver o que vale sem abrir
@@ -7605,9 +5382,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   }
   // 0.32.184 (pedido do dono): Configurações em abas e menu Log geral (registro de segurança e logs do servidor saíram de
   // Configurações e da Administração). A aba escolhida fica neste navegador.
-  const USAR_V = ["usar", "estudo", "relatorios", "aprendizado", "fantasma", "elite", "igual", "base", "listanegra", "comparar", "novas",
-    "tradershist", "explorar", "abas", "basegeral", "logs", "bruxo", "jevtrade", "jev", "calls"];
-  const LIMPA_V = ["limpeza", "traders", "semanas", "ajuda"];
   let CFT = "copia", LGT = "conta", WALT = "sim";
   try { CFT = localStorage.getItem("pf_cfgtab") || "copia"; LGT = localStorage.getItem("pf_lgtab") || "conta"; WALT = ["real", "ambas", "espelho", "hist"].includes(localStorage.getItem("pf_walt")) ? localStorage.getItem("pf_walt") : "sim"; } catch (e) { /* */ }
   function cfgTab(t) {
@@ -7629,17 +5403,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   // 0.32.202 (pedido do dono: "muito longo o scroll"): os quadros do Top traders viraram abas; cada aba só carrega o que mostra
   let TRT = "top";
   try { TRT = localStorage.getItem("pf_trt") || "top"; } catch (e) { /* */ }
-  function trTab(t) {
-    if (t) { TRT = t; try { localStorage.setItem("pf_trt", t); } catch (e) { /* */ } }
-    const adm = !!(ME && ME.role === "admin");
-    document.querySelectorAll("#trTabs [data-trt]").forEach((b) => { b.hidden = b.hasAttribute("data-adm") && !adm; });
-    if (!document.querySelector('#trTabs [data-trt="' + TRT + '"]:not([hidden])')) TRT = "top";
-    document.querySelectorAll("#trTabs [data-trt]").forEach((b) => b.classList.toggle("on", b.dataset.trt === TRT));
-    document.querySelectorAll('section[data-view="traders"] .card[data-trt]').forEach((c) => c.classList.toggle("ctoff", c.dataset.trt !== TRT));
-    if (TRT === "porque") loadCopyDiag();
-    if (TRT === "lab") loadTopLab();
-    if (TRT === "dif") loadBuyDiff();
-  }
   function lgTab(t) {
     if (t) { LGT = t; try { localStorage.setItem("pf_lgtab", t); } catch (e) { /* */ } }
     const adm = !!(ME && ME.role === "admin");
@@ -7661,18 +5424,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   try { const x = localStorage.getItem("pf_usm"); if (x) US.rm = x === "real"; } catch (e) { /* */ }
   // a chave fica dentro do link do quadrado: clicar nela liga ou desliga, sem abrir a tela
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".uscard [data-toggle]")) e.preventDefault(); }, true);
-  async function loadUsar(force) {
-    if (US.rm == null) US.rm = realMode();
-    const rm = US.rm;
-    document.querySelectorAll("#usMode [data-usm]").forEach((b) => b.classList.toggle("on", (b.dataset.usm === "real") === rm));
-    document.querySelectorAll("#usGrid [data-adm]").forEach((c) => { c.hidden = !(ME && ME.role === "admin"); });
-    if (force || !US.r[rm] || Date.now() - US.at > 60000) {
-      let r; try { r = await BB.api("/api/pump/result-tabs?real=" + (rm ? 1 : 0), { quiet: true }); } catch (e) { r = null; }
-      if (US.rm !== rm) return;
-      if (r && !r.error) { US.r[rm] = r; US.at = Date.now(); }
-    }
-    drawUsar();
-  }
   // 0.32.444 (pedido do dono): no topo do Usar ou descartar, se as telas estão ligadas e desligadas igual às do Bruxo (ou de quem for escolhido).
   // 0.32.455 (pedido do dono: "meu estava ligado e o do Bruxo não e não acusou"): além da compra de cada tela, entram as chaves
   // REAL (o servidor devolve só ligada/desligada, em "reais"). A carteira REAL ligada/desligada só aparece, não se copia.
@@ -7684,68 +5435,14 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   };
   const USC = { r: null, t: 0, peer: null, html: {}, open: {} };
   const TR_CMP = ["pump_copy_enabled", "pump_top_on", "pump_el_copy80", "pump_real_mirror"];
-  async function usCmpBar(force) {
-    if (!ME || ME.role !== "admin" || ME.view_by) { ["usCmp", "trCmp"].forEach((id) => { if ($(id)) $(id).hidden = true; }); return; }
-    const L0 = USC_L(), keys = L0.map((x) => x[1]);
-    if ((force || !USC.r || Date.now() - USC.t > 60000) && !USC.busy) {
-      USC.busy = true;
-      try {
-        const users = await cxaUsers(); USC.users = users; USC.peer = USC.peer || cxaPick(users);
-        if (USC.peer) { USC.r = await BB.api("/api/pump/config/peer", { body: { user: USC.peer, keys, reais: 1, escopo: "chaves" }, quiet: true }); USC.keys = keys; USC.t = Date.now(); }
-      } catch (e) { USC.r = { error: "não consegui comparar agora" }; USC.t = Date.now(); }
-      USC.busy = false;
-    }
-    if (!USC.r && USC.busy) return;
-    const r = USC.r, V = Object.assign({}, (r && r.valores) || {}, (r && r.reais) || {});
-    const L = L0.filter((x) => x[1] in V), dif = L.filter((x) => !!cfgNow(x[1]) !== !!V[x[1]]);
-    usCmpDraw("usCmp", r, V, L, dif);
-    usCmpDraw("trCmp", r, V, L.filter((x) => TR_CMP.includes(x[1])), dif.filter((x) => TR_CMP.includes(x[1])));
-    // no quadrado de cada tela, um aviso quando ela está diferente
-    document.querySelectorAll("#usGrid .uscard").forEach((c) => {
-      const nomes = USAR_ABAS[c.dataset.us]; let el = c.querySelector(".uscmpc");
-      const keysOf = Array.isArray(nomes) ? ABAS_TR.filter((a) => nomes.includes(a[0])).flatMap((a) => [a[1], a[2]]).concat(nomes.includes("Cópia de traders") ? ["pump_copy_enabled"] : []) : [];
-      const d = USC.open.usCmp ? dif.filter((x) => keysOf.includes(x[1])) : [];     // 0.32.481: só com a comparação aberta
-      if (!d.length) { if (el) el.remove(); return; }
-      if (!el) { el = document.createElement("div"); el.className = "uscmpc"; c.insertBefore(el, c.querySelector("i")); }
-      el.textContent = "≠ " + (r.nome || "outro") + ": " + d.map((x) => x[0] + (V[x[1]] ? " ligada" : " desligada")).join(" · ");
-    });
-  }
-  function usCmpDraw(id, r, V, L, dif) {
-    const box = $(id); if (!box) return;
-    box.hidden = false;
-    const nm = r && !r.error ? esc(r.nome || "outro usuário") : "";
-    const sel = (USC.users || []).length > 1 ? ' <select class="in" data-uscu aria-label="Comparar com">' + USC.users.map((u) => '<option value="' + esc(u.user_id) + '"' + (u.user_id === USC.peer ? " selected" : "") + ">" + esc(u.nome || u.email || "usuário") + "</option>").join("") + "</select>" : "";
-    const fechar = ' <button type="button" class="btn sm ghost" data-uscopen="' + id + '" data-close="1">Fechar</button>';
-    const st = (on) => on ? '<span class="up">ligada</span>' : '<span class="down">desligada</span>';
-    const rc = (r && r.reais) || {}, cart = "pump_real_enabled" in rc ? '<span class="muted small"> · carteira REAL de ' + nm + ": " + st(rc.pump_real_enabled) + " · a sua: " + st(!!(D && D.real && D.real.enabled)) + "</span>" : "";
-    let html;
-    // 0.32.481 (pedido do dono): fechado por padrão (sem lista de diferenças a cada login). Abre no botão; o aviso aparece só
-    // quando as chaves da OUTRA pessoa mudaram desde que você olhou/descartou.
-    const lab = (k) => (USC_L().find((x) => x[1] === k) || [k])[0];
-    if (r && !r.error && !USC.open[id]) {
-      html = r.aviso ? '<div class="cmpbar bmcmp-bar notif" role="status"><span><span class="dif">🔔 <b>' + nm + "</b> ligou ou desligou chaves</span>" +
-          (r.visto_t ? ' <span class="muted small">desde que você olhou (' + dt(r.visto_t * 1000) + ")</span>" : "") + cmpMudou(r.mudou, (k) => lab(k)) + "</span>" +
-          '<button type="button" class="btn sm primary" data-uscopen="' + id + '">Ver e comparar</button><button type="button" class="btn sm" data-uscskip="1" title="Some até ' + nm + ' mudar de novo">Descartar</button></div>'
-        : '<div class="cmpbar bmcmp-bar quiet"><span class="muted small">Comparar as chaves ligadas e desligadas com as de outro usuário.</span><button type="button" class="btn sm primary" data-uscopen="' + id + '">Comparar configurações</button></div>';
-      if (USC.html[id] !== html) { USC.html[id] = html; box.innerHTML = html; }
-      return;
-    }
-    if (!r) html = '<div class="cmpbar bmcmp-bar"><span class="muted">Nenhum outro usuário para comparar.</span></div>';
-    else if (r.error) html = '<div class="cmpbar bmcmp-bar"><span class="down">' + esc(r.error) + "</span>" + sel + "</div>";
-    else if (!dif.length) html = '<div class="cmpbar bmcmp-bar ok"><span><span class="ok">✓ Ligadas e desligadas <b>igual</b> às de <b>' + nm + '</b></span> <span class="muted small">(' + L.length + " chaves conferidas, compra e REAL)</span>" + cart + "</span>" + sel + fechar + "</div>";
-    else html = '<div class="cmpbar bmcmp-bar"><span><span class="dif">⚠ <b>' + dif.length + " chave" + (dif.length > 1 ? "s" : "") + "</b> diferente" + (dif.length > 1 ? "s" : "") + " de <b>" + nm + '</b></span> <span class="muted small">(' + (L.length - dif.length) + " iguais)</span>" + cart + "</span>" + sel +
-      '<button type="button" class="btn sm primary" data-usc="all" data-uscbox="' + id + '">Deixar igual a ' + nm + "</button>" + fechar + "</div>" +
-      '<div class="usdif">' + dif.map((x) => '<div class="usdifr"><b>' + esc(x[0]) + (x[2] ? ' <span class="tag real">REAL</span>' : "") + "</b><span>" + nm + ": " + st(V[x[1]]) + " · você: " + st(cfgNow(x[1])) + '</span><button type="button" class="btn sm" data-usc="' + esc(x[1]) + '">' + (V[x[1]] ? "Ligar" : "Desligar") + " também</button></div>").join("") + "</div>";
-    if (USC.html[id] !== html) { USC.html[id] = html; box.innerHTML = html; }
-  }
   document.addEventListener("click", async (e) => {
     const o = e.target.closest && e.target.closest("[data-uscopen],[data-uscskip]"); if (!o) return;
     e.preventDefault();
-    if (o.dataset.uscopen) { USC.open[o.dataset.uscopen] = !o.dataset.close; USC.html = {}; usCmpBar(); return; }
+    if (o.dataset.uscopen) { USC.open[o.dataset.uscopen] = !o.dataset.close; USC.html = {};  return; }
     const r = USC.r; if (!r || r.error) return;
-    if (await cmpVisto("chaves", { user: r.user_id, keys: USC.keys || [], reais: 1 })) { r.aviso = false; USC.html = {}; toast("Descartado. Só volta a avisar quando " + (r.nome || "a outra pessoa") + " mudar de novo."); usCmpBar(); }
+    if (await cmpVisto("chaves", { user: r.user_id, keys: USC.keys || [], reais: 1 })) { r.aviso = false; USC.html = {}; toast("Descartado. Só volta a avisar quando " + (r.nome || "a outra pessoa") + " mudar de novo.");  }
   });
-  document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches("[data-uscu]")) { USC.peer = e.target.value; try { localStorage.setItem("pf_abcmp", USC.peer); } catch (er) { /* */ } usCmpBar(true); } });
+  document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches("[data-uscu]")) { USC.peer = e.target.value; try { localStorage.setItem("pf_abcmp", USC.peer); } catch (er) { /* */ }  } });
   document.addEventListener("click", async (e) => {
     const b = e.target.closest && e.target.closest("[data-usc]"); if (!b) return;
     const r = USC.r, V = Object.assign({}, (r && r.valores) || {}, (r && r.reais) || {}); if (!r || r.error) return;
@@ -7760,58 +5457,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const res = await BB.api("/api/pump/settings", { body: { ...vals, _why: "deixou as chaves iguais às de " + (r.nome || "outro usuário") } });
     if (!res.error) cmpVisto("chaves", { user: r.user_id, keys: USC.keys || [], reais: 1 });   // 0.32.481
     toast(res.error || "Salvo: " + ks.length + " chave" + (ks.length > 1 ? "s" : "") + " igual" + (ks.length > 1 ? "is" : "") + " às de " + (r.nome || "outro usuário") + ".");
-    await poll(true); usCmpBar();
+    await poll(true); 
   });
-  function usPer(abas, nome, h) {
-    let s = 0, inv = 0, n = 0;
-    (abas || []).forEach((a) => { if (nome === "*" || nome.includes(a.aba)) { const p = (a.periodos || []).find((q) => q.horas === h); if (p) { s += p.saldo_sol || 0; inv += p.investido_sol || 0; n += p.trades || 0; } } });
-    return { s, inv, n, pct: inv ? s / inv * 100 : null };
-  }
-  function drawUsar() {
-    const r = US.r[US.rm], abas = r && (r.abas || r.itens || r);
-    $("usSub").textContent = "resultado dos trades fechados de cada tela · carteira " + (US.rm ? "REAL" : "FICTÍCIA") + (r ? "" : " · carregando…");
-    const grid = $("usGrid"); if (!grid) return;
-    // 0.32.196 (pedido do dono): liga e desliga a compra direto no quadrado. É a mesma chave de Abas de trades (cópia data-clone); a chave REAL de cada aba não muda
-    let novas = false;
-    grid.querySelectorAll(".uscard").forEach((c) => {
-      const nomes = USAR_ABAS[c.dataset.us];
-      if (!Array.isArray(nomes) || c.querySelector(".ustg")) return;
-      const tr = ABAS_TR.filter((a) => nomes.includes(a[0]));
-      let h = tr.map((a) => '<div class="ustg"><span>' + esc(a[0]) + '</span><button type="button" class="btn sm tgl sw" data-toggle="' + esc(a[1]) + '" data-clone="1" aria-label="' + esc(a[0]) + '">…</button></div>').join("");
-      // 0.32.212 (pedido do dono): no modo REAL o quadro mostra também a chave REAL de cada aba (a mesma de Carteiras → REAL e da tela da aba)
-      const vistos = new Set();
-      h += tr.map((a) => {
-        if (US_SO_FICT.includes(a[0])) return '<div class="ustg ustr" hidden><span>' + esc(a[0]) + ' na REAL</span><span class="muted small">só FICTÍCIA: esta aba nunca compra na REAL</span></div>';
-        if (!a[2] || vistos.has(a[2])) return "";
-        vistos.add(a[2]);
-        const nm = a[2] === "pump_real_mirror" ? "Espelho na REAL (Top traders e 80%+)" : a[0] + " na REAL";
-        return '<div class="ustg ustr" hidden><span>' + esc(nm) + '</span><button type="button" class="btn sm tgl sw" data-toggle="' + esc(a[2]) + '" data-clone="1" data-usreal="' + esc(nm) + '" aria-label="' + esc(nm) + '">…</button></div>';
-      }).join("");
-      if (h) { c.querySelector(".usg").insertAdjacentHTML("afterend", h); novas = true; }
-    });
-    if (novas && D) render();
-    const realOn = !!(D && D.real && D.real.enabled);
-    grid.querySelectorAll(".ustr").forEach((e) => { e.hidden = !US.rm; });
-    grid.querySelectorAll(".uscard").forEach((c) => {
-      let n = c.querySelector(".usrnote");
-      if (!US.rm || realOn || !c.querySelector(".ustr button")) { if (n) n.remove(); return; }
-      if (!n) { n = document.createElement("div"); n.className = "usrnote muted small"; n.textContent = "A carteira REAL está desligada: as chaves REAL só compram quando ela estiver ligada (Carteiras → REAL)."; c.querySelector("i").before(n); }
-    });
-    const L = [...grid.querySelectorAll(".uscard")].map((c) => {
-      const v = c.dataset.us, nome = USAR_ABAS[v], box = c.querySelector(".usg");
-      if (!nome) { box.innerHTML = '<div class="usno">esta tela não compra: sem resultado próprio</div>'; c.classList.remove("uspos", "usneg"); c.style.background = ""; return [c, 0, 1]; }
-      const P = [1, 6, 12, 24].map((h) => [h, usPer(Array.isArray(abas) ? abas : [], nome, h)]);
-      box.innerHTML = P.map(([h, p]) => "<div><small>" + h + " h</small><b>" + (p.n ? pc(p.pct) : "–") + "</b><em>" + (p.n ? sg(p.s, "") + " · " + p.n + " tr" : "sem trade") + "</em></div>").join("");
-      const d = P[3][1], sinal = d.n ? Math.sign(d.s) : 0;
-      c.classList.toggle("uspos", sinal > 0); c.classList.toggle("usneg", sinal < 0);
-      const k = Math.min(1, Math.abs(d.pct || 0) / 30);          // quanto mais lucro (até +30%), mais verde
-      c.style.background = sinal > 0 ? "linear-gradient(180deg,rgba(34,197,94," + (0.06 + 0.16 * k).toFixed(3) + "),var(--panel) 75%)"
-        : sinal < 0 ? "linear-gradient(180deg,rgba(239,68,68," + (0.04 + 0.08 * k).toFixed(3) + "),var(--panel) 75%)" : "";
-      return [c, sinal, sinal > 0 ? -d.s : sinal < 0 ? -d.s : 0];
-    });
-    // lucro em cima (maior primeiro), telas sem resultado no meio, prejuízo embaixo (o pior por último)
-    L.sort((a, b) => (b[1] - a[1]) || (a[2] - b[2])).forEach(([c]) => grid.appendChild(c));
-  }
   async function loadAudit() {
     const L = await BB.api("/api/audit"); if (!Array.isArray(L)) return;
     table("tAudit", ["Quando", "Ação", "Detalhe"], L.map((a) => [dt(a.at), esc(a.acao), '<span style="white-space:normal">' + esc(a.detalhe || "") + "</span>"]), "Nenhuma ação registrada ainda.");
@@ -7936,26 +5583,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   function ckDraw() { $("cmdkList").innerHTML = CK.length ? CK.map((it, i) => '<li data-i="' + i + '" class="' + (i === CKI ? "on" : "") + '">' + esc(it.label) + '<span class="tag neutral">' + esc(it.tag) + "</span></li>").join("") : '<li class="dim">Nada encontrado</li>'; }
   async function ckGo(i) {
     const it = CK[i]; if (!it) return; ckClose();
-    if (it.hash) location.hash = it.hash; else if (it.add) wallet("add", it.add); else if (it.url) window.open(it.url, "_blank", "noopener");
+    if (it.hash) location.hash = it.hash; else if (it.url) window.open(it.url, "_blank", "noopener");
   }
 
-  // ------------------------------------------------------------------ ações
-  async function wallet(a, w, hours) {
-    w = (w || "").trim(); if (!w) return;
-    if (a === "ban" && !confirm("Banir " + shortW(w) + "? Ele nunca será copiado (até você liberar).")) return;
-    const r = await BB.api("/api/pump/wallets", { body: { wallet: w, action: a, hours: hours } });
-    toast(r.error || { add: "Carteira adicionada à cópia.", remove: "Carteira manual removida.", ban: "Carteira banida.", unban: "Carteira liberada.", pause: "Trader PAUSADO (entra o próximo do top).", resume: "Trader retomado." }[a]);
-    if (a === "add" && !r.error) { $("addW").value = ""; if ($("manW")) $("manW").value = ""; }
-    poll(true);
-  }
   document.addEventListener("click", async (ev) => {
     const t = ev.target.closest("button,[data-act]"); if (!t) return;
-    if (t.dataset.autoPreset && AUTO_PRESETS[t.dataset.autoPreset]) { setCfg({ ...AUTO_PRESETS[t.dataset.autoPreset] }); return; }
-    if (t.dataset.autoDays && [7, 30, 90].includes(+t.dataset.autoDays)) {
-      if (+t.dataset.autoDays === EX_AUTO.days) return;
-      EX_AUTO.days = +t.dataset.autoDays; EX_AUTO.revision++; EX_AUTO.data = null; EX_AUTO.error = "";
-      renderAutoTrades(); loadAutoTrades(true); return;
-    }
     if (t.dataset.toggle && t.dataset.usreal && !cfg()[t.dataset.toggle]) {
       // 0.32.212: ligar a REAL de uma aba pelo quadro do Usar ou descartar pede LIGAR, como a carteira REAL
       const c = cfg(), real = !!(D && D.real && D.real.enabled);
@@ -7964,7 +5596,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       if (!ok) return;
       setCfg({ [t.dataset.toggle]: true }); toast("Ligado · " + t.dataset.usreal); return;
     }
-    if (t.dataset.toggle) { const k = t.dataset.toggle, on = !cfg()[k], sc = tglScope(k, cfg()); if (on && t.dataset.confirm && !confirm("VALE PARA: " + sc[1] + NL2 + t.dataset.confirm)) return; setCfg({ [k]: on }); toast((on ? "Ligado" : "Desligado") + " · " + sc[1]); if (k === "pump_base_hide_trash") setTimeout(loadBase, 700); return; }
+    if (t.dataset.toggle) { const k = t.dataset.toggle, on = !cfg()[k], sc = tglScope(k, cfg()); if (on && t.dataset.confirm && !confirm("VALE PARA: " + sc[1] + NL2 + t.dataset.confirm)) return; setCfg({ [k]: on }); toast((on ? "Ligado" : "Desligado") + " · " + sc[1]);  return; }
+    if (t.dataset.toggle) { const k = t.dataset.toggle, on = !cfg()[k], sc = tglScope(k, cfg()); if (on && t.dataset.confirm && !confirm("VALE PARA: " + sc[1] + NL2 + t.dataset.confirm)) return; setCfg({ [k]: on }); toast((on ? "Ligado" : "Desligado") + " · " + sc[1]); return; }
     if (t.dataset.set) { setCfg({ [t.dataset.set]: +t.dataset.val }); return; }
     if (t.dataset.mode) { MODE = t.dataset.mode; try { localStorage.setItem("pf:mode", MODE); } catch (e) { /* */ } render(); if (VIEW === "boost" && BM) renderBm(); return; }
     if (t.dataset.kph) {           // 0.32.146: mostrar/esconder as linhas de 24/12/6/1 h (lembra no navegador)
@@ -7974,13 +5607,9 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       kphApply(); return;
     }
     if (t.dataset.r) { RANGE = +t.dataset.r; try { localStorage.setItem("pf:range", RANGE); } catch (e) { /* */ } render(); return; }
-    if (t.dataset.f) { MONF = t.dataset.f; render(); return; }
     if (t.dataset.off && t.closest("#lbOffSeg")) { LBOFF = t.dataset.off; render(); return; }
-    if (t.dataset.lboff) { const k = $("lbOffCard"); if (k) k.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-    if (t.dataset.d && t.closest("#lbDays")) { toast("Buscando top traders (" + t.dataset.d + " dias)…"); const r = await BB.api("/api/pump/leaderboard", { body: { days: +t.dataset.d } }); toast(r.error ? "Leaderboard: " + r.error : "Leaderboard atualizado: " + (r.count || 0) + " traders"); poll(true); return; }
     if (t.dataset.goto) { $("menu").hidden = true; location.hash = t.dataset.goto; return; }
     const a = t.dataset.act; if (!a) return;
-    if (a === "w") return wallet(t.dataset.a, t.dataset.w);
     if (a === "prule") {
       const on = t.dataset.on === "1", nome = { stop: "o stop de perda", trail: "o stop móvel", tp1: "a venda em partes", auto: "a saída automática" }[t.dataset.regra];
       // 0.32.582 (pedido do dono): saída automática OFF = nenhuma regra vende; só o Vender agora
@@ -8019,8 +5648,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     }
     if (a === "u-trades") return openUserTrades(t.dataset.uid, "win");
     if (a === "u-audit") { $("aAudUser").value = t.dataset.uid; LGT = "contas"; location.hash = "#loggeral"; return; }
-    if (a === "addw") return wallet("add", $("addW").value);
-    if (a === "addman") return wallet("add", $("manW").value);
     if (a === "close") {
       const fr = +(t.dataset.frac || 1), pct = Math.round(fr * 100), real = t.dataset.real === "1";
       const q = fr >= 1 ? (real ? "VENDER de verdade esta posição REAL agora (100%)?" : "Fechar esta posição fictícia agora no preço atual?")
@@ -8145,8 +5772,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     $("simB").onclick = simToggle;
     $("navAdmin").hidden = ME.role !== "admin";
     if ($("navBoost")) $("navBoost").hidden = ME.role !== "admin";      // 0.32.373: menu BOOST (admin)
-    if ($("navGrad")) $("navGrad").hidden = ME.role !== "admin";        // 0.32.583: menu Graduando (admin)
-    $("navGrp").hidden = false;                    // 0.32.186: abre para todos; os quadrados só do admin ficam escondidos
     if ($("navExp")) $("navExp").hidden = ME.role !== "admin";            // 0.32.186: foi para o Usar ou descartar
     if ($("navBaseG")) $("navBaseG").hidden = ME.role !== "admin";
     if ($("navAbas")) $("navAbas").hidden = ME.role !== "admin";
@@ -8170,8 +5795,6 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       if (e.key === "Escape") ckClose(); else if (e.key === "ArrowDown") { CKI = Math.min(CK.length - 1, CKI + 1); ckDraw(); e.preventDefault(); } else if (e.key === "ArrowUp") { CKI = Math.max(0, CKI - 1); ckDraw(); e.preventDefault(); } else if (e.key === "Enter") ckGo(CKI);
     });
   // menu "Usar ou descartar" (0.17.2): agrupa o que é novo e ainda em teste; abre/fecha e lembra a escolha
-    $("addW").onkeydown = (e) => { if (e.key === "Enter") wallet("add", $("addW").value); };
-    if ($("manW")) $("manW").onkeydown = (e) => { if (e.key === "Enter") wallet("add", $("manW").value); };
     laSetup();
     window.addEventListener("hashchange", route);
     window.addEventListener("resize", () => { if (VIEW === "visao" && D) renderOverview(); });

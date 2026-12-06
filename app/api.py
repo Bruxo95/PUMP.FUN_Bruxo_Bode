@@ -26,7 +26,6 @@ from .auth import AuthError
 from .db import audit
 from .hub import AccountBlocked
 from .keystore import KEY_LINKS, SECRET_NAMES, SYSTEM_NAMES
-from .settings import LB_DAYS
 from .solana_wallet import check_rpc_url, parse_keypair
 from .version import VERSION
 
@@ -164,8 +163,8 @@ def create_app(hub, auth, cfg) -> FastAPI:
 
     # ------------------------------------------------------------------ painel PUMP.FUN
     @app.get("/api/pump")
-    async def pump(ev: int = 0, pf=Depends(engine)):
-        snap = pf.snapshot()
+    async def pump(ev: int = 0, tv: str = "", pf=Depends(engine)):
+        snap = pf.snapshot(tv or None)               # 0.32.591: tv = marca dos trades que o painel já tem
         snap["events"] = pf.events_after(ev)
         snap["keys"] = pf.keys.configured()
         snap["lb_status"]["own_key"] = pf.lb_key_own()
@@ -201,8 +200,7 @@ def create_app(hub, auth, cfg) -> FastAPI:
                      "pump_el_auto_on", "pump_auto_on", "pump_st_auto_copy", "pump_eq_on", "pump_guard_on", "pump_nc_on",
                      "pump_lanc_on", "pump_jt_real", "pump_calls_real", "pump_el_real", "pump_auto_real", "pump_st_real", "pump_eq_real",
                      "pump_ex_real_on", "pump_radar_enabled", "pump_top_on", "pump_st_copy_on", "pump_jt_wallet", "pump_el_copy80",
-                     "pump_st_lucro_on", "pump_st_lucro_real", "pump_real_full_mirror", "pump_bm_on", "pump_bm_real", "pump_bm_new_on", "pump_bm_mig_on",
-                     "pump_gr_on", "pump_grr_on"}                     # 0.32.587: Graduando (fictícia e REAL própria) no log de segurança
+                     "pump_st_lucro_on", "pump_st_lucro_real", "pump_real_full_mirror", "pump_bm_on", "pump_bm_real", "pump_bm_new_on", "pump_bm_mig_on"}
 
     @app.post("/api/pump/settings")
     async def pump_settings(body: dict, request: Request, pf=Depends(engine), u: dict = Depends(user)):
@@ -223,9 +221,6 @@ def create_app(hub, auth, cfg) -> FastAPI:
                 ov[key] = datetime.now(timezone.utc).isoformat()
             pf._cfg_why = ("você " + why) if why else "você mudou na tela"
             await hub.save_settings(pf)
-            if "pump_st_lucro_on" in applied:                # 0.32.211: a lista das que deram lucro sai na hora
-                import asyncio as _aio
-                _aio.get_running_loop().create_task(hub.study_lucro_sync(pf))
             # 0.32.58 (barrados voltavam a comprar depois de desligados): quem liga/desliga uma compra automática fica registrado,
             # com o navegador que mandou, para achar uma aba antiga do painel que grava a opção por cima
             for key in sorted(set(applied) & AUTO_SWITCHES):
@@ -272,10 +267,6 @@ def create_app(hub, auth, cfg) -> FastAPI:
         """0.32.103: onde a chave geral da execução real vale (a janela que abre ao desligar)."""
         return hub.real_places(await hub.engine(u["id"]))
 
-    @app.get("/api/pump/top-lab")
-    async def top_lab(pf=Depends(admin_engine)):
-        """0.32.124: Laboratório do Top traders. Só mede."""
-        return hub.top_lab(pf)
 
     @app.get("/api/pump/stop-ganho")
     async def stop_ganho(pf=Depends(engine)):
@@ -290,23 +281,8 @@ def create_app(hub, auth, cfg) -> FastAPI:
         """0.32.140: traders de uma aba, em todo o tempo e nas últimas 24 h. Só os trades desta conta."""
         return hub.tr_tabela(pf, aba[:60], bool(real))
 
-    @app.post("/api/pump/trader-report")
-    async def trader_report(body: dict, pf=Depends(admin_engine)):
-        aba = str((body or {}).get("aba") or "")
-        if aba not in {*pf.ABA_ORIGEM.values(), "Top traders", "Copiar igual", "Carteiras em estudo", "Maiores traders (80%+)"}:
-            raise HTTPException(400, "aba inválida")
-        return await hub.tr_save(pf, aba, bool((body or {}).get("real")))
 
-    @app.get("/api/pump/trader-report/base")
-    async def trader_report_base(real: int = 0, pf=Depends(admin_engine)):
-        return await hub.tr_base(bool(real))
 
-    @app.get("/api/pump/trader-report/item")
-    async def trader_report_item(id: str, pf=Depends(admin_engine)):
-        R = await hub.tr_item(id)
-        if R is None:
-            raise HTTPException(404, "relatório não encontrado")
-        return R
 
     @app.get("/api/pump/result-tabs")
     async def result_tabs(real: int = 0, pf=Depends(engine)):
@@ -372,52 +348,13 @@ def create_app(hub, auth, cfg) -> FastAPI:
         return {"blocos": weekparts.blocos(L, pf.aba_of, names), "resumo": weekparts.resumo(L, pf.aba_of, names),
                 "guardados": await hub.week_saved(pf, bool(real))}
 
-    @app.get("/api/pump/result-study")
-    async def result_study(horas: float = 24, real: int = 0, pf=Depends(engine)):
-        """0.32.114: de onde veio o resultado do período. O user_id vem só do token (ou da visualização do admin)."""
-        h = horas if horas in (1, 6, 12, 24) else 24
-        return {"estudo": hub.rs_study(pf, h, bool(real)), "guardados": await hub.rs_saved(pf, bool(real))}
 
-    @app.post("/api/pump/result-study")
-    async def result_study_save(body: dict, pf=Depends(engine)):
-        h = body.get("horas") if body.get("horas") in (1, 6, 12, 24) else 24
-        await hub.rs_save(pf, h, bool(body.get("real")))
-        return {"ok": True}
 
-    @app.get("/api/pump/result-study/marcas")
-    async def result_study_marks(real: int = 0, pf=Depends(engine)):
-        return await hub.rs_marks(pf, bool(real))
 
-    @app.get("/api/pump/result-study/base")
-    async def result_study_base(real: int = 0, pf=Depends(admin_engine)):
-        return {"estudos": await hub.rs_base(bool(real))}
 
-    @app.get("/api/pump/result-study/item")
-    async def result_study_item(id: str, pf=Depends(admin_engine)):
-        E = await hub.rs_item(id)
-        if E is None:
-            raise HTTPException(404, "estudo não encontrado")
-        return E
 
-    @app.get("/api/pump/result-study/learn")
-    async def result_study_learn(real: int = 0, pf=Depends(admin_engine)):
-        return hub.rs_learn(bool(real))
 
-    @app.get("/api/pump/reports")
-    async def pump_reports(days: int = 7, real: int = 0, pf=Depends(admin_engine)):
-        """Aba Relatórios: resultado por trader copiado, por motivo de saída, cópias barradas e por dia."""
-        from .reports import build
-        d = days if days in (1, 7, 30, 90) else None                 # 0 ou outro valor = todo o histórico
-        return build(pf.trades(100000), list(pf.feed), d, bool(real), pf.followed, list(pf.paused()))
 
-    @app.get("/api/pump/aprendizado")
-    async def pump_aprendizado(real: int = 0, pf=Depends(admin_engine)):
-        """Aprendizado diário: resumo, o que os top traders fizeram e sugestões (nunca aplicadas sozinhas)."""
-        from .learning import build
-        hist, err = await hub.learning_history(pf.user_id)
-        out = build(pf, bool(real), hist)
-        out["history_error"] = "histórico ainda não disponível (tabela do aprendizado não criada no banco)" if err else None
-        return out
 
     @app.get("/api/pump/token/{mint}")
     async def pump_token(mint: str, pf=Depends(engine)):
@@ -426,49 +363,8 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "endereço de token inválido"}
         return pf.token_card(mint)
 
-    @app.get("/api/pump/ghosts")
-    async def pump_ghosts(pf=Depends(admin_engine)):
-        """Estratégias fantasma (0.18.0): mesmas entradas da cópia fictícia, saídas diferentes, lado a lado."""
-        return hub.ghosts_merged(pf, "ghosts")                   # 0.31.64: todas as contas (base geral)
 
-    @app.get("/api/pump/copy-diag")
-    async def copy_diag(pf=Depends(engine)):
-        """0.31.78: compras dos traders seguidos vistas nas últimas 24 h, quantas foram copiadas e por que não."""
-        r = pf.copy_diag()
-        r["filtros"] = {k: getattr(pf.cfg, k, None) for k in ("pump_min_trader_sol", "pump_min_mcap_sol", "pump_max_mcap_sol",
-                                                                   "pump_max_open", "pump_copy_sol", "pump_copy_delay_s", "pump_copy_enabled")}
-        return r
 
-    @app.get("/api/pump/explore")
-    async def pump_explore(pf=Depends(admin_engine)):
-        """Explorar (0.28.0): novos, quase graduando, graduados e os que mais sobem, com veredito e o que aprendeu."""
-        # 0.32.238: a lista só é buscada enquanto alguém usa o Explorar; ao abrir a tela parada, busca na hora
-        parada = time.time() - float(getattr(hub, "explore_seen", 0) or 0) > 1800
-        hub.explore_seen = time.time()
-        if parada and hub.monitor is not None and time.time() - float(getattr(hub.explore, "at", 0) or 0) > 300:
-            asyncio.get_running_loop().create_task(hub.monitor.explore_once())
-        out = hub.explore.snapshot(hub.market.blacklist, hub.market.creator_stats, pf.boost_info)
-        for rows in list(out.get("lists", {}).values()) + [out.get("movers") or []]:
-            for x in rows:
-                safety_marks(pf, x)
-                if x.get("vol24_usd") is None:                # 0.31.76: volume 24 h da DexScreener quando a fonte não traz
-                    x["vol24_usd"] = ((pf.tokens.get(x["mint"]) or {}).get("vol") or {}).get("h24")
-                x["pools"] = (pf.tokens.get(x["mint"]) or {}).get("pools")      # 0.31.77: cada pool do token
-                # 0.31.11: por que o automático compra ou não este token (só faz sentido na lista Quase graduando)
-                if not getattr(pf.cfg, "pump_ex_auto_on", True):
-                    x["auto"] = {"ok": False, "motivo": "entrada automática do Explorar desligada"}
-                else:
-                    why = pf.explore_entry_reason({**x, "cat": x.get("cat")}) or pf.auto_guard(x["mint"])
-                    held = any(p["mint"] == x["mint"] for p in pf.positions())
-                    x["auto"] = {"ok": not why, "motivo": "já comprou (posição aberta)" if held else (why or "entra na próxima leitura")}
-        out["learned_auto"] = pf.learned("explorar")
-        from .autolearn import compare
-        trades = pf.trades(100000)
-        out["compare_auto"] = compare(trades, "explorar")
-        out["ghosts_auto"] = hub.ghosts_merged(pf, "ghosts_auto", trades)   # 0.31.64: base geral
-        out["learn_on"] = bool(getattr(pf.cfg, "pump_ar_learn", True))
-        out["funnel"] = pf.explore_funnel()
-        return out
 
     @app.get("/api/pump/real/mirror")
     async def real_mirror(pf=Depends(engine)):
@@ -483,40 +379,8 @@ def create_app(hub, auth, cfg) -> FastAPI:
                 "misses": miss, "real_on": bool(getattr(pf.cfg, "pump_real_enabled", False)),
                 "mirror_on": bool(getattr(pf.cfg, "pump_real_mirror", True))}
 
-    def safety_marks(pf, x: dict) -> None:
-        """0.31.0: carteiras novas e traders bons em cada token da tela; muita carteira nova vira "lixo" na hora."""
-        fr = (pf.tokens.get(x["mint"]) or {}).get("fresh")
-        x["fresh"] = {k: fr.get(k) for k in ("n", "of", "pct")} if fr else None
-        x["smart"] = len(pf.smart_in(x["mint"]))
-        if fr and getattr(pf.cfg, "pump_ar_fresh_on", True) and fr["pct"] >= float(pf._c("pump_ar_fresh_max_pct", 30)):
-            p = dict(x.get("pred") or {})
-            p["verdict"], p["why"] = "lixo", [f"{fr['n']} de {fr['of']} maiores detentores são carteiras novas (robôs)"] + list(p.get("why") or [])
-            x["pred"] = p
 
-    @app.get("/api/pump/auto-trades")
-    async def auto_trades(origem: str = "explorar", days: int = 30, pf=Depends(admin_engine)):
-        if origem not in ("base", "explorar", "elite"):
-            raise HTTPException(422, "origem deve ser base, explorar ou elite")
-        if days not in (1, 7, 30, 90):
-            raise HTTPException(422, "período deve ser 1, 7, 30 ou 90 dias")
-        return await hub.auto_history(pf, origem, days)
 
-    @app.get("/api/pump/elite")
-    async def pump_elite(pf=Depends(admin_engine)):
-        """Maiores traders (0.31.2): quem são, o que fizeram minuto a minuto, sinais, estudo, sugestões e resultados."""
-        out = hub.elite.snapshot()
-        auto = await hub.auto_history(pf, "elite", 30)
-        out["auto"] = auto
-        out["suggestions"] = hub.elite.suggestions(out["study"], auto)
-        out["recommended"] = [r["wallet"] for r in hub.elite.recommended()]
-        out["followed"] = list(pf.followed)
-        out["studying"] = list(getattr(pf, "study", []) or [])
-        for s in out["open"]:
-            s["boost"] = pf.boost_info(s["mint"])
-            s["fresh"] = (pf.tokens.get(s["mint"]) or {}).get("fresh")
-        out["settings_on"] = bool(getattr(pf.cfg, "pump_el_auto_on", False))
-        out["has_key"] = bool(pf.lb_key())
-        return out
 
     @app.get("/api/pump/daily")
     async def pump_daily(dia: str = "", real: int = 0, pf=Depends(admin_engine)):
@@ -543,42 +407,7 @@ def create_app(hub, auth, cfg) -> FastAPI:
         return PlainTextResponse(ai_text(d["report"], d["study"], VERSION),
                                  headers={"Content-Disposition": f'attachment; filename="relatorio-{d["report"]["dia"]}-para-ia.md"'})
 
-    @app.get("/api/pump/changes")
-    async def pump_changes(pf=Depends(admin_engine)):
-        """Relatórios das mudanças feitas pela IA (app/relatorios_ia) com projeção × realizado (0.31.7)."""
-        from .changes import load, realized
-        try:
-            rows = await hub.db.select("daily_report", {"user_id": pf.user_id}, order="dia.desc", limit=120)
-        except Exception:
-            rows = []
-        days = [{"dia": str(r.get("dia")), "pnl_sol": (r.get("data") or {}).get("pnl_sol")} for r in rows]
-        out = []
-        for ch in load():
-            if ch.get("erro"):
-                out.append(ch)
-                continue
-            out.append({**{k: v for k, v in ch.items() if k != "texto"}, "resumo": ch["texto"][:400], "real": realized(ch, days)})
-        return {"changes": out}
 
-    @app.get("/api/pump/changes/{nome}")
-    async def pump_change(nome: str, pdf: int = 0, pf=Depends(admin_engine)):
-        from .changes import load
-        from .pdf import make
-        ch = next((c for c in load() if c.get("nome") == nome and not c.get("erro")), None)
-        if not ch:
-            raise HTTPException(404, "relatório não encontrado")
-        if not pdf:
-            return ch
-        head = [("title", f"Mudança {ch['versao']} - {ch['data']}"),
-                ("small", f"Autor: {ch['autor']} · baseado em: {ch['baseado_em']}"),
-                ("h", "Projeção"),
-                ("p", (f"{ch['projecao_sol_dia']:+.4f} SOL por dia (carteira fictícia). " if ch["projecao_sol_dia"] is not None else "Não estimada. ")
-                 + ch["projecao_texto"]), ("h", "O que foi feito")]
-        body = []
-        for ln in ch["texto"].splitlines():
-            body.append(("h", ln.lstrip("# ")) if ln.startswith("#") else ("p", ln))
-        return Response(make(head + body, f"Mudança {ch['versao']}"), media_type="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="mudanca-{nome}.pdf"'})
 
     async def daily_data(pf, dia: str = "", real: bool = False) -> dict:
         from .daily import build, day_of, kpis
@@ -643,35 +472,7 @@ def create_app(hub, auth, cfg) -> FastAPI:
             pass
         return {"report": rep, "days": hist, "today": today, "study": study(past + [rep])}
 
-    @app.get("/api/pump/elite/steps")
-    async def pump_elite_steps(only80: int = 1, pf=Depends(admin_engine)):
-        """Steps ao vivo (0.31.4): o que os maiores traders (só os 80%+, ou todos) fizeram e o que o robô fez junto."""
-        rec = {r["wallet"] for r in hub.elite.recommended()}
-        return {"steps": hub.elite.steps(list(pf.feed), pf.positions(), pf.trades(3000), rec if only80 else None),
-                "copy80": bool(getattr(pf.cfg, "pump_el_copy80", True)), "recommended": sorted(rec),
-                "following": [w for w in rec if w in pf.followed]}
 
-    @app.get("/api/pump/base")
-    async def pump_base(pf=Depends(admin_engine)):
-        """Base própria da pump.fun (0.21.0): ficha de vida dos tokens novos, criadores e mercado por hora."""
-        out = hub.lab.snapshot()
-        for x in out.get("rising") or []:
-            safety_marks(pf, x)
-        out["hide_trash"] = bool(getattr(pf.cfg, "pump_base_hide_trash", False))
-        # suas compras feitas pelo botão Comprar (abertas e fechadas nas últimas 48 h), com o boost de cada uma
-        lim = __import__("time").time() - 172800
-        mine = [{"mint": p["mint"], "symbol": p.get("symbol"), "open": True, "real": bool(p.get("real")),
-                 "sol_in": p.get("sol_in"), "chg_pct": p.get("chg_pct"), "opened_at": p.get("opened_at"),
-                 "mcap": (pf.tokens.get(p["mint"]) or {}).get("mcap_sol"), "boost": pf.boost_info(p["mint"])}
-                for p in pf.positions() if p.get("origem") != "explorar" and (p.get("manual") or p.get("wallet") == "manual")]
-        mine += [{"mint": t["mint"], "symbol": t.get("symbol"), "open": False, "real": bool(t.get("real")),
-                  "sol_in": t.get("sol_in"), "pnl_sol": t.get("pnl_sol"), "pnl_pct": t.get("pnl_pct"),
-                  "reason": t.get("reason"), "opened_at": t.get("opened_at"), "closed_at": t.get("closed_at"),
-                  "boost": pf.boost_info(t["mint"])}
-                 for t in pf.trades(3000) if t.get("origem") != "explorar" and (t.get("manual") or t.get("wallet") == "manual")
-                 and (pf._ts(t.get("closed_at")) or 0) >= lim]
-        out["mine"] = mine
-        return out
 
     @app.post("/api/pump/manual-buy")
     async def manual_buy(body: dict, pf=Depends(admin_engine)):
@@ -712,257 +513,19 @@ def create_app(hub, auth, cfg) -> FastAPI:
         ok, err = await hub.tg_send_now(pf, "PUMP FUN COPY: teste de aviso no Telegram ✅", force=True)
         return {"ok": True} if ok else {"error": err}
 
-    @app.get("/api/pump/blacklist")
-    async def blacklist_list(pf=Depends(admin_engine)):
-        rows = sorted(hub.market.blacklist.items(), key=lambda kv: str(kv[1].get("criado_em") or ""), reverse=True)
-        return {"items": [{"endereco": k, **v} for k, v in rows][:500], "count": len(rows),
-                "on": bool(getattr(pf.cfg, "pump_blacklist_on", False))}
 
-    @app.post("/api/pump/blacklist")
-    async def blacklist_change(body: dict, u: dict = Depends(admin_only)):
-        pf = await hub.engine(u["id"])
-        addr, act = str(body.get("endereco") or "").strip(), str(body.get("action") or "add")
-        tipo, motivo = str(body.get("tipo") or "dev"), str(body.get("motivo") or "adicionado pelo admin")[:120]
-        if not pf.valid_addr(addr) or act not in ("add", "remove") or tipo not in ("dev", "carteira"):
-            return {"error": "endereço, ação ou tipo inválido"}
-        try:
-            if act == "remove":
-                await hub.blacklist_remove(addr)
-            else:
-                pf.blacklist_add(addr, tipo, motivo)
-                await hub.flush_blacklist()
-        except Exception as e:
-            log.warning("lista negra: %s", str(e)[:120])
-            return {"error": "não consegui salvar agora (tabela criada no banco?)"}
-        await audit(hub.db, u["id"], "lista negra: " + ("remover" if act == "remove" else "adicionar"), f"{tipo} {addr[:6]}…")
-        return {"ok": True}
 
-    @app.get("/api/pump/radar")
-    async def radar(pf=Depends(admin_engine)):
-        r = hub.radar_snapshot(pf)
-        r.update(hub.radar_calls(pf))                 # 0.31.96: compras e ondas guardadas
-        # 0.31.97 (pedido do dono: "ver a lista dessas carteiras, não só números"): as carteiras da lista com apelido,
-        # compras nas últimas 24 h e a última compra (das calls guardadas)
-        try:
-            rows = await hub.db.select("study_wallets", {"user_id": pf.user_id}, order="criado_em.asc")
-        except Exception:
-            rows = []
-        # 0.31.98 (pedido do dono): 24 h, 48 h, 3 e 7 dias, do histórico que as Carteiras em estudo já guardam desde a
-        # 0.14.0 (tabela wallet_trades), não só das calls (que começaram na 0.31.94)
-        import time
-        from datetime import datetime, timezone
-        from .auto_trades import ts as _ts
-        now = time.time()
-        since = datetime.fromtimestamp(now - 7 * 86400, timezone.utc).isoformat()
-        lst = []
-        for x in rows:
-            try:
-                tr = await hub.db.select("wallet_trades", {"wallet": x["wallet"], "side": "buy"}, order="at.desc", limit=500, gte={"at": since})
-            except Exception:
-                tr = []
-            ages = [now - (_ts(t.get("at")) or 0) for t in tr]
-            last = tr[0] if tr else None
-            lst.append({"wallet": x["wallet"], "apelido": x.get("apelido"), "desde": x.get("criado_em"),
-                        "compras": {k: sum(1 for a in ages if a <= h * 3600) for k, h in (("24h", 24), ("48h", 48), ("3d", 72), ("7d", 168))},
-                        "ultima": {"mint": last["mint"], "symbol": (hub.market.tokens.get(last["mint"]) or {}).get("symbol"), "t": _ts(last.get("at")),
-                                   "sol": last.get("sol")} if last else None,
-                        "online": pf.is_online(x["wallet"]) if hasattr(pf, "is_online") else None})
-        r["lista"] = sorted(lst, key=lambda y: -((y["ultima"] or {}).get("t") or 0))
-        return r
 
-    # ------------------------------------------------------------------ carteiras em estudo (0.14.0)
-    @app.get("/api/pump/study")
-    async def study_list(pf=Depends(admin_engine)):
-        from .study import MAX_WALLETS, copy_params, summary
-        prm = copy_params(pf)
-        try:
-            rows = await hub.db.select("study_wallets", {"user_id": pf.user_id}, order="criado_em.asc")
-        except Exception:
-            return {"wallets": [], "error": "tabelas das carteiras em estudo ainda não criadas no banco"}
-        out = []
-        for r in rows:
-            p = await hub.study_profile(r["wallet"], prm)
-            out.append({"wallet": r["wallet"], "apelido": r.get("apelido"), "followed": r["wallet"] in pf.followed,
-                        "summary": summary(p) if not p.get("error") else {}, "facts": hub.wallet_facts(r["wallet"])})
-        # ranking de copiabilidade: quem renderia mais para VOCÊ copiando nos últimos 30 dias (0.15.0)
-        ranked = sorted([x for x in out if (x["summary"].get("copy") or {}).get("n_30d")],
-                        key=lambda x: -(x["summary"]["copy"]["pnl_30d"] or 0))
-        return {"wallets": out, "ranking": [{"wallet": x["wallet"], "apelido": x["apelido"], "followed": x["followed"],
-                                             **x["summary"]["copy"]} for x in ranked],
-                "limit": MAX_WALLETS, "key": bool(hub._study_key()), "params": prm,
-                "mine": study_my_results(pf, out), "auto": await study_auto_info(pf, {x["wallet"]: x for x in out}, prm),
-                "lucro": {"on": bool(getattr(pf.cfg, "pump_st_lucro_on", False)), "copiando": pf.study_lucro_wallets(),
-                          "min_tokens": hub.LUCRO_MIN_TOKENS}}
 
-    async def _log_rows(rows: list, known: dict, prm: dict | None) -> list:
-        """0.32.10: cada decisão da IA leva o resumo da carteira (tokens que acertou/errou, pump.fun, última operação)."""
-        from .study import summary
-        extra, out = {}, []
-        for r in rows:
-            w = r.get("wallet")
-            if w and w not in known and w not in extra and len(extra) < 15:
-                p = await hub.study_profile(w, prm)
-                extra[w] = {"summary": summary(p) if not p.get("error") else {}}
-        for r in rows:
-            w = r.get("wallet") or ""
-            k = known.get(w) or extra.get(w) or {}
-            out.append({**{x: r.get(x) for x in ("wallet", "acao", "motivo", "em")},
-                        "facts": hub.wallet_facts(w) if w else {}, "digest": (k.get("summary") or {}).get("digest"),
-                        "features": [v for v in ((r.get("info") or {}).get("features") or {}).values() if v],
-                        "no_estudo": w in known})
-        return out
 
-    async def study_auto_info(pf, known: dict | None = None, prm: dict | None = None) -> dict:
-        from datetime import datetime, timezone
-        from .autostudy import AUTO_TAG, rates
-        try:
-            log_rows = await hub.db.select("study_auto_log", {"user_id": pf.user_id}, order="em.desc", limit=1000)
-        except Exception:
-            log_rows = []
-        last = hub._study_auto_at.get(pf.user_id)
-        return {"on": bool(getattr(pf.cfg, "pump_st_auto_on", True)), "max": int(getattr(pf.cfg, "pump_st_auto_max", 15)),
-                "tag": AUTO_TAG, "last_run": datetime.fromtimestamp(last, timezone.utc).isoformat() if last else None,
-                "log": await _log_rows(log_rows[:60], known or {}, prm),
-                "counts": {a: sum(1 for r in log_rows if r.get("acao") == a) for a in ("adicionou", "aprovou", "descartou")},
-                "rates": rates(log_rows)}
 
-    @app.get("/api/pump/tune")
-    async def tune_info(pf=Depends(admin_engine)):
-        from datetime import datetime, timezone
-        from .autotune import EVAL_S, EVAL_TRADES, MIN_DAYS, MIN_TRADES
-        try:
-            rows = await hub.db.select("auto_tune_log", {"user_id": pf.user_id}, order="em.desc", limit=200)
-        except Exception:
-            rows = []
-        last = hub._tune_at.get(pf.user_id)
-        sai = next((r for r in rows if r.get("tipo") == "saida"), None)
-        try:
-            sugestoes = await hub.tune_suggest(pf)
-        except Exception as e:
-            log.warning("sugestões do ajuste: %s", str(e)[:120])
-            sugestoes = []
-        return {"sugestoes": sugestoes, "on": bool(getattr(pf.cfg, "pump_tune_on", True)), "real_on": bool(getattr(pf.cfg, "pump_real_enabled", False)),
-                "last_run": datetime.fromtimestamp(last, timezone.utc).isoformat() if last else None,
-                "testing": {"nome": (sai.get("detalhe") or {}).get("nome"), "desde": sai.get("em")} if sai and sai.get("acao") == "aplicou" else None,
-                "rules": {"min_trades": MIN_TRADES, "min_days": MIN_DAYS, "eval_h": EVAL_S // 3600, "eval_trades": EVAL_TRADES},
-                "log": [{k: r.get(k) for k in ("tipo", "acao", "motivo", "em")} for r in rows[:60]]}
 
-    @app.post("/api/pump/tune/apply")
-    async def tune_apply(body: dict, pf=Depends(admin_engine)):
-        """0.32.118: a pessoa aplica uma sugestão do ajuste. Só o id vem do navegador; os valores são recalculados no servidor."""
-        r = await hub.tune_apply(pf, str((body or {}).get("id") or ""))
-        if r.get("ok"):
-            await audit(hub.db, pf.user_id, "ajuste automático: sugestão aplicada", str(r.get("nome"))[:120])
-        return r
 
-    @app.post("/api/pump/tune/run")
-    async def tune_run(pf=Depends(admin_engine)):
-        try:
-            return await hub.auto_tune(pf)
-        except Exception as e:
-            log.warning("ajuste automático: %s", str(e)[:120])
-            return {"error": "não consegui rodar agora (tabela criada no banco?)"}
 
-    @app.post("/api/pump/study/auto/run")
-    async def study_auto_run(pf=Depends(admin_engine)):
-        try:
-            return await hub.study_auto(pf)
-        except Exception as e:
-            log.warning("estudo automático: %s", str(e)[:120])
-            return {"error": "não consegui rodar agora (tabela criada no banco?)"}
 
-    def study_my_results(pf, wallets: list[dict]) -> dict:
-        """O SEU resultado de verdade copiando cada carteira em estudo (0.29.0, pedido do dono): trades fechados e
-        posições abertas do próprio usuário com essa carteira, separados em fictício e real."""
-        trades, poss = pf.trades(100000), pf.positions()
-        rows, tot = [], {"sim": [0, 0, 0.0, 0.0], "real": [0, 0, 0.0, 0.0]}
-        feed = list(pf.feed)
-        for x in wallets:
-            w = x["wallet"]
-            # 0.31.2: por que ainda não há resultado (o dono viu "0" copiando 2 carteiras): o que o feed mostra
-            F = [e for e in feed if e.get("wallet") == w and e.get("kind") == "buy"]
-            skips: dict[str, int] = {}
-            for e in F:
-                if str(e.get("action") or "").endswith("não copiou"):
-                    k = __import__("re").sub(r"[\d.,%$+−-]+", "#", str(e.get("reason") or "?"))[:70]
-                    skips[k] = skips.get(k, 0) + 1
-            diag = {"buys_seen": len(F), "copied": sum(1 for e in F if str(e.get("action") or "").startswith("copiou")),
-                    "skipped": sum(skips.values()),
-                    "top_skips": sorted(({"reason": k, "n": v} for k, v in skips.items()), key=lambda r: -r["n"])[:3]}
-            for real in (False, True):
-                T = [t for t in trades if t.get("wallet") == w and bool(t.get("real")) == real]
-                P = [p for p in poss if p.get("wallet") == w and bool(p.get("real")) == real]
-                # 0.32.17 (pedido do dono): a real também aparece para quem está sendo copiado, dizendo se ela copia
-                if not T and not P and not x.get("followed"):
-                    continue
-                n, wins = len(T), sum(1 for t in T if (t.get("pnl_sol") or 0) > 0)
-                pnl, inv = sum(t.get("pnl_sol") or 0 for t in T), sum(t.get("sol_in") or 0 for t in T)
-                k = tot["real" if real else "sim"]
-                k[0] += n; k[1] += wins; k[2] += pnl; k[3] += inv
-                opened = min([str(t.get("opened_at") or "") for t in T] + [str(p.get("opened_at") or "") for p in P] or [""]) or None
-                rows.append({"wallet": w, "apelido": x.get("apelido"), "followed": x.get("followed"), "real": real,
-                             "since": opened, "trades": n, "win_rate": wins / n if n else None,
-                             "pnl_sol": round(pnl, 6), "invested_sol": round(inv, 6),
-                             "roi_pct": round(pnl / inv * 100, 2) if inv else None,
-                             "open": len(P), "open_sol": round(sum(p.get("sol_in") or 0 for p in P), 6),
-                             "open_chg": round(sum(p.get("chg_pct") or 0 for p in P) / len(P), 2) if P else None,
-                             "last": max([str(t.get("closed_at") or "") for t in T] or [""]) or None,
-                             "diag": diag if not real else None,
-                             "real_state": None if not real else ("só fictícia (teste)" if pf.sim_only(w) else
-                                                                 "copia na real" if getattr(pf.cfg, "pump_real_enabled", False)
-                                                                 else "execução real desligada")})
-        rows.sort(key=lambda r: -r["pnl_sol"])
-        return {"rows": rows, "total": {k: {"trades": v[0], "win_rate": v[1] / v[0] if v[0] else None,
-                                            "pnl_sol": round(v[2], 6), "roi_pct": round(v[2] / v[3] * 100, 2) if v[3] else None}
-                                        for k, v in tot.items()}}
 
-    @app.post("/api/pump/study/copy")
-    async def study_copy(body: dict, pf=Depends(admin_engine)):
-        """0.32.17 (pedido do dono): o botão Copiar das Carteiras em estudo copia SÓ na fictícia (teste); a real fica de fora."""
-        w, on = str((body or {}).get("wallet") or "").strip(), (body or {}).get("on", True)
-        target = str((body or {}).get("target") or "sim")           # 0.32.38: "sim" = só fictícia; "both" = fictícia e REAL
-        if not pf.valid_addr(w):
-            return {"error": "endereço de carteira inválido"}
-        if on:
-            if target == "both":
-                pf.real_ok_list = list(dict.fromkeys(list(pf.real_ok_list or []) + [w]))
-                pf.sim_only_list = [x for x in (pf.sim_only_list or []) if x != w]
-            else:
-                pf.sim_only_list = list(dict.fromkeys(list(pf.sim_only_list or []) + [w]))
-                pf.real_ok_list = [x for x in (pf.real_ok_list or []) if x != w]
-            if w not in (pf.manual or []):
-                pf.add_manual(w)
-        else:
-            pf.sim_only_list = [x for x in (pf.sim_only_list or []) if x != w]
-            pf.real_ok_list = [x for x in (pf.real_ok_list or []) if x != w]
-            if w in (pf.manual or []):
-                pf.remove_manual(w)
-        await hub.save_settings(pf)
-        pf.refresh_followed(force=True)
-        await audit(hub.db, pf.user_id, ("estudo: copiar na fictícia e REAL" if target == "both" else "estudo: copiar só na fictícia") if on else "estudo: parou de copiar", w)
-        return {"ok": True, "sim_only": pf.sim_only(w)}
 
-    @app.post("/api/pump/study")
-    async def study_change(body: dict, pf=Depends(admin_engine)):
-        w, act = str(body.get("wallet") or "").strip(), str(body.get("action") or "add")
-        if act not in ("add", "remove"):
-            return {"error": "ação inválida"}
-        if not pf.valid_addr(w):
-            return {"error": "endereço de carteira inválido"}
-        try:
-            return await hub.study_set(pf, w, act, str(body.get("apelido") or ""))
-        except Exception as e:
-            log.warning("carteiras em estudo: %s", str(e)[:120])
-            return {"error": "não consegui salvar agora (tabela criada no banco?)"}
 
-    @app.post("/api/pump/explore/share")
-    async def explore_share(body: dict, u: dict = Depends(admin_only)):
-        pf = await hub.engine(u["id"])
-        try:
-            return await hub.explore_share(pf, u, str(body.get("to") or ""), str(body.get("part") or ""))
-        except Exception as e:
-            log.warning("compartilhar Explorar: %s", str(e)[:120])
-            return {"error": "não consegui compartilhar agora"}
 
     @app.get("/api/pump/config/share-targets")
     async def config_share_targets(cmp: int = 0, u: dict = Depends(user)):
@@ -1016,16 +579,6 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "não consegui guardar agora"}
         return {"ok": not r.get("error"), "error": r.get("error"), "visto_t": r.get("visto_t")}
 
-    @app.get("/api/pump/buy-diff")
-    async def buy_diff(peer: str = "", horas: float = 24, u: dict = Depends(admin_only)):
-        """0.32.167: por que duas contas compraram moedas diferentes (só leitura)."""
-        if not UUID_ANY.fullmatch(peer or ""):
-            return {"error": "escolha um usuário"}
-        try:
-            return await hub.buy_diff(u["id"], peer, max(1.0, min(168.0, float(horas))))
-        except Exception as e:
-            log.warning("comparar compras: %s", str(e)[:120])
-            return {"error": "não consegui comparar agora"}
 
     @app.get("/api/pump/config/offers")
     async def config_offers(u: dict = Depends(user)):
@@ -1089,98 +642,13 @@ def create_app(hub, auth, cfg) -> FastAPI:
         hub.check_active(u["id"], pf)
         return await hub.config_answer(pf, offer_id, bool(body.get("accept")))
 
-    @app.get("/api/pump/study/share-targets")
-    async def study_share_targets(u: dict = Depends(admin_only)):
-        return {"users": await hub.study_share_targets(u["id"])}
 
-    @app.post("/api/pump/study/share")
-    async def study_share(body: dict, u: dict = Depends(admin_only)):
-        w, to = str(body.get("wallet") or "").strip(), str(body.get("to") or "").strip()
-        pf = await hub.engine(u["id"])
-        if not pf.valid_addr(w) or not UUID.match(to):
-            return {"error": "carteira ou usuário inválido"}
-        try:
-            return await hub.study_share(pf, u, w, to)
-        except Exception as e:
-            log.warning("compartilhar carteira em estudo: %s", str(e)[:120])
-            return {"error": "não consegui compartilhar agora"}
 
-    @app.get("/api/pump/study/ai")
-    async def study_ai(wallet: str = "", pf=Depends(admin_engine)):
-        """0.32.47 (pedido do dono): relatório da carteira (ou de todas as do estudo) + prompt para o ChatGPT fazer a varredura
-        das transações; a análise volta para o Claude. 0.32.48: cada relatório gerado fica no histórico."""
-        mine = list(getattr(pf, "study", []) or [])
-        if wallet and (not pf.valid_addr(wallet) or wallet not in mine):
-            return {"error": "carteira não está no seu estudo"}
-        row = await hub.study_ai_create(pf, [wallet] if wallet else mine)
-        if row.get("error"):
-            return row
-        return {"id": row["id"], "text": row["texto"], "carteiras": len(row["carteiras"]), "status": row["status"]}
 
-    @app.get("/api/pump/study/ai/reports")
-    async def study_ai_list(pf=Depends(admin_engine)):
-        """0.32.48: histórico dos relatórios para o ChatGPT, com o estado de cada um e as carteiras novas que ainda não entraram."""
-        from .study_ai import AUTO_MIN, STATUS, pending_wallets
-        reps = await hub.study_ai_reports(pf)
-        out = []
-        for r in reps:
-            st = "analisado" if hub.study_ai_analysis(r["id"]) else r.get("status") or "gerado"
-            out.append({"id": r["id"], "em": r.get("em"), "carteiras": r.get("carteiras") or [], "auto": bool(r.get("auto")),
-                        "status": st, "status_txt": STATUS.get(st, st), "copiado_em": r.get("copiado_em"),
-                        "resposta_em": r.get("resposta_em"), "tem_resposta": bool(r.get("resposta"))})
-        pend = pending_wallets(list(getattr(pf, "study", []) or []), reps)
-        return {"items": out, "novas": pend, "auto_min": AUTO_MIN}
 
-    @app.post("/api/pump/study/ai/reports/novas")
-    async def study_ai_new(pf=Depends(admin_engine)):
-        """Gera agora o relatório só com as carteiras do estudo que ainda não entraram em nenhum."""
-        from .study_ai import pending_wallets
-        pend = pending_wallets(list(getattr(pf, "study", []) or []), await hub.study_ai_reports(pf))
-        if not pend:
-            return {"error": "nenhuma carteira nova sem relatório"}
-        row = await hub.study_ai_create(pf, pend)
-        return row if row.get("error") else {"id": row["id"]}
 
-    @app.get("/api/pump/study/ai/reports/{rid}")
-    async def study_ai_one(rid: str, pf=Depends(admin_engine)):
-        from .study_ai import STATUS
-        rows = [r for r in await hub.study_ai_reports(pf) if r["id"] == rid]
-        if not rows:
-            return {"error": "relatório não encontrado"}
-        r = rows[0]
-        an = hub.study_ai_analysis(rid)
-        st = "analisado" if an else r.get("status") or "gerado"
-        return {**{k: r.get(k) for k in ("id", "em", "carteiras", "texto", "resposta", "resposta_em", "copiado_em", "auto")},
-                "status": st, "status_txt": STATUS.get(st, st), "analise": an}
 
-    @app.post("/api/pump/study/ai/reports/{rid}")
-    async def study_ai_update(rid: str, body: dict, pf=Depends(admin_engine)):
-        """Copiou → "esperando a resposta do ChatGPT"; colou a resposta → "resposta recebida, traga para o Claude"."""
-        from datetime import datetime, timezone
-        rows = [r for r in await hub.study_ai_reports(pf) if r["id"] == rid]
-        if not rows:
-            return {"error": "relatório não encontrado"}
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        act = str((body or {}).get("acao") or "")
-        if act == "copiado":
-            if rows[0].get("status") in (None, "gerado"):
-                await hub.db.update("study_ai_reports", {"id": rid, "user_id": pf.user_id}, {"status": "esperando", "copiado_em": now})
-        elif act == "resposta":
-            txt = str((body or {}).get("texto") or "").strip()
-            if len(txt) < 20:
-                return {"error": "cole a resposta do ChatGPT (texto muito curto)"}
-            await hub.db.update("study_ai_reports", {"id": rid, "user_id": pf.user_id},
-                                {"status": "resposta", "resposta": txt[:400000], "resposta_em": now})
-        else:
-            return {"error": "ação inválida"}
-        return {"ok": True}
 
-    @app.get("/api/pump/study/{wallet}")
-    async def study_profile(wallet: str, pf=Depends(admin_engine)):
-        if not pf.valid_addr(wallet) or wallet not in (getattr(pf, "study", []) or []):
-            return {"error": "carteira não está no seu estudo"}
-        from .study import copy_params
-        return await hub.study_profile(wallet, copy_params(pf))
 
     @app.get("/api/pump/wallet")
     async def pump_wallet(force: int = 0, pf=Depends(engine)):
@@ -1288,19 +756,6 @@ def create_app(hub, auth, cfg) -> FastAPI:
             await audit(hub.db, u["id"], "posição: regra de saída", f"{body.get('id')} · {r['regra']} {'ligado' if r['on'] else 'desligado'}")
         return r
 
-    @app.post("/api/pump/leaderboard")
-    async def pump_lb(body: dict, pf=Depends(engine)):
-        """Troca o período do leaderboard (1/7/30/90 dias) e atualiza agora."""
-        try:
-            d = int(body.get("days") or 7)
-        except (TypeError, ValueError):
-            d = 7
-        pf.cfg.pump_lb_days = d if d in LB_DAYS else 7
-        await hub.save_settings(pf)
-        wait = await pf.refresh_leaderboard_user()
-        if wait:
-            return {"ok": False, "error": wait, **{k: v for k, v in pf.lb_status.items() if k != "error"}}
-        return {"ok": not pf.lb_status.get("error"), **pf.lb_status}
 
     @app.post("/api/pump/sim-restart")
     async def pump_sim_restart(body: dict, u: dict = Depends(user)):
@@ -1453,42 +908,10 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "nada para alterar"}
         return await hub.admin_update_user(u["id"], uid, allowed)
 
-    # ------------------------------------------------------------------ comparar configuração copiada (0.31.34, admin)
-    @app.get("/api/pump/compare")
-    async def compare_list(u: dict = Depends(admin_only)):
-        try:
-            saved = await hub.compare_saved(u["id"])
-        except Exception:
-            saved = []                                  # tabela ainda não criada
-        return {"copias": await hub.compare_list(u["id"]), "salvas": saved}
 
-    @app.get("/api/pump/compare/{offer_id}")
-    async def compare_one(offer_id: int, origem: str = "", real: int = 0, u: dict = Depends(admin_only)):
-        return await hub.compare_one(u["id"], offer_id, origem=origem if origem in ("explorar", "base", "elite") else None,
-                                     real=bool(real))
 
-    @app.get("/api/pump/calls")
-    async def calls_view(pf=Depends(admin_engine)):
-        """0.31.94: calls quentes pela blockchain (compras das carteiras acompanhadas), veredito e nota de cada caller."""
-        return hub.calls_view()
 
-    @app.get("/api/pump/bruxo")
-    async def bruxo_view(horas: float = 24, pf=Depends(admin_engine)):
-        """0.32.41: Aba do Bruxo — sinais de top trader em moeda nova, o que a conta fez em cada um e o estudo."""
-        return hub.bruxo_state(pf, max(1.0, min(168.0, horas)))
 
-    @app.get("/api/pump/jev")
-    async def jev_view(horas: float = 24, saida: str = "10", fonte: str = "ao_vivo", hold_min: int = 40, hold_cresc: float = 10,
-                       hold_show: int = 40, pf=Depends(admin_engine)):
-        """0.32.83: aba JEV — cada decisão do Jev (modo sombra) nos sinais da Aba do Bruxo × o que o token fez.
-        0.32.84: `fonte` = ao_vivo | bruxo | explorar | base | todos (casos passados analisados pelo estudo do passado);
-        horas=0 = tudo."""
-        saida = saida if saida in ("5", "10", "25") else "10"
-        fonte = fonte if fonte in ("ao_vivo", "bruxo", "explorar", "base", "todos") else "ao_vivo"
-        out = hub.jev_state(pf, 0 if horas <= 0 else max(1.0, min(24 * 90, horas)), saida, fonte,
-                            max(5, min(1000, hold_min)), max(0.0, min(500.0, hold_cresc)), max(0, min(1000, hold_show)))
-        await hub.hold_market(out["detentores"])
-        return out
 
     # 0.32.379 (pedido do dono): consultas do servidor — uma chave por laço, vale para todos (último admin que mudou)
     @app.get("/api/pump/consultas")
@@ -1508,67 +931,13 @@ def create_app(hub, auth, cfg) -> FastAPI:
         from .boostmig import finite
         return finite(d)
 
-    # 0.32.583 (pedido do dono): Graduando (app/graduando.py), à parte do BOOST — só admin. Carteira FICTÍCIA própria
-    # (graduando_carteira); opções pelo /api/pump/settings de sempre. O user_id vem só do token validado.
-    @app.get("/api/pump/graduando")
-    async def graduando_view(dias: float = 7, pf=Depends(admin_engine)):
-        try:
-            from .boostmig import finite
-            return finite(await hub.gr_view(pf, max(0.04, min(float(dias), 14.0))))
-        except Exception:
-            log.exception("graduando: tela")
-            return {"error": "não deu para montar a tela do Graduando agora"}
 
-    @app.post("/api/pump/graduando/vender")
-    async def graduando_vender(body: dict, pf=Depends(admin_engine)):
-        try:
-            pid = int((body or {}).get("id"))
-        except (TypeError, ValueError):
-            return {"error": "posição inválida"}
-        return await hub.gr_sell(pf.user_id, pf, pid)
 
-    # 0.32.586 (pedido do dono): RPC só do Graduando — chave do sistema no cofre criptografado; o valor nunca volta para a tela
-    @app.post("/api/pump/graduando/chave")
-    async def graduando_chave(body: dict, pf=Depends(admin_engine)):
-        value = str((body or {}).get("value") or "").strip()
-        if not value.startswith("https://") or len(value) > 300 or any(c.isspace() for c in value):
-            return {"error": "cole o endereço completo do RPC (começa com https://, ex.: o do painel do Helius)"}
-        if value == (getattr(hub, "system_keys", None) or {}).get("rpc_url"):
-            return {"error": "esse é o RPC do sistema (o mesmo do BOOST); use um RPC/chave só para o Graduando"}
-        try:
-            await hub.set_system_key(pf.user_id, "graduando_rpc_url", value)    # o audit_log guarda o nome, nunca o valor
-        except Exception:
-            return {"error": "não consegui salvar no banco agora"}
-        return {"ok": True, "chave": True}
 
-    @app.post("/api/pump/graduando/chave/remover")
-    async def graduando_chave_remover(pf=Depends(admin_engine)):
-        await hub.remove_system_key(pf.user_id, "graduando_rpc_url")
-        return {"ok": True, "chave": False}
 
-    # 0.32.587 (pedido do dono): carteira REAL só do Graduando. A chave nunca volta para a tela (só o endereço público).
-    @app.post("/api/pump/graduando/carteira-real")
-    async def graduando_carteira_real(body: dict, pf=Depends(admin_engine)):
-        value = str((body or {}).get("value") or "").strip()
-        if not value or len(value) > 400:
-            return {"error": "cole a chave privada da carteira só do Graduando"}
-        return await hub.gr_real_key(pf, value)
 
-    @app.post("/api/pump/graduando/carteira-real/remover")
-    async def graduando_carteira_real_remover(pf=Depends(admin_engine)):
-        return await hub.gr_real_key_del(pf)
 
-    @app.post("/api/pump/graduando/vender-real")
-    async def graduando_vender_real(body: dict, pf=Depends(admin_engine)):
-        try:
-            pid = int((body or {}).get("id"))
-        except (TypeError, ValueError):
-            return {"error": "compra inválida"}
-        return await hub.gr_real_sell(pf, pid)
 
-    @app.post("/api/pump/graduando/zerar")
-    async def graduando_zerar(pf=Depends(admin_engine)):
-        return await hub.gr_reset(pf.user_id, pf)
 
     # 0.32.373 (pedido do dono): BOOST da migração (app/boostmig.py)
     @app.get("/api/pump/boost-migracao")
@@ -1616,67 +985,15 @@ def create_app(hub, auth, cfg) -> FastAPI:
         await audit(hub.db, u["id"], "BOOST: " + ("tirou DEV da lista scam" if ac == "unscam" else "apagou histórico do DEV"), cr)
         return {"ok": True, **hub.bm_state(await hub.engine(u["id"]), u["id"])}
 
-    @app.get("/api/pump/jev-trade")
-    async def jev_trade(horas: float = 24, pf=Depends(admin_engine)):
-        """0.32.87: aba Jev Trade. Simulação: o Jev decide entrada e saída nos tokens novos com 40+ detentores. Nunca compra."""
-        return hub.jt_state(pf, 0 if horas <= 0 else max(1.0, min(24 * 7, horas)))
 
-    @app.get("/api/pump/jev-trade/{mint}")
-    async def jev_trade_token(mint: str, pf=Depends(admin_engine)):
-        it = hub.jt.items.get(mint)
-        if it is None:
-            raise HTTPException(404, "token não acompanhado")
-        return it
 
-    @app.post("/api/pump/jev/passado")
-    async def jev_past(body: dict, pf=Depends(admin_engine)):
-        """0.32.84: liga/desliga o estudo do passado (o Jev analisa os casos guardados desde o início). Nunca compra."""
-        on = bool((body or {}).get("on"))
-        r = hub.jev_bt_set(on)
-        if r.get("ok"):
-            await audit(hub.db, pf.user_id, "jev: estudo do passado " + ("ligado" if on else "desligado"))
-        return r
 
-    @app.get("/api/pump/copy-equal/reports")
-    async def copy_equal_reports(real: int = 0, pf=Depends(admin_engine)):
-        """0.32.73: relatório do Copiar igual (6 h agora + guardados + aprendizado para a Base geral)."""
-        return hub.eq_report_state(pf, bool(real))
 
-    @app.get("/api/pump/bruxo/reports")
-    async def bruxo_reports(em: str = "", pf=Depends(admin_engine)):
-        """0.32.80: relatórios da Aba do Bruxo (30 min ao vivo, hoje, guardados e o aprendizado de 1 dia); `em` abre um guardado."""
-        if em:
-            return hub.bx_report_get(pf, em) or {"error": "relatório não encontrado"}
-        return hub.bx_report_state(pf)
 
-    @app.get("/api/pump/tab-reports")
-    async def tab_reports(real: int = 0, pf=Depends(admin_engine)):
-        """0.32.41: relatório de ganhos e perdas de cada aba (a cada 30 min), maiores ganhos/perdas com veredito e o aprendizado."""
-        return hub.tab_state(pf, bool(real))
 
-    @app.get("/api/pump/robot-log/dias")
-    async def robot_days(modulo: str, pf=Depends(admin_engine)):
-        """0.31.91: aprendizado dos logs — um resumo por dia de cada robô, sem prazo (nada é apagado)."""
-        if modulo != "explorar" and modulo not in hub.RLOG_NAMES:
-            return {"error": "robô inválido"}
-        return await hub.robot_days(pf, modulo)
 
-    @app.get("/api/pump/robot-log")
-    async def robot_log(modulo: str, horas: float = 24, pf=Depends(admin_engine)):
-        """0.31.89: log de análise de um robô (copia, base, elite) desta conta, em blocos de 5 min."""
-        if modulo not in hub.RLOG_NAMES:
-            return {"error": "robô inválido"}
-        return await hub.robot_log(pf, modulo, max(1.0, min(float(horas), 24 * 90)))
 
-    @app.get("/api/pump/explore/log")
-    async def explore_log(horas: float = 24, pf=Depends(admin_engine)):
-        """0.31.88: log de análise do Explorar (cada lista de 5 min: o que analisou, o que entrou e por que não)."""
-        return await hub.explore_log(pf, max(1.0, min(float(horas), 24 * 90)))
 
-    @app.get("/api/pump/explore/chance-alta")
-    async def explore_chance_alta(horas: float = 24, pf=Depends(admin_engine)):
-        """0.32.64: os tokens de "chance alta" do período, um por linha (modal do cartão Chance alta em Logs)."""
-        return await hub.chance_alta(pf, max(1.0, min(float(horas), 24 * 90)))
 
     @app.get("/api/pump/raiox/{mint}")
     async def raiox(mint: str, novo: int = 0, pf=Depends(admin_engine)):
@@ -1685,59 +1002,13 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "endereço inválido"}
         return await hub.xray(pf, mint, force=bool(novo))
 
-    @app.get("/api/pump/base/evolucoes")
-    async def evo_list(pf=Depends(admin_engine)):
-        """0.31.85: evoluções do cérebro (E1, E2…) com o resultado de cada uma e se a conta está congelada numa delas."""
-        return await hub.evo_list(pf)
 
-    @app.get("/api/pump/base/evolucoes/comparar")
-    async def evo_compare(a: int, b: int, pf=Depends(admin_engine)):
-        from .evolucoes import comparar, veredito
-        ra, rb = await hub.evo_report(pf, a), await hub.evo_report(pf, b)
-        if ra.get("error") or rb.get("error"):
-            return {"error": ra.get("error") or rb.get("error")}
-        return {"a": ra, "b": rb, "linhas": comparar(ra, rb), "veredito": veredito(ra, rb)}
 
-    @app.get("/api/pump/base/evolucoes/{numero}")
-    async def evo_report(numero: int, pf=Depends(admin_engine)):
-        return await hub.evo_report(pf, numero)
 
-    @app.post("/api/pump/base/evolucoes/{numero}/voltar")
-    async def evo_rollback(numero: int, pf=Depends(admin_engine)):
-        return await hub.evo_rollback(pf, numero)
 
-    @app.post("/api/pump/base/automatico")
-    async def evo_auto(pf=Depends(admin_engine)):
-        return await hub.evo_auto(pf)
 
-    @app.get("/api/pump/base-geral/sombra")
-    async def base_geral_sombra(pf=Depends(admin_engine)):
-        """0.32.117: o que o cérebro teria barrado nas outras abas. Só mede."""
-        return hub.brain_shadow()
 
-    @app.get("/api/pump/base-geral")
-    async def base_geral(pf=Depends(admin_engine)):
-        """0.31.71: o cérebro do robô — maturidade, o que aprendeu, o que está por vir, gráfico e log."""
-        st = hub.base_state(pf)
-        try:
-            st["fotos"] = list(reversed(await hub.db.select("base_snapshots", None, order="em.desc", limit=400)))
-            st["log"] = await hub.db.select("base_log", None, order="em.desc", limit=150)
-        except Exception:
-            st["fotos"], st["log"] = [], []
-        st["posicoes"] = await hub.pos_learn_state()        # 0.32.33: aprendizado das posições
-        try:
-            st["ajustes"] = await hub.db.select("auto_tune_log", None, order="em.desc", limit=40)
-            for r in st["ajustes"]:
-                r["nome"] = await hub._nome(r.pop("user_id", "") or "")
-        except Exception:
-            st["ajustes"] = []
-        return st
 
-    @app.post("/api/pump/traders/share")
-    async def traders_share(body: dict, u: dict = Depends(user)):
-        """0.31.74: compartilhar a lista de traders adicionados à mão (convite; a pessoa aceita ou não)."""
-        pf = await hub.engine(u["id"])
-        return await hub.traders_offer(pf, u, str((body or {}).get("to") or ""))
 
     @app.get("/api/pump/follow-user")
     async def follow_get(pf=Depends(admin_engine)):
@@ -1757,66 +1028,15 @@ def create_app(hub, auth, cfg) -> FastAPI:
             return {"error": "tipo inválido ou monitor parado"}
         return hub.monitor.rpc_report(tipo)
 
-    @app.get("/api/pump/copy-equal")
-    async def copy_equal_get(pf=Depends(admin_engine)):
-        """0.32.4: "Copiar igual" — carteiras do leaderboard da pump.fun coladas à mão e o resultado de cada uma."""
-        return hub.eq_status(pf)
 
-    @app.get("/api/pump/copy-equal/wallet/{wallet}")
-    async def copy_equal_wallet(wallet: str, pf=Depends(admin_engine)):
-        """0.32.70: acompanhar UMA carteira do Copiar igual (monitor, atividade, decisões, posições)."""
-        if not pf.valid_addr(wallet):
-            return {"error": "endereço inválido"}
-        return hub.eq_detail(pf, wallet)
 
-    @app.post("/api/pump/copy-equal/mode")
-    async def copy_equal_mode(body: dict, pf=Depends(admin_engine)):
-        """0.32.65: botão Copiar de cada carteira do Copiar igual (sim = só fictícia, both = fictícia e REAL, off = parar)."""
-        return await hub.eq_mode_set(pf, (body or {}).get("wallet"), str((body or {}).get("mode") or ""))
 
-    @app.post("/api/pump/copy-equal")
-    async def copy_equal_post(body: dict, pf=Depends(admin_engine)):
-        ws = (body or {}).get("wallets")
-        if isinstance(ws, str):
-            ws = __import__("re").split(r"[\s,;]+", ws)
-        return await hub.eq_set(pf, ws if isinstance(ws, list) else [])
 
-    @app.get("/api/pump/versions")
-    async def pump_versions(real: int = 0, pf=Depends(admin_engine)):
-        """Resultado por versão (0.31.50): quanto ganhou/perdeu em cada versão e se ajudou ou piorou."""
-        from .versions_report import build, load
-        return build(pf.trades(100000), load(), real=bool(real))
 
-    @app.get("/api/pump/versions/ai")
-    async def pump_versions_ai(real: int = 0, pf=Depends(admin_engine)):
-        from .versions_report import ai_text, build, load
-        return PlainTextResponse(ai_text(build(pf.trades(100000), load(), real=bool(real)), VERSION),
-                                 headers={"Content-Disposition": 'attachment; filename="resultado-por-versao-para-ia.md"'})
 
-    @app.get("/api/pump/false-gains")
-    async def false_gains(check: int = 1, pf=Depends(admin_engine)):
-        """0.32.1: revisão dos ganhos de +1.900% ou mais de todas as contas (só leitura; nada é alterado)."""
-        return await hub.false_gains(pf, check=bool(check))
 
-    @app.get("/api/pump/false-gains/ai")
-    async def false_gains_ai(pf=Depends(admin_engine)):
-        from .ganhos_falsos import ai_text
-        rep = getattr(hub, "_false_last", None) or await hub.false_gains(pf, check=False)
-        return PlainTextResponse(ai_text(rep), headers={"Content-Disposition": 'attachment; filename="revisao-ganhos-falsos.md"'})
 
-    @app.get("/api/pump/compare/{offer_id}/ai")
-    async def compare_ai(offer_id: int, u: dict = Depends(admin_only)):
-        from .compare import ai_text
-        r = await hub.compare_one(u["id"], offer_id)
-        return r if r.get("error") else {"texto": ai_text(r, r.get("parte") or "")}
 
-    @app.post("/api/pump/compare/{offer_id}/save")
-    async def compare_save(offer_id: int, u: dict = Depends(admin_only)):
-        try:
-            return await hub.compare_save(u["id"], offer_id)
-        except Exception as e:
-            log.warning("salvar comparação: %s", str(e)[:120])
-            return {"error": "não consegui salvar agora"}
 
     @app.post("/api/admin/users/{uid}/copy-config")
     async def admin_copy_config(uid: str, u: dict = Depends(admin_only)):

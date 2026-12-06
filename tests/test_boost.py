@@ -26,23 +26,3 @@ def test_parse_orders_marks_recent_boost_and_paid_items():
     assert PumpFun.parse_orders(None, now)["active"] is False
 
 
-def test_monitor_checks_rising_tokens_and_screen_shows_it(env):
-    from app.monitor import SharedMonitor
-    c, hub = env["c"], env["hub"]
-    seen = []
-
-    def handler(req: httpx.Request):
-        seen.append(req.url.path)
-        return httpx.Response(200, json=_orders(time.time()))
-    mon = SharedMonitor(hub)
-    mon.svc.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    t0 = time.time() - 400
-    hub.lab.on_create({"mint": MINT, "marketCapSol": 30.0, "symbol": "BST"}, t0)
-    hub.lab.live[MINT]["snaps"] = {"1": 60.0}
-    assert asyncio.run(mon.boost_once()) == 1 and seen == [f"/orders/v1/solana/{MINT}"]
-    assert asyncio.run(mon.boost_once()) == 0                          # não repete antes de 2 min
-    r = c.get("/api/pump/base", headers=tok(UA)).json()
-    b = r["rising"][0]["boost"]
-    assert r["rising"][0]["mint"] == MINT and b["active"] and b["paid"] == ["tokenProfile"]
-    hub.market.tokens.setdefault("Pair".ljust(44, "1"), {})["boost_active"] = 3
-    assert hub.lab.boost("Pair".ljust(44, "1"))["active"] is True

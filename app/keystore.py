@@ -47,13 +47,6 @@ SYSTEM_NAMES = {
 BNB_SYSTEM_NAMES = {"nodereal_bnb_key": "Chave da NodeReal (BNB) — histórico dos traders"}
 # 0.32.227: chave Demo da CoinGecko, só no painel do Dormant (/dormant). Mesma tabela app_secrets, criptografada.
 DORMANT_SYSTEM_NAMES = {"coingecko_key": "Chave Demo da CoinGecko (Dormant)"}
-# 0.32.587 (pedido do dono, 01/12: "carteira REAL só do Graduando, eu coloco a chave privada lá"): carteira Solana separada da do
-# bot (wallet_private_key, a que o BOOST usa). Mesmo cofre (user_secrets, criptografada por usuário), mas fora da lista acima: só
-# aparece e só é salva na tela do Graduando.
-GRADUANDO_SECRET_NAMES = {"graduando_private_key": "Chave privada da carteira REAL do Graduando"}
-# 0.32.586 (pedido do dono, 01/12: "APIs só para a tela do Graduando, sem usar as do sistema que o BOOST usa"): RPC próprio do
-# Graduando. Mesma tabela app_secrets (criptografada), mas só aparece e só é salva na tela do Graduando.
-GRADUANDO_SYSTEM_NAMES = {"graduando_rpc_url": "RPC só do Graduando (Helius etc.)"}
 SYSTEM_OWNER = "__sistema__"                        # "dono" usado na criptografia das chaves do sistema
 
 # onde cada pessoa cria a própria chave (mostrado em Configurações)
@@ -62,7 +55,6 @@ KEY_LINKS = {
     "pumpportal_api_key": "https://pumpportal.fun/trading-api/setup",
     "jupiter_api_key": "https://developers.jup.ag/portal",
     "rpc_url": "https://dashboard.helius.dev",
-    "graduando_rpc_url": "https://dashboard.helius.dev",
     "jev_api_key": "https://typesafe.ai",
     "alchemy_api_key": "https://dashboard.alchemy.com",
     "nodereal_bnb_key": "https://nodereal.io/meganode",

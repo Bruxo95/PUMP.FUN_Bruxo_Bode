@@ -15,4 +15,4 @@ def test_descartar_existe_e_nao_salva_configuracao():
 
 def test_comparar_so_no_botao_e_aviso_so_com_mudanca():
     assert "Comparar configurações" in JS and "!r.aviso" in JS
-    assert JS.count('escopo: "') >= 3                                        # BOOST, geral e chaves
+    assert JS.count('escopo: "') >= 2                                        # BOOST e geral (0.32.591: a de chaves era do Usar ou descartar)

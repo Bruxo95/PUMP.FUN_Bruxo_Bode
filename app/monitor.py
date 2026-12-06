@@ -21,7 +21,7 @@ import time
 from collections import deque
 
 from . import consultas, stkeys
-from .pumpfun import PUMP_PROGRAMS, PumpFun, now_iso
+from .pumpfun import PumpFun, now_iso
 from .settings import PumpSettings
 from .solana_wallet import UserWallet
 
@@ -80,68 +80,21 @@ class SharedMonitor:
             out |= set(e.followed)
         return out
 
-    def watch_set(self) -> set:
-        """Carteiras assinadas no WebSocket: copiadas por alguém + carteiras em estudo + top 20 do leaderboard (status online).
-        Limitado a 100 carteiras para evitar ultrapassar o limite de subscrições do RPC WebSocket."""
-        out = self.union_followed()
-        if consultas.on("pump_q_estudo"):                    # 0.32.379: Configurações → Consultas do servidor
-            for e in self.engines():
-                out |= set(getattr(e, "study", []) or [])      # carteiras em estudo (0.14.0)
-        lb_wallets = set()
-        for e in self.engines() if consultas.on("pump_q_top") else []:
-            lb_wallets |= {r["wallet"] for r in e.leaderboard[:20] if r.get("wallet")}
-        # Adiciona carteiras do leaderboard até atingir o limite máximo de 100
-        for w in sorted(lb_wallets):
-            if len(out) >= 100:
-                break
-            out.add(w)
-        return out
 
     # ------------------------------------------------------------------ entrega de um evento a todos
     PP_FRESH_S = 120
 
-    def pp_wanted(self) -> set:
-        """0.32.18: carteiras copiadas por alguém, se algum admin ligou pump_pp_copy e existe a chave PumpPortal do sistema."""
-        if not self.hub.system_keys.get("pumpportal_api_key"):
-            return set()
-        if not any(getattr(e.cfg, "pump_pp_copy", False) and getattr(e, "role", None) == "admin" for e in self.engines()):
-            return set()
-        out = set(self.union_followed())
-        # 0.32.58 (dono: "entrar no começo, ser o primeiro"): os Maiores traders também chegam pela PumpPortal (sem o atraso do
-        # RPC) quando alguém ligou a Aba do Bruxo, que entra junto com eles
-        if any(getattr(e.cfg, "pump_bx_on", False) for e in self.engines()) and consultas.on("pump_q_elite"):
-            out |= set(self.hub.elite.wallets())
-        return out
 
-    def _seen_sig(self, sig) -> bool:
-        """True se esta transação já foi entregue aos motores (pela PumpPortal ou pelo RPC)."""
-        if not sig:
-            return False
-        if sig in self._done_set:
-            return True
-        if len(self._done_sigs) == self._done_sigs.maxlen:
-            self._done_set.discard(self._done_sigs[0])
-        self._done_sigs.append(sig)
-        self._done_set.add(sig)
-        return False
 
     def dispatch(self, ev: dict, t: float | None = None, only: list | None = None) -> None:
         """Parte pública do evento UMA vez; depois cada motor reage (cópia de quem segue + stops de quem tem
         posição no token)."""
         t = t or time.time()
-        lab = getattr(self.hub, "lab", None)
-        if lab is not None and ev.get("txType") == "create":
-            lab.on_create(ev, t)                                  # base própria da pump.fun (0.21.0)
         if ev.get("txType") == "create" and hasattr(self.hub, "bm_on_create"):
             try:
                 self.hub.bm_on_create(ev, t)                      # 0.32.432: token novo vira candidato do BOOST
             except Exception as e_:
                 log.warning("boost: token novo não registrado: %s", str(e_)[:120])
-        if ev.get("txType") == "create" and hasattr(self.hub, "gr_on_create"):
-            try:
-                self.hub.gr_on_create(ev, t)                      # 0.32.583: token novo entra no Graduando (curva)
-            except Exception as e_:
-                log.warning("graduando: token novo não registrado: %s", str(e_)[:120])
         info = self.svc.ingest(ev, t)
         if not info:
             return
@@ -152,173 +105,13 @@ class SharedMonitor:
             except Exception as ex:
                 log.warning("cópia (%s…): %s", getattr(e, "user_id", "?")[:8], str(ex)[:160])
 
-    # ------------------------------------------------------------------ WebSocket da Solana (grátis)
-    async def rpc_run(self) -> None:
-        import websockets
-        backoff = 2.0
-        if self._tx_q is None:
-            self._tx_q = asyncio.Queue(maxsize=600)     # 0.32.8: fila curta (com 4000 tudo ficava velho antes de ser lido)
-        if self._tx_hi is None:
-            self._tx_hi = asyncio.Queue(maxsize=2000)
-        st = self.market.rpc_status
-        while True:
-            if not self.hub.cfg.defaults.get("pump_enabled", True):
-                st.update(ws=False, error="desligado no servidor (PUMP_ENABLED)")
-                await asyncio.sleep(5)
-                continue
-            try:
-                sys_rpc = self.hub.system_keys.get("rpc_url") or ""
-                if sys_rpc:
-                    url = sys_rpc.replace("https://", "wss://").replace("http://", "ws://")
-                else:
-                    url = str(self.hub.cfg.defaults.get("pump_rpc_ws") or "wss://api.mainnet-beta.solana.com")
-                from .apiusage import classify as _cls
-                prov = _cls(url.split("//")[-1].split("/")[0].split("?")[0].split(":")[0]) or "RPC da Solana"
-                # 0.32.223 (pedido do dono): o Status do sistema diz qual RPC está em uso e onde se troca (sem mostrar a chave)
-                st.update(prov=prov, fonte="chave do sistema (Administração → Chaves do sistema)" if sys_rpc else "variável do servidor (Portainer)")
-                async with websockets.connect(url, open_timeout=15, ping_interval=20, max_size=2 ** 22) as ws:
-                    connected_time = time.time()
-                    if st.get("connected_at"):          # 0.32.3 (Bruxo): quantas vezes a conexão caiu e voltou
-                        st["reconnects"] = st.get("reconnects", 0) + 1
-                    st.update(ws=True, connected_at=now_iso(), error=None)
-                    log.info("Monitor compartilhado conectado à Solana")
-                    self._subs, pending, nid = {}, {}, 100
-                    while True:
-                        # 0.32.236 (dono: "troquei as chaves e ainda não lê"): RPC do sistema trocado = reconecta com o novo
-                        if (self.hub.system_keys.get("rpc_url") or "") != sys_rpc:
-                            log.info("Monitor compartilhado: RPC do sistema trocado, reconectando")
-                            st.update(ws=False, error="reconectando com o RPC novo")
-                            break
-                        # Reset do backoff se a conexão permaneceu estável por mais de 30s
-                        if time.time() - connected_time > 30.0:
-                            backoff = 2.0
-
-                        want = self.watch_set()
-                        have = set(self._subs.values()) | set(pending.values())
-                        for w in sorted(want - have):
-                            nid += 1
-                            pending[nid] = w
-                            await ws.send(json.dumps({"jsonrpc": "2.0", "id": nid, "method": "logsSubscribe",
-                                                      "params": [{"mentions": [w]}, {"commitment": "confirmed"}]}))
-                            self._use(prov, "WebSocket: pedidos enviados")
-                            await asyncio.sleep(0.05)  # Throttle subscrições para evitar rate limit (1013)
-                        for sid, w in list(self._subs.items()):
-                            if w not in want:
-                                nid += 1
-                                del self._subs[sid]
-                                await ws.send(json.dumps({"jsonrpc": "2.0", "id": nid, "method": "logsUnsubscribe",
-                                                          "params": [sid]}))
-                                await asyncio.sleep(0.05)
-                        st["subs"] = len(self._subs)
-                        try:
-                            raw = await asyncio.wait_for(ws.recv(), 2.0)
-                        except asyncio.TimeoutError:
-                            continue
-                        self._use(prov, "WebSocket: mensagens recebidas")
-                        try:
-                            msg = json.loads(raw)
-                        except ValueError:
-                            continue
-                        if "id" in msg and msg.get("id") in pending:
-                            w = pending.pop(msg["id"])
-                            if "result" in msg:
-                                self._subs[msg["result"]] = w
-                            else:
-                                st["error"] = str(msg.get("error"))[:120]
-                            continue
-                        if msg.get("method") == "logsNotification":
-                            self.on_notification(msg)
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                st.update(ws=False, error=f"{type(e).__name__}: {str(e)[:120]}")
-                log.warning("Monitor compartilhado caiu (%s) — reconectando em %.0f s", str(e)[:100], backoff)
-                await asyncio.sleep(backoff)
-                backoff = min(60.0, backoff * 2)
 
     def _use(self, api: str, tipo: str) -> None:
         us = getattr(self.hub, "usage", None)
         if us is not None:
             us.ws(api, tipo)
 
-    def on_notification(self, msg: dict) -> None:
-        """Atualiza atividade e lê trades de carteiras copiadas ou em estudo."""
-        st = self.market.rpc_status
-        prm = msg.get("params") or {}
-        w = self._subs.get(prm.get("subscription"))
-        val = ((prm.get("result") or {}).get("value")) or {}
-        sig = val.get("signature")
-        st["notifs"] += 1
-        seen_key = (w, sig)
-        if not w or not sig or seen_key in self._seen:
-            return
-        self._seen.append(seen_key)
-        act = self.market.activity.setdefault(w, {"last": None, "n": deque(maxlen=600), "pump": 0, "pump_last": None,
-                                                   "other": 0, "pn": deque(maxlen=600)})
-        now = time.time()
-        act["last"] = now
-        act["n"].append(now)
-        fol = self.followers(w)
-        studied = consultas.on("pump_q_estudo") and any(w in (getattr(e, "study", []) or []) for e in self.engines())
-        # 0.31.95: os Maiores traders também são lidos (antes só eram "vistos" se ninguém os copiava, e por isso não
-        # viravam sinal nem call). Ler não autoriza copiar: a cópia continua só para quem é seguido.
-        el = getattr(getattr(self.hub, "elite", None), "wallets", None)
-        studied = studied or bool(el and consultas.on("pump_q_elite") and w in el())
-        was_bot = act.get("bot_until", 0) > now
-        is_bot = self.svc._is_bot(w, now)
-        if is_bot:
-            if not was_bot:
-                for e in self.engines():               # refaz a lista de copiados de todos já
-                    e._rank_at = 0
-                    if e in fol:
-                        e._emit(f"Pump.fun: {w[:4]}…{w[-4:]} parece robô ({act.get('bot_reason')}) — fora da cópia por 1 h")
-            if not studied or not fol:
-                # 0.32.8: robô que ninguém copia não é lido (só gastava a cota do RPC). Copiado continua sendo lido.
-                if studied:
-                    st["skipped_bot"] = st.get("skipped_bot", 0) + 1
-                return
-        else:
-            self._fill_slot(w)
-        if val.get("err"):
-            return
-        logs = " ".join(val.get("logs") or [])
-        is_pump = any(pid in logs for pid in PUMP_PROGRAMS)
-        if is_pump:
-            act["pump"] += 1
-            act["pump_last"] = now
-            act.setdefault("pn", deque(maxlen=600)).append(now)
-        else:
-            act["other"] += 1
-        if not fol and not studied:
-            return                                     # só observando (status online do top)
-        # 0.32.18: chega pronta pela PumpPortal; não gasta o RPC. 0.32.105: só pula se ela entregou trade há pouco. Em 31/10 havia
-        # 60 carteiras assinadas, 0 trades recebidos e 273 leituras puladas: sem entrega, essas cópias se perdiam. O mesmo trade
-        # nunca é copiado duas vezes (_seen_sig), então na dúvida lê pelo RPC.
-        if is_pump and w in self._pp_subs and now - float(self.market.status.get("acct_last") or 0) < self.PP_FRESH_S:
-            st["pp_skip"] = st.get("pp_skip", 0) + 1
-            return
-        if not is_pump and not studied and not any(getattr(e.cfg, "pump_copy_other", True) for e in fol):
-            return
-        if not fol:
-            # 0.32.8: carteira que ninguém copia (estudo / Maiores traders) lê no máximo LOW_PER_MIN transações por minuto.
-            # Em 28/10 uma só carteira de estudo (8ekC…CDiF) ocupava quase todas as leituras e o RPC público devolvia 429.
-            lim = self._low_lim.setdefault(w, deque(maxlen=self.LOW_PER_MIN))
-            if len(lim) >= self.LOW_PER_MIN and now - lim[0] < 60:
-                st["limited"] = st.get("limited", 0) + 1
-                return
-            lim.append(now)
-        q = self._tx_hi if (fol and self._tx_hi is not None) else self._tx_q
-        try:
-            q.put_nowait((w, sig, now))
-            st["queued"] = st.get("queued", 0) + 1     # 0.32.3: avisos que foram para leitura (funil do status)
-            if q is self._tx_hi:
-                st["queued_hi"] = st.get("queued_hi", 0) + 1
-        except asyncio.QueueFull:
-            st["dropped"] = st.get("dropped", 0) + 1
 
-    def _rpc_note(self, kind: str, w: str, sig: str, t0: float, cop: bool, why: str, extra: str = "", mint=None) -> None:
-        self.rpc_log[kind].append({"t": time.time(), "aviso_t": t0, "wallet": w, "sig": sig, "copiada": cop,
-                                   "motivo": why, "extra": extra, "mint": mint})
 
     def rpc_report(self, kind: str) -> dict:
         """0.32.7: o que abrir ao clicar numa linha do funil do status (últimas 300 de cada tipo, só memória)."""
@@ -342,116 +135,9 @@ class SharedMonitor:
                 "motivos_falha_total": sorted(({"motivo": k, "n": n} for k, n in self.rpc_why.items()), key=lambda x: -x["n"]),
                 "fila": {"copiadas": self._tx_hi.qsize() if self._tx_hi else 0, "outras": self._tx_q.qsize() if self._tx_q else 0}}
 
-    async def tx_worker(self, hi: bool = False) -> None:
-        while (self._tx_hi if hi else self._tx_q) is None:
-            await asyncio.sleep(0.5)
-        while True:
-            w, sig, t0 = await (self._tx_hi if hi else self._tx_q).get()
-            try:
-                await self.handle_tx(w, sig, t0)
-            except Exception as e:
-                self.market.rpc_status["tx_errors"] += 1
-                log.warning("transação %s: %s", sig[:12], str(e)[:160])
 
-    async def handle_tx(self, w: str, sig: str, t0: float, tx: dict | None = None) -> None:
-        st, svc = self.market.rpc_status, self.svc
-        cop = bool(self.followers(w))
-        if time.time() - t0 > (120 if cop else 60):     # atrasou demais (0.32.8: 60 s para quem não é copiado)
-            st["stale"] = st.get("stale", 0) + 1
-            if cop:
-                st["stale_hi"] = st.get("stale_hi", 0) + 1
-            self._rpc_note("atrasado", w, sig, t0, cop, f"{time.time() - t0:.0f} s na fila")
-            return
-        t1, why = time.time(), []
-        tx = tx or await svc._get_tx(sig, why, low=not cop)
-        if not tx:
-            st["tx_errors"] += 1
-            for x in set(why) or {"sem motivo"}:
-                self.rpc_why[x] = self.rpc_why.get(x, 0) + 1
-            self._rpc_note("falha", w, sig, t0, cop, " · ".join(dict.fromkeys(why)) or "sem motivo",
-                           f"{time.time() - t1:.1f} s tentando, {len(why)} tentativas")
-            return
-        ev = svc.parse_trade(tx, w, self.market.sol_usd)
-        if ev and self._seen_sig(f"{w}:{sig}"):
-            st["dup"] = st.get("dup", 0) + 1            # 0.32.18: já veio pela PumpPortal
-            return
-        await self.handle_ev(w, sig, t0, ev, cop)
 
-    async def _bruxo(self, w: str, ev: dict) -> None:
-        from .apiusage import ORIGIN
-        ORIGIN.set("Aba do Bruxo")                       # 0.32.188: gasto por aba
-        try:
-            await self.hub.bruxo_on_trade(w, ev)
-        except Exception as e:
-            log.warning("aba do bruxo: %s", str(e)[:120])
 
-    async def handle_ev(self, w: str, sig: str, t0: float, ev: dict | None, cop: bool, via: str = "RPC") -> None:
-        """Trade já decodificado (do RPC ou da PumpPortal, 0.32.18): estudo, maiores traders, calls e cópia."""
-        st, svc = self.market.rpc_status, self.svc
-        if ev and consultas.on("pump_q_estudo") and any(w in (getattr(e, "study", []) or []) for e in self.engines()):
-            self.hub.record_trade(w, ev)                        # carteiras em estudo: guarda no banco
-        if ev and consultas.on("pump_q_elite") and w in self.hub.elite.wallets():
-            self.elite_event(w, ev)                             # maiores traders (0.31.2)
-        if not ev:
-            st["not_trade"] = st.get("not_trade", 0) + 1     # transação lida, mas não era compra/venda de token
-            self._rpc_note("nao_trade", w, sig, t0, cop, "não mexeu em token contra SOL")
-            return
-        self._rpc_note("trade", w, sig, t0, cop, f"{ev.get('txType')} {float(ev.get('solAmount') or 0):.3f} SOL",
-                       f"{'pela PumpPortal' if via == 'PumpPortal' else 'lido'} {time.time() - t0:.1f} s depois do aviso",
-                       mint=ev.get("mint"))
-        st["parsed"] += 1
-        st["last_event"] = time.time()
-        try:
-            if hasattr(self.hub, "calls_on_trade"):
-                self.hub.calls_on_trade(w, ev)                  # 0.31.94: toda compra acompanhada vira uma call
-        except Exception as e:
-            log.warning("calls quentes: %s", str(e)[:120])
-        if hasattr(self.hub, "bruxo_on_trade"):
-            # 0.32.41: Aba do Bruxo (top trader em moeda nova); em tarefa própria para a consulta dos detentores não atrasar a cópia
-            asyncio.create_task(self._bruxo(w, dict(ev)))
-        # Observar não autoriza copiar. Robôs seguem bloqueados mesmo que estejam no estudo.
-        if not self.followers(w) or (self.market.activity.get(w) or {}).get("bot_until", 0) > time.time():
-            return
-        mint = ev["mint"]
-        tk0 = self.market.tokens.get(mint) or {}
-        if not tk0.get("symbol") or tk0.get("liq_usd") is None or time.time() - (tk0.get("last_t") or 0) > 30:
-            await svc._fetch_prices([mint])
-        # 0.32.50: filtro contra despejo — lê os maiores detentores antes de decidir (só se alguém que segue ligou o filtro)
-        tkd = self.market.tokens.get(mint) or {}
-        if ev.get("txType") == "buy" and svc.is_pump(mint) and time.time() - float(tkd.get("top10_t") or 0) > 120 \
-                and any(getattr(e.cfg, "pump_dump_on", False) for e in self.followers(w)):
-            try:
-                await asyncio.wait_for(svc.holders_check(mint), timeout=3)
-            except Exception:
-                pass
-        fol = self.followers(w)
-        targets = None                                  # None = todos os motores (stops de quem tem o token)
-        if not svc.is_pump(mint):
-            ok = [e for e in fol if e._other_block(mint) is None]
-            if not ok:
-                st["ignored"] = st.get("ignored", 0) + 1
-                ig = st.setdefault("ignored_by", {})
-                ig[w] = ig.get(w, 0) + 1
-                return
-            ev["marketCapSol"] = (self.market.tokens.get(mint) or {}).get("mcap_sol")
-            ev["other"] = True
-            oc = st.setdefault("other_by", {})
-            oc[w] = oc.get(w, 0) + 1
-            blocked = set(fol) - set(ok)
-            targets = [e for e in self.engines() if e not in blocked]
-        if ev["txType"] == "buy" and fol:
-            tk1 = self.market.tokens.get(mint) or {}
-            if time.time() - (tk1.get("vol_t") or 0) > 20:
-                await svc._fetch_prices([mint], set_price=not svc.is_pump(mint))
-            try:
-                await svc.holders_check(mint)
-                if any(getattr(e.cfg, "pump_risk_check", True) for e in fol):
-                    # chave de quem segue (própria) ou a do sistema; uma consulta por token serve para todos
-                    key = self.hub.st_pick([e.lb_key() for e in fol if e.lb_key_own()])
-                    await svc.risk_check(mint, key)
-            except Exception:
-                pass
-        self.dispatch(ev, only=targets)
 
     # ------------------------------------------------------------------ PumpPortal (tokens novos, grátis)
     # ------------------------------------------------------------------ 0.32.389: migrações direto da blockchain
@@ -707,9 +393,6 @@ class SharedMonitor:
                     sync_at = 0.0
                     last_new = time.time()                    # 0.32.388: último token novo/migração recebido
                     while True:
-                        if time.time() - sync_at > 10:
-                            sync_at = time.time()
-                            await self._pp_sync(ws)
                         # 0.32.390: com a reserva da blockchain ligada, a PumpPortal é tentada de novo só a cada 10 min
                         if time.time() - last_new > (self.PP_DOWN_RETRY_S if st.get("mig_reserva") else self.PP_SILENT_S):
                             # 0.32.388: em 20/11 a conexão ficou aberta (respondendo ao ping) mas parou de mandar tokens novos e
@@ -744,11 +427,7 @@ class SharedMonitor:
                             continue
                         if not isinstance(ev, dict) or not ev.get("txType"):
                             continue
-                        w = ev.get("traderPublicKey")
-                        if ev.get("txType") in ("buy", "sell") and w in self._pp_subs:
-                            self._pp_trade(w, ev)
-                        else:
-                            self.dispatch(ev)
+                        self.dispatch(ev)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -770,36 +449,7 @@ class SharedMonitor:
                 await asyncio.sleep(backoff)
                 backoff = min(60.0, backoff * 2)
 
-    async def _pp_sync(self, ws) -> None:
-        """0.32.18: mantém a assinatura subscribeAccountTrade igual às carteiras copiadas (até 5.000 por mensagem, FAQ)."""
-        want = self.pp_wanted()
-        add, rem = sorted(want - self._pp_subs), sorted(self._pp_subs - want)
-        for i in range(0, len(rem), 500):
-            await ws.send(json.dumps({"method": "unsubscribeAccountTrade", "keys": rem[i:i + 500]}))
-        for i in range(0, len(add), 500):
-            await ws.send(json.dumps({"method": "subscribeAccountTrade", "keys": add[i:i + 500]}))
-        self._pp_subs = set(want)
-        self.market.status["acct_subs"] = len(want)
 
-    def _pp_trade(self, w: str, ev: dict) -> None:
-        """Trade de carteira copiada vindo pronto da PumpPortal: mesma rota do RPC, sem ler a transação."""
-        stt = self.market.status
-        stt["acct_trades"] = stt.get("acct_trades", 0) + 1
-        stt["acct_last"] = time.time()
-        sig = ev.get("signature")
-        if self._seen_sig(f"{w}:{sig}"):                  # por carteira: 2 copiadas na mesma transação contam as duas
-            stt["acct_dup"] = stt.get("acct_dup", 0) + 1
-            return
-        ev = dict(ev)
-        try:                                                # mesmo formato que o motor já lê (on_message original)
-            ev["solAmount"], ev["tokenAmount"] = float(ev.get("solAmount") or 0), float(ev.get("tokenAmount") or 0)
-        except (TypeError, ValueError):
-            return
-        now = time.time()
-        task = asyncio.get_event_loop().create_task(self.handle_ev(w, sig, now, ev, bool(self.followers(w)), via="PumpPortal"))
-        pend = self.__dict__.setdefault("_pp_tasks", set())    # referência forte até terminar
-        pend.add(task)
-        task.add_done_callback(pend.discard)
 
     # ------------------------------------------------------------------ preços
     def ghost_mints(self) -> set:
@@ -877,18 +527,6 @@ class SharedMonitor:
                 for msg in e._check_stops(m, time.time()):
                     e._emit(msg)
 
-    async def lab_once(self) -> int:
-        """Fotos da base da pump.fun: market cap dos tokens novos aos 1, 5, 15 e 60 min (curva on-chain, em lotes)."""
-        lab = getattr(self.hub, "lab", None)
-        if lab is None:
-            return 0
-        now = time.time()
-        due = lab.due(now)[:300]
-        for i in range(0, len(due), 100):
-            chunk = due[i:i + 100]
-            await self.svc._curve_prices(chunk)
-            lab.observe(now, chunk)
-        return len(due)
 
     async def boost_once(self) -> int:
         """Boost pago na DexScreener (0.24.0): tokens de "Subindo agora" e os que alguém segura, no máx. 20 por minuto
@@ -906,149 +544,10 @@ class SharedMonitor:
             n += 1
         return n
 
-    async def explore_once(self) -> bool:
-        ex = getattr(self.hub, "explore", None)
-        if ex is None:
-            return False
-        # 0.32.238 (dono: "só o Top traders ligado e gasta muito"): a lista do Explorar (1 consulta da Solana Tracker a
-        # cada 5 min, ~290/dia) só é buscada se algum ADMIN (a compra do Explorar é só de admin) a tem ligada ou se alguém
-        # abriu a tela do Explorar nos últimos 30 min.
-        if not (any(getattr(e, "role", "") == "admin" and getattr(e.cfg, "pump_ex_auto_on", False) for e in self.engines())
-                or time.time() - float(getattr(self.hub, "explore_seen", 0) or 0) < 1800):
-            ex.error = ex.error or None
-            return False
-        key = self.hub.st_pick()
-        if not key:
-            ex.error = "sem chave da Solana Tracker (Configurações → Chaves, ou a chave do sistema em Administração)"
-            return False
-        try:
-            data = await self.svc.fetch_explore(key)
-        except Exception as e:
-            from .logsafe import redact
-            ex.error = redact(str(e)[:160])
-            return False
-        ex.update(data or {})
-        return True
 
-    async def explore_loop(self) -> None:
-        from .explore import EVERY_S
-        while True:
-            if not consultas.on("pump_q_explorar"):           # 0.32.379: desligado em Configurações → Consultas
-                await asyncio.sleep(30)
-                continue
-            try:
-                await self.explore_once()
-            except Exception as e:
-                log.warning("explorar: %s", str(e)[:160])
-            try:
-                # 0.31.77: pools de cada token das listas (DexScreener grátis, 30 por consulta; ~3 consultas a cada 5 min)
-                ex = getattr(self.hub, "explore", None)
-                if ex is not None and not ex.error:
-                    mints = list(dict.fromkeys(x["mint"] for c in ("graduating", "graduated") for x in (ex.lists.get(c) or [])[:45]))
-                    if mints:
-                        await self.svc._fetch_prices(mints, set_price=False)
-            except Exception as e:
-                log.warning("explorar (pools): %s", str(e)[:160])
-            await asyncio.sleep(EVERY_S)
 
-    async def explore_auto_once(self, now: float | None = None) -> int:
-        """Entrada nova só com lista atual, conta admin ativa e cotação recente. Nunca usa cache do Explorar vencido."""
-        from .explore import EVERY_S
-        fixed_now = now
-        now = time.time() if now is None else now
-        ex = getattr(self.hub, "explore", None)
-        if ex is None or ex.error or not ex.at or not 0 <= now - ex.at <= EVERY_S:
-            return 0
-        source_at = ex.at
-        candidates = [e for e in self.engines() if getattr(e, "role", "user") == "admin"
-                      and getattr(e.cfg, "pump_ex_auto_on", False)]
-        if not candidates:
-            return 0
-        lists = {}
-        wanted = set()
-        for engine in candidates:
-            snap = ex.snapshot(self.market.blacklist, self.market.creator_stats, engine.boost_info, now)
-            lists[engine.user_id] = snap["lists"]
-            for row in snap["lists"].get("graduating", []):
-                if engine.explore_entry_reason(row) or engine.auto_guard(row["mint"], now):
-                    continue
-                wanted.add(row["mint"])
-                token = self.market.tokens.setdefault(row["mint"], {})
-                for key in ("symbol", "creator"):
-                    if row.get(key) and not token.get(key):
-                        token[key] = row[key]
-        missing = [mint for mint in wanted if not (self.market.tokens.get(mint) or {}).get("price")
-                   or now - float((self.market.tokens.get(mint) or {}).get("last_t") or 0) > 30]
-        for offset in range(0, len(missing), 100):
-            chunk = missing[offset:offset + 100]
-            try:
-                await self.svc._curve_prices(chunk, public_first=True)
-                fallback = [mint for mint in chunk if not (self.market.tokens.get(mint) or {}).get("price")
-                            or time.time() - float((self.market.tokens.get(mint) or {}).get("last_t") or 0) > 30]
-                if fallback:
-                    await self.svc._fetch_prices(fallback)
-            except Exception as exc:
-                log.warning("Preço da automática do Explorar indisponível: %s", type(exc).__name__)
-        count = 0
-        for engine in candidates:
-            # Conferir depois dos awaits de preço: demissão de admin/bloqueio não pode liberar uma compra atrasada.
-            try:
-                profiles = await self.hub.db.select("profiles", {"user_id": engine.user_id}, columns="role,bloqueado")
-                profile = profiles[0] if profiles else {}
-                engine.role = profile.get("role") or "user"
-                self.hub.check_active(engine.user_id, engine)
-                if engine.role != "admin" or profile.get("bloqueado"):
-                    engine.cfg.pump_ex_auto_on = False
-                    continue
-                stamp = time.time() if fixed_now is None else fixed_now
-                if ex.error or ex.at != source_at or not 0 <= stamp - source_at <= EVERY_S:
-                    continue
-                fresh = [row for row in lists[engine.user_id].get("graduating", [])
-                         if (tk := self.market.tokens.get(row["mint"]) or {}).get("price")
-                         and 0 <= stamp - float(tk.get("last_t") or 0) <= 30]
-                count += len(engine.explore_auto_check({"graduating": fresh}, stamp))
-                # 0.31.88: log de análise do ciclo (salvo no banco quando muda)
-                rec = engine.explore_cycle_note(source_at, len(lists[engine.user_id].get("graduating", [])), len(fresh), stamp)
-                if rec is not None and hasattr(self.hub, "explore_cycle_save"):
-                    await self.hub.explore_cycle_save(engine, rec)
-            except Exception as exc:
-                log.warning("Automática do Explorar não executada (%s…): %s", engine.user_id[:8], type(exc).__name__)
-        return count
 
-    async def fresh_once(self, limit: int = 4) -> int:
-        """Carteiras novas (0.31.0) dos tokens que podem virar entrada: "Subindo agora" da Base e listas do Explorar sem
-        veredito lixo. No máx. `limit` tokens por volta (cada um custa ~22 consultas no RPC público).
-        0.32.238 (dono: "só o Top traders ligado e gasta muito"): só roda se alguma conta usa a checagem numa compra
-        automática ligada (Base ou Explorar)."""
-        if not any(getattr(e, "role", "") == "admin" and getattr(e.cfg, "pump_ar_fresh_on", False)
-                   and (getattr(e.cfg, "pump_auto_on", False) or getattr(e.cfg, "pump_ex_auto_on", False)) for e in self.engines()):
-            return 0
-        want = []
-        lab = getattr(self.hub, "lab", None)
-        if lab is not None:
-            want += [x["mint"] for x in lab.rising(time.time()) if (x.get("pred") or {}).get("verdict") not in ("lixo", "suspeito")]
-        ex = getattr(self.hub, "explore", None)
-        if ex is not None:
-            for cat in ("graduating", "latest"):
-                want += [x["mint"] for x in (ex.lists.get(cat) or [])[:20]]
-        now, n = time.time(), 0
-        for m in dict.fromkeys(want):
-            if n >= limit:
-                break
-            if now - float(((self.market.tokens.get(m) or {}).get("fresh") or {}).get("t") or 0) < 180:
-                continue
-            await self.svc.fresh_check(m, now)
-            n += 1
-        return n
 
-    async def fresh_loop(self) -> None:
-        while True:
-            try:
-                if consultas.on("pump_q_explorar"):
-                    await self.fresh_once()
-            except Exception as e:
-                log.warning("carteiras novas: %s", str(e)[:160])
-            await asyncio.sleep(30)
 
     async def elite_info_once(self, limit: int = 3) -> int:
         """Saldo (SOL + USDC/USDT) e idade das carteiras dos maiores traders (0.31.3), poucas por volta (RPC grátis)."""
@@ -1113,78 +612,12 @@ class SharedMonitor:
                     self.market.wallet_usd[w] = v
         return n
 
-    def auto_once(self) -> int:
-        """Compra automática da Base (0.27.0) de cada usuário que ligou: mesma lista "Subindo agora" da tela."""
-        lab = getattr(self.hub, "lab", None)
-        if lab is None:
-            return 0
-        engines = [e for e in self.engines() if getattr(e.cfg, "pump_auto_on", False)]
-        if not engines:
-            return 0
-        rising, n = lab.rising(time.time()), 0
-        for e in engines:
-            try:
-                n += len(e.auto_check(rising))
-            except Exception as ex:
-                log.warning("compra automática (%s…): %s", getattr(e, "user_id", "?")[:8], str(ex)[:160])
-        return n
 
     ELITE = {"min_wallets": 2, "window_min": 10, "big_sol": 5.0, "top": 15}
 
-    def elite_names(self) -> list[str]:
-        return self.hub.elite.refresh_names([e.leaderboard for e in self.engines()], self.ELITE["top"])
 
-    def elite_follow_sync(self) -> int:
-        """Quem ligou "copiar os sugeridos" passa a seguir (copiar compra e venda) os maiores traders com 80%+ (0.31.4)."""
-        rec = [r["wallet"] for r in self.hub.elite.recommended()]
-        n = 0
-        for e in self.engines():
-            want = rec if getattr(e.cfg, "pump_el_copy80", True) and getattr(e, "role", "admin") == "admin" and consultas.on("pump_q_elite") else []
-            if list(getattr(e, "elite_follow", None) or []) != want:
-                e.elite_follow = list(want)
-                e.refresh_followed(force=True)
-                n += 1
-        return n
 
-    def elite_event(self, w: str, ev: dict, t: float | None = None) -> dict | None:
-        el = self.hub.elite
-        t = time.time() if t is None else t
-        s = el.on_trade(w, ev, t, self.ELITE)
-        if ev.get("txType") == "sell":
-            for e in self.engines():
-                for msg in e.elite_sell(w, ev["mint"], el.label(w), t):
-                    e._emit(msg)
-        if s:
-            for e in self.engines():
-                try:
-                    r = e.elite_auto(s, t)
-                    if r and r.get("auto_id"):
-                        e._emit(f"Maiores traders: compra automática em {s.get('symbol') or s['mint'][:6]} ({s['reason']})")
-                except Exception as ex:
-                    log.warning("maiores traders (%s…): %s", getattr(e, "user_id", "?")[:8], str(ex)[:160])
-        return s
 
-    async def lab_loop(self) -> None:
-        while True:
-            try:
-                if consultas.on("pump_q_base"):                 # 0.32.379: Configurações → Consultas do servidor
-                    await self.lab_once()
-                    self.auto_once()
-                if consultas.on("pump_q_elite"):
-                    self.elite_names()
-                    self.hub.elite.tick()
-                self.elite_follow_sync()                        # desligado: tira os sugeridos 80%+ da cópia
-                if consultas.on("pump_q_explorar"):
-                    await self.explore_auto_once()
-                for e in self.engines():                    # 0.32.21: barrados que subiram, só na fictícia
-                    try:
-                        e.barred_track()                    # 0.32.22: mede "entrar cedo" (+10/20/30/50%)
-                        e.barred_auto()                     # o aviso sai do próprio manual_buy (compra automática)
-                    except Exception as ex:
-                        log.warning("barrados que subiram: %s", str(ex)[:160])
-            except Exception as e:
-                log.warning("base da pump.fun: %s", str(e)[:160])
-            await asyncio.sleep(20)
 
     async def price_loop(self) -> None:
         last_ds = 0.0
@@ -1280,15 +713,6 @@ class SharedMonitor:
                 log.warning("tick: %s", str(e)[:160])
             await asyncio.sleep(2)
 
-    def _fill_slot(self, w: str) -> None:
-        """Um trader do top acabou de negociar (ficou online). Se algum usuário tem vaga sobrando na cópia, refaz a
-        lista dele já, sem esperar os 10 min."""
-        for e in self.engines():
-            if w in e.followed or not e._c("pump_only_online", True):
-                continue
-            act = len(getattr(e, "top_active", None) or [])    # vagas dos top ativos (manuais têm vagas próprias)
-            if act < int(e._c("pump_top_n", 10)) and any(r.get("wallet") == w for r in e.leaderboard):
-                e._rank_at = 0
 
     # ------------------------------------------------------------------ leaderboard e saldo dos traders
     @staticmethod
@@ -1375,15 +799,13 @@ class SharedMonitor:
         loop = asyncio.get_running_loop()
         from .apiusage import run_as
         # 0.32.188 (pedido do dono): cada laço nasce marcado com a aba que serve, para o Status mostrar o gasto de cada uma
+        # 0.32.591 (pedido do dono, 06/12): sem Cópia de traders, Top traders, Base da pump.fun e Explorar — só PumpPortal (tokens
+        # novos e migrações do BOOST), preços e stops das posições e os laços do BOOST
         self._tasks = [run_as(nome, c) for nome, c in (
-            ("Cópia de traders", self.rpc_run()), ("PumpPortal ao vivo", self.pumpportal_run()),
+            ("PumpPortal ao vivo", self.pumpportal_run()),
             ("Preços e stops das posições", self.price_loop()), ("Preços e stops das posições", self.trail_loop()),
-            ("Preços e stops das posições", self.tick_loop()), ("Ranking (Top traders)", self.lb_loop()),
-            ("Base da pump.fun", self.lab_loop()), ("Boost e dados das carteiras", self.boost_loop()),
-            ("Explorar", self.explore_loop()), ("Explorar (carteiras novas)", self.fresh_loop()),
+            ("Preços e stops das posições", self.tick_loop()), ("Boost e dados das carteiras", self.boost_loop()),
             ("BOOST da migração", self.migration_ws_run()), ("BOOST da migração", self.boost_flow_run()))]
-        self._tasks += [run_as("Cópia de traders", self.tx_worker()) for _ in range(4)]
-        self._tasks += [run_as("Cópia de traders", self.tx_worker(hi=True)) for _ in range(4)]     # 0.32.4: só as copiadas
 
     def stop(self) -> None:
         for t in self._tasks:

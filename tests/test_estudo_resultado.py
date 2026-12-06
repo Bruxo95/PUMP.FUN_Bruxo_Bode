@@ -76,25 +76,5 @@ class _DbS:
         return [r for r in self.ROWS if all(r.get(k) == v for k, v in (filters or {}).items())]
 
 
-def test_marks_and_base_section_show_only_what_was_saved():
-    from app.hub import PumpHub
-    h = PumpHub.__new__(PumpHub)
-    h.db = _DbS()
-    M = asyncio.run(h.rs_marks(_E([]), False))
-    assert M == {"1": "2026-10-31T23:00:00+00:00"}                     # só desta conta, e o mais novo de cada período
-    B = asyncio.run(h.rs_base(False))
-    assert [x["conta"] for x in B] == ["Dono", "Dono", "bruxo"] and B[0]["saldo_sol"] == 0.15
-    assert asyncio.run(h.rs_base(True)) == []                          # real não mistura com fictícia
-    assert asyncio.run(h.rs_item("u1:0:1h:9"))["trades"] == 6 and asyncio.run(h.rs_item("x")) is None
 
 
-def test_closed_days_are_saved_once_and_never_the_empty_ones():
-    from app.hub import PumpHub
-    h = PumpHub.__new__(PumpHub)
-    h.db = _Db()
-    h.engines = {"u1": _E([_t(30, 0.1, 10), _t(1, 0.1, 10)])}
-    asyncio.run(h.result_tick(NOW))
-    n = len(h.db.rows)
-    asyncio.run(h.result_tick(NOW))
-    assert n >= 1 and len(h.db.rows) == n and all(r["origem"] == "dia" and r["user_id"] == "u1" for r in h.db.rows)
-    assert h.rs_learn(False)["trades"] >= 1

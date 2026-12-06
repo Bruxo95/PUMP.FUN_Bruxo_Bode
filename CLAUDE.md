@@ -194,14 +194,21 @@ arquivo não pesar em toda sessão. Para saber como algo funciona: `grep` pelo n
   bloquear o BOOST; opção nova do BOOST = linha em `BM_SECS`; opção pessoal (valor por entrada) = entrar em `PERSONAL`.
 - **Solana:** padrão novo de opção = etapa nova em `settings.AJUSTES`; posição mexida em `_check_stops` precisa de `_save_pos`;
   função nova que consulta uma moeda = embrulhar com `for_mints`; laço novo que consulta API = linha em `consultas.LOOPS`
-  e criado com `run_as`; tela nova em teste = quadrado em `#usar` + `USAR_V` (+ `USAR_ABAS` se compra, `USAR_ORIG` para o uso).
+  e criado com `run_as`.
 - **Robinhood:** com a REAL ligada, compra e venda da REAL começam sempre antes da fictícia; opção nova da cópia = linha em
   `CFG_ROWS` (entrada: chave em `CFG_DEFAULT` + `entry_block`); nunca usar `key[2]` da PoolKey como taxa (`pool_fee`).
 - **Dormant:** números no padrão da Uniswap (ponto no decimal, `$`); rede nova = linha em `CHAINS` com roteador conferido na rede.
 - **Menu lateral (0.32.558):** link novo do menu entra dentro do grupo certo (`.navg` → `.navgb`: Painel, Trading, Carteiras e configurações,
-  Monitoramento, Mais telas e sistema); tela de teste continua só no Usar ou descartar e tela que saiu do menu, na Limpeza.
+  Monitoramento, Mais telas e sistema).
+- **Reformulação 0.32.591 (pedido do dono, 06/12: "retira o graduando… remova a limpeza e tudo o que está nela… boa performance"):**
+  ficaram só Visão geral, Posições, BOOST, Histórico, Carteiras, Log geral, Status, Administração e a Sala (as outras redes seguem à
+  parte). Graduando, Limpeza, Usar ou descartar e as 23 telas delas (Cópia de traders, Explorar, Base, Bruxo, Jev, Calls, Estudo,
+  Maiores traders, Copiar igual, Relatórios, Aprendizado, Fantasma, Lista negra etc.) saíram com rotas, laços e módulos; os dados no
+  banco ficaram. As consultas delas ficam sempre desligadas (`consultas.REMOVIDAS`). Não religar esses laços nem recolocar telas sem o
+  dono pedir. O motor `PumpFun` (posições, stops, REAL) continua e `tests/test_pump.py` segue como referência (o conftest liga a cópia
+  só nos testes). `/api/pump` (lido a cada 2 s) só reenvia os trades quando mudam (`trades_ver`/`tv`); dado novo e grande no
+  snapshot = mandar só quando muda.
 - **Dois visuais (pedido do dono, 2026-11-29):** clássico escuro é o padrão; o **layout A (Lavanda, claro)** é opcional, escolhido pelo usuário no menu da foto, em **Tema** (Clássico ou Lavanda; `web/layout.js`, fica no navegador) e só tem BOOST, Histórico, Carteiras e Administração. As cores claras saem do `app.css` por `app/tema_claro.py`; o formato fica em `web/lavanda.css`. Tela mexida nesses 4 menus é conferida nos DOIS visuais, PC e celular (prévia sem internet: `scripts/previa_local.py`). Menu novo não entra no A sem o dono pedir. No A cada tela mostra **só o essencial** (BOOST: Ao vivo, com Próximos trades no topo, e Configuração, sem "Como funciona", esta com **todas as regras** do BOOST — pedido do dono em 30/11; Histórico: cartões do Clássico por período, **sem faixas de filtro** (pedido de 30/11), erros embaixo; Carteiras: Fictícia, Real, Regras e chaves): opção nova nasce só no clássico, salvo pedido do dono; esconder no A nunca muda valor nem some com controle da REAL. **Exceção pedida pelo dono em 29/11:** o BOOST do A não mostra as compras abertas FICTÍCIAS (isso é visto no clássico; não recolocar sem ele pedir); com compra **REAL** aberta aparece sempre o aviso "Comprado agora (dinheiro de verdade)" com o botão Vender, e ele não pode sumir.
-- **Graduando (0.32.583+, pedido do dono):** totalmente à parte do BOOST — carteira fictícia própria (`graduando_carteira`), RPC próprio (`graduando_rpc_url`; sem ele, o público, nunca o `rpc_url` do sistema) e REAL numa carteira Solana SÓ dele (`graduando_private_key`, `PumpReal` separado). Nunca usar `pumpfun.py`/`boostmig.py`, a fictícia comum ou a carteira do bot nele (`tests/test_graduando.py` confere).
 - **Telas:** aba nova que compra = linha em `ABAS_TR` e `ABAS_OPT`; período novo = `renderOverview`, regex de `openOv` e `PERIODS_H`;
   tabela que nunca deve virar cartão no celular leva a classe `nocard`.
 - **Quando o dono trouxer a resposta do ChatGPT** sobre carteiras: analisar e gravar `app/analises_carteiras/<id do relatório>.md`.

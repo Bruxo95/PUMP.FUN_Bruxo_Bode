@@ -18,17 +18,6 @@ LOOPS = [
     ("pump_q_boost_ativo", "BOOST · BOOST ativo (migrou, janela aberta)", "leituras dos tokens nos ~5 min depois da migração (DEV, trava de venda, cotação Jupiter, compras × vendas): o BOOST não entra nas migrações"),
     ("pump_q_boost_migrou", "BOOST · depois do BOOST (migraram)", "acompanhamento de topo e dump dos tokens que migraram, do fim do BOOST até 30 min (DexScreener a cada 15 s): o histórico desses tokens fica com menos pontos"),
     ("pump_q_boost_fluxo", "BOOST · compras × vendas ao vivo (blockchain)", "contagem das compras e vendas pela blockchain (WebSocket do RPC do sistema) desde que o token entra no BOOST: volta a valer só a DexScreener, que demora para mostrar as compras"),
-    ("pump_q_graduando", "Graduando", "leitura da curva on-chain dos tokens novos até graduarem (RPC, até 100 por consulta) e o preço por 15 min depois de graduar (DexScreener): o Graduando não observa nem entra"),
-    ("pump_q_top", "Top traders", "ranking da Solana Tracker a cada 10 min, leitura das carteiras do ranking e das carteiras manuais de Top traders e o laboratório das compras barradas: a cópia de Top traders para"),
-    ("pump_q_explorar", "Explorar", "listas da Solana Tracker a cada 5 min, pools na DexScreener, checagem de carteiras novas e entradas sombra: a compra automática do Explorar para"),
-    ("pump_q_base", "Base da pump.fun", "curva on-chain dos tokens novos (fotos de 1/5/15/60 min) e a compra automática da Base. O Jev Trade usa esta base"),
-    ("pump_q_estudo", "Carteiras em estudo", "estudo automático (Solana Tracker a cada 30 min), leitura das carteiras em estudo, idade e saldo delas e a cópia das aprovadas"),
-    ("pump_q_bruxo", "Aba do Bruxo", "sinais, lançamentos, contagem de detentores (Helius) e relatórios da Aba do Bruxo"),
-    ("pump_q_jt", "Jev Trade", "candidatos, contagem de detentores (Helius) e perguntas ao Jev do Jev Trade"),
-    ("pump_q_jev", "JEV (sombra)", "perguntas ao Jev nos sinais ao vivo e o estudo do passado"),
-    ("pump_q_calls", "Calls quentes", "registro e acompanhamento das calls (marcas de 5/15/60 min)"),
-    ("pump_q_raiox", "Raio-X do token", "Raio-X automático (Solana Tracker). O botão Fazer Raio-X na ficha do token continua funcionando"),
-    ("pump_q_elite", "Maiores traders", "sinais, saldo e idade dos maiores traders, leitura das carteiras deles e a cópia dos sugeridos 80%+"),
 ]
 KEYS = [k for k, _, _ in LOOPS]
 NOMES = {k: n for k, n, _ in LOOPS}
@@ -55,8 +44,14 @@ def off() -> frozenset:
     return _cache[1]
 
 
+# 0.32.591 (pedido do dono, 06/12: "remova a limpeza e tudo o que está nela"): telas retiradas — as consultas delas ficam
+# sempre DESLIGADAS, mesmo que uma conta antiga ainda tenha a chave ligada no banco
+REMOVIDAS = frozenset({"pump_q_top", "pump_q_explorar", "pump_q_base", "pump_q_estudo", "pump_q_bruxo", "pump_q_jt", "pump_q_jev",
+                       "pump_q_calls", "pump_q_raiox", "pump_q_elite", "pump_q_graduando"})
+
+
 def on(key: str) -> bool:
-    return key not in off()
+    return key not in REMOVIDAS and key not in off()
 
 
 def refresh() -> None:

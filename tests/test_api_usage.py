@@ -1,6 +1,5 @@
 """Medidor de uso das APIs (0.31.76)."""
 from app.apiusage import Usage, key_tag
-from app.explore import item
 
 
 def test_usage_counts_month_and_minute():
@@ -15,11 +14,6 @@ def test_usage_counts_month_and_minute():
     assert st["mes"] == 5 and st["limite_mes"] == 10_000 and st["chave"] == "chave do sistema" and st["pico_min"] == 5
     assert "DexScreener" in v and not any("supabase" in k for k in v)
     assert "chave-secreta" not in str(u.dump())                       # a chave nunca é guardada
-
-
-def test_explore_item_has_24h_volume():
-    x = item({"token": {"mint": "M", "symbol": "S"}, "pools": [{"liquidity": {"usd": 1}, "txns": {"buys": 3, "sells": 1, "volume24h": 1234.5}}]}, "graduated")
-    assert x["vol24_usd"] == 1234.5
 
 
 def test_dexscreener_pools_per_token(tmp_path):

@@ -25,14 +25,6 @@ def test_auto_ghosts_open_and_exit_by_their_own_rules():
     assert snap["variants"][0]["id"] == "a_base" and snap["yours"]["nome"]
 
 
-def test_auto_variant_settings_map_to_auto_options():
-    from app.autotune import auto_variant_settings
-    s = auto_variant_settings("a_press3")
-    assert s["pump_ar_press_min"] == 3.0 and s["pump_ar_stop_pct"] == 25 and s["pump_ar_exit_grad"] is True
-    assert auto_variant_settings("a_sem_press")["pump_ar_press_min"] == 0.0
-    assert auto_variant_settings("a_segura_grad")["pump_ar_exit_grad"] is False
-    assert auto_variant_settings("a_alvo60")["pump_ar_tp1_pct"] == 0.0
-    assert auto_variant_settings("stop20") is None                                         # fantasma das cópias não vale aqui
 
 
 def test_pressure_exit_waits_the_configured_minutes():

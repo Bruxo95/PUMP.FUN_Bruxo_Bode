@@ -33,16 +33,3 @@ def test_manual_buy_route_is_admin_only_and_audited(env):
     assert any(a["acao"] == "compra manual" for a in db.tables["audit_log"])
 
 
-def test_born_graduated_is_not_counted_as_rising():
-    from app.pumpfun import PumpMarket
-    from app.tokenlab import TokenLab, label
-    assert label(411.0, {"1": 411.0}, True) == "nasceu graduado"
-    assert label(30.0, {"1": 40.0, "5": 60.0}, True) == "graduou"
-    lab = TokenLab(PumpMarket())
-    t0 = time.time() - 400
-    lab.on_create({"mint": "Rise".ljust(44, "1"), "marketCapSol": 30.0, "symbol": "RISE"}, t0)
-    lab.on_create({"mint": "Flat".ljust(44, "1"), "marketCapSol": 30.0, "symbol": "FLAT"}, t0)
-    lab.live["Rise".ljust(44, "1")]["snaps"] = {"1": 45.0, "5": 75.0}
-    lab.live["Flat".ljust(44, "1")]["snaps"] = {"1": 29.0}
-    rs = lab.snapshot()["rising"]
-    assert [x["symbol"] for x in rs] == ["RISE"] and rs[0]["gain_pct"] == 150.0 and rs[0]["fotos"] == 2
