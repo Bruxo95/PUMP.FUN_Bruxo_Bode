@@ -3720,6 +3720,11 @@
    "versao": "0.32.593",
    "inicio": "2026-12-06T16:06:05+00:00",
    "titulo": "Observação: análise do BOOST e evolução no cartão"
+  },
+  {
+   "versao": "0.32.594",
+   "inicio": "2026-12-06T16:24:08+00:00",
+   "titulo": "Compra manual (BOOST e Observação) sem as regras da carteira REAL"
   }
  ]
 }

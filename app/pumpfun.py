@@ -3795,7 +3795,7 @@ class PumpFun:
                 self._real_buying.prune()
                 if any(p["mint"] == mint and p.get("real") for p in allpos) or mint in self._real_buying:
                     out["real"] = "já tem posição REAL neste token"
-                elif origem != "boostmig" and len([p for p in allpos if p.get("real")]) + len(self._real_buying) >= int(self._c("pump_real_max_open", 5)):
+                elif origem != "boostmig" and not rules.get("bm_btn") and len([p for p in allpos if p.get("real")]) + len(self._real_buying) >= int(self._c("pump_real_max_open", 5)):
                     out["real"] = f"limite de {int(self._c('pump_real_max_open', 5))} posições reais"
                 elif own_auto and not mirror and (guard := self.auto_guard(t=t)):
                     out["real"] = guard
@@ -4944,6 +4944,10 @@ class PumpFun:
         mirrored = getattr(self.cfg, "pump_real_mirror", True) and it.get("sim_id") is not None
 
         bm_buy = (it.get("pos_cfg") or {}).get("origem") == "boostmig"
+        # 0.32.594 (dono, QBTC 06/12: "comprado manual, as regras da carteira não têm efeito"): o Comprar do BOOST e da Observação
+        # é decisão dele — não passa por perda do dia, idade mínima, fora da curva, confiança do trader nem preço que fugiu.
+        # Continuam: a chave geral da REAL, a trava do servidor e não comprar duas vezes o mesmo token.
+        hand = (it.get("pos_cfg") or {}).get("bm_btn") is True
         step = (it.get("pos_cfg") or {}).get("bm_step") if bm_buy else None     # 0.32.471: bilhete do "mudar o valor"
         bought = False
 
@@ -4976,14 +4980,14 @@ class PumpFun:
             # 0.32.399 (dono: "todas as regras fora do BOOST são desconsideradas no BOOST"): a compra REAL do BOOST não passa pelas
             # travas da Execução real (perda do dia, fora da curva, valor por trader, preço fugiu, vagas, valor máximo);
             # vale só o que está nas Regras do BOOST.
-            if lim and not bm_buy and self.real.today_loss(self.trades(2000)) >= lim:
+            if lim and not bm_buy and not hand and self.real.today_loss(self.trades(2000)) >= lim:
                 miss(f"perda do dia da REAL chegou a {lim} SOL (Carteiras → REAL → Parar no dia se perder)")
                 return
             # 0.32.254 (pedido do dono): a REAL só compra token com pelo menos N min de vida (padrão 10; 0 = desliga)
             min_age = float(self._c("pump_real_min_age_min", 10) or 0)
             # 0.32.398 (dono, Brenter 20/11 23:34: "o real comprou só no status"): o BOOST compra logo depois da migração e muito
             # token migra com 2–5 min de vida; a idade mínima (feita para as cópias) barrava toda compra REAL do BOOST.
-            if min_age > 0 and not bm_buy:
+            if min_age > 0 and not bm_buy and not hand:
                 age = await self.token_age_min(mint, min_age)
                 if age is None:
                     miss(f"não deu para conferir a idade do token (mínimo da REAL: {min_age:.0f} min)")
@@ -4992,11 +4996,11 @@ class PumpFun:
                     miss(f"token com {age:.1f} min de vida (a REAL só compra com {min_age:.0f} min ou mais)")
                     return
             # 0.32.330: a REAL não compra token ainda na curva da pump.fun (taxa 1,25% por lado, rug e venda travada)
-            if (getattr(self.cfg, "pump_real_no_curve", False) and not bm_buy and self.is_pump(mint)
+            if (getattr(self.cfg, "pump_real_no_curve", False) and not bm_buy and not hand and self.is_pump(mint)
                     and self._fee_rates(mint, True)["venue_name"] == "pump.fun (curva)"):
                 miss("token ainda na curva da pump.fun (a REAL só compra depois de graduar — Execução real → REAL fora da curva)")
                 return
-            mult, mwhy = (1.0, "") if bm_buy else self.trust_mult(it["wallet"])
+            mult, mwhy = (1.0, "") if bm_buy or hand else self.trust_mult(it["wallet"])
             amt = float(self._c("pump_real_max_sol", 0.05)) * min(1.0, mult)
             ar_real = float(self._c("pump_ar_real_sol", 0) or 0)
             if bm_buy and it.get("amt_sol"):
@@ -5009,7 +5013,7 @@ class PumpFun:
             # a compra real sai da fila depois: confere de novo se o preço já não fugiu da entrada do trader.
             # 0.31.43: no ESPELHO não — a fictícia já passou pelos filtros e os tokens que mais sobem (ex.: R1R2L1R2,
             # +150% em 12 s) eram justamente os barrados aqui; a proteção da real é a slippage da carteira real.
-            chase = None if (mirrored or bm_buy) else self.chase_block(it.get("trader_price"), (self.tokens.get(mint) or {}).get("price"))
+            chase = None if (mirrored or bm_buy or hand) else self.chase_block(it.get("trader_price"), (self.tokens.get(mint) or {}).get("price"))
             if chase:
                 miss(chase)
                 return
