@@ -1748,6 +1748,55 @@ class PumpHub:
 
     # ------------------------------------------------------------------ 0.32.592: Observação (pedido do dono, 06/12)
     OBS_MAX = 30
+    OBS_SAMPLE_S = 30            # 0.32.593: uma leitura da evolução a cada 30 s (só memória, sem consulta nova)
+    OBS_HIST_MAX = 240           # ~2 h de evolução por token observado
+
+    def obs_sample(self, pf: PumpFun, now: float | None = None) -> None:
+        """0.32.593 (pedido do dono, 06/12): guarda a evolução de cada token em Observação — preço, market cap, compras × vendas,
+        volume do pool, topo/dump e o DEV — com o que já está na memória (BOOST e preços). Nada de consulta nova nem banco."""
+        now = now or time.time()
+        H = pf.__dict__.setdefault("obs_hist", {})
+        vivos = set()
+        for x in list(getattr(pf, "obs", None) or []):
+            m = x.get("mint")
+            vivos.add(m)
+            L = H.setdefault(m, [])
+            if L and now - L[-1]["t"] < self.OBS_SAMPLE_S:
+                continue
+            tk, b = self.market.tokens.get(m) or {}, self.bm.items.get(m) or {}
+            px = tk.get("bm_px") if tk.get("bm_px") and now - float(tk.get("bm_px_t") or 0) < 60 else tk.get("price")
+            try:
+                vol = self.bm.pool_vol_usd(b, now) if b else None
+            except Exception:
+                vol = None
+            sy = b.get("sybil") or {}
+            L.append({"t": round(now), "px": px, "mc": tk.get("mcap_sol") or b.get("mcap_sol"), "b": b.get("buys_m5"), "s": b.get("sells_m5"),
+                      "v": vol, "dd": b.get("drawdown_pct"), "tr": b.get("trend_pct"), "top10": b.get("top10_pct"),
+                      "dev": sy.get("real_dev_pct"), "dev_n": b.get("dev_n")})
+            del L[:-self.OBS_HIST_MAX]
+        for m in [m for m in H if m not in vivos]:
+            H.pop(m, None)
+
+    def obs_bm(self, pf: PumpFun, m: str, now: float) -> dict | None:
+        """0.32.593: tudo o que o BOOST analisou do token (o mesmo do cartão do BOOST), para a Observação decidir entrar ou não."""
+        b = self.bm.items.get(m)
+        if not b:
+            return None
+        v = self.bm.view(b)
+        v["progress"] = round(self.bm.progress(b, now), 1)
+        v["faltam_s"] = max(0, round(b["t0"] + boostmig.JANELA_S - now))
+        v["growth_pct"] = boostmig.BoostMig.buy_growth(b, now)
+        u = (b.get("users") or {}).get(getattr(pf, "user_id", "")) or {}
+        v["sua"] = {"estado": u.get("estado"), "motivo": u.get("motivo")}
+        if isinstance(u.get("real"), dict):
+            v["sua_real"] = {"estado": u["real"].get("estado"), "motivo": u["real"].get("motivo")}
+        v["vip"] = bool((self.bm.dev_stats(b.get("creator")) or {}).get("vip"))
+        v["scam"] = bool(b.get("creator") in self.bm.scam_devs)
+        se = b.get("serie") or []
+        step = max(1, len(se) // 60)
+        v["serie"] = [[int(p[0]), p[1]] for p in se[::step]][-60:]          # preço desde a migração (s, preço)
+        v["buys_hist"] = [[int(x[0]), x[1], x[2] if len(x) > 2 else None] for x in (b.get("buys_hist") or [])][-40:]
+        return v
 
     async def obs_set(self, pf: PumpFun, mint: str, action: str, symbol: str = "") -> dict:
         """Põe ou tira um token da Observação da conta. Na lista só se compra e vende à mão (Comprar = saída automática OFF)."""
@@ -1764,10 +1813,12 @@ class PumpHub:
                 tk = self.market.tokens.get(mint) or {}
                 b = self.bm.items.get(mint) or {}
                 L.insert(0, {"mint": mint, "symbol": str(symbol or tk.get("symbol") or b.get("symbol") or "")[:40],
-                             "t": time.time(), "px0": tk.get("price"), "mc0": tk.get("mcap_sol")})
+                             "t": time.time(), "mc0": tk.get("mcap_sol"),
+                             "px0": tk.get("bm_px") if tk.get("bm_px") and time.time() - float(tk.get("bm_px_t") or 0) < 30 else tk.get("price")})
         else:
             return {"error": "ação inválida"}
         pf.obs = L
+        self.obs_sample(pf)                            # 0.32.593: 1ª leitura da evolução na hora
         await self.save_settings(pf)
         return {"ok": True, "n": len(L)}
 
@@ -1791,8 +1842,9 @@ class PumpHub:
             itens.append({**x, "symbol": x.get("symbol") or tk.get("symbol") or b.get("symbol") or "", "name": tk.get("name") or b.get("name"),
                           "price": px, "price_at": tk.get("last_t"), "mcap_sol": tk.get("mcap_sol") or b.get("mcap_sol"),
                           "chg_pct": round((px / x["px0"] - 1) * 100, 2) if px and x.get("px0") else None,
-                          "boost": ({"progress": round(self.bm.progress(b, now), 1)} if b else None), "posicoes": pv})
-        return {"itens": itens, "max": self.OBS_MAX, "sol_manual": getattr(pf.cfg, "pump_manual_sol", None),
+                          "boost": ({"progress": round(self.bm.progress(b, now), 1)} if b else None), "posicoes": pv,
+                          "bm": self.obs_bm(pf, m, now), "hist": list((getattr(pf, "obs_hist", None) or {}).get(m) or [])[-120:]})
+        return {"itens": itens, "janela_s": boostmig.JANELA_S, "max": self.OBS_MAX, "sol_manual": getattr(pf.cfg, "pump_manual_sol", None),
                 "sol_real": getattr(pf.cfg, "pump_real_max_sol", None), "real_on": bool(getattr(pf.cfg, "pump_real_enabled", False))}
 
     async def save_settings(self, pf: PumpFun) -> None:
@@ -2139,6 +2191,8 @@ class PumpHub:
                 try:
                     await pf.store.flush()
                     await self.save_auto(pf)
+                    if getattr(pf, "obs", None):
+                        self.obs_sample(pf)                 # 0.32.593: evolução dos tokens em Observação (só memória)
                 except Exception as e:
                     log.warning("flush: %s", str(e)[:120])
 

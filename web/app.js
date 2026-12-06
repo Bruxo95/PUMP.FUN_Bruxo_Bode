@@ -205,6 +205,51 @@
     if ($("nbObs")) $("nbObs").textContent = (r.itens || []).length || "";
     renderObs();
   }
+  // 0.32.593 (pedido do dono, 06/12): embaixo de cada cartão, tudo o que o BOOST analisou e a evolução desde que observou
+  const obsSpark = (vals, cls) => { const v = vals.filter((n) => n != null && isFinite(n)); if (v.length < 2) return '<span class="dim small">poucas leituras ainda</span>';
+    const lo = Math.min(...v), hi = Math.max(...v), d = hi - lo || 1, n = vals.length - 1, pts = [];
+    vals.forEach((y, i) => { if (y != null && isFinite(y)) pts.push(((i / n) * 200).toFixed(1) + "," + (38 - ((y - lo) / d) * 36).toFixed(1)); });
+    return '<svg class="obs-sp ' + cls + '" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts.join(" ") + '"/></svg>'; };
+  const obsSpark2 = (A, B) => { const v = A.concat(B).filter((n) => n != null && isFinite(n)); if (v.length < 4) return '<span class="dim small">poucas leituras ainda</span>';
+    const lo = Math.min(0, ...v), hi = Math.max(...v), d = hi - lo || 1, n = A.length - 1;
+    const pl = (L) => L.map((y, i) => y == null || !isFinite(y) ? "" : ((i / n) * 200).toFixed(1) + "," + (38 - ((y - lo) / d) * 36).toFixed(1)).filter(Boolean).join(" ");
+    return '<svg class="obs-sp duo" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><polyline class="up" points="' + pl(A) + '"/><polyline class="down" points="' + pl(B) + '"/></svg>'; };
+  const obsHr = (t) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0"); };
+  function obsDet(x) {
+    const b = x.bm, H = x.hist || [], row = (k, v) => '<div class="obs-r"><dt>' + k + "</dt><dd>" + v + "</dd></div>";
+    let a = "";
+    if (b) {
+      const u = b.sua || {}, E = BM_EST[u.estado] || [u.estado || "–", "neutral"], ex = Number((cfg() || {}).pump_bm_exit_pct || 80);
+      a = '<dl class="obs-d">' +
+        row("Início", bmIni(b)) + row("BOOST", bmBar(b, ex) + " " + bmSit(b)) +
+        row("Decisão do BOOST (você)", (u.estado ? '<span class="tag ' + E[1] + '">' + esc(E[0]) + "</span> " : "") + '<span class="small">' + esc(u.motivo || "–") + "</span>" +
+          (b.sua_real && b.sua_real.estado ? '<br><span class="small muted">REAL:</span> <span class="small">' + esc(b.sua_real.estado) + " · " + esc(b.sua_real.motivo || "") + "</span>" : "")) +
+        row("DEV", bmDev(b) + bmKind(b)) +
+        row("Trava de venda", b.safety_ok === true ? '<span class="up">sem trava</span>' : b.safety_ok === false ? '<span class="down">TRAVA</span> <small>' + esc(b.safety_why || "") + "</small>" : '<span class="dim">não conferido</span>') +
+        row("Carteiras ligadas ao DEV", bmSy(b.sybil, b.mint, BM && BM.sybil, b)) +
+        row("Compras × vendas 5 min", b.buys_m5 == null ? "–" : (b.buys_m5 || 0) + " × " + (b.sells_m5 || 0) + (b.growth_pct != null ? ' <small class="' + (b.growth_pct >= 0 ? "up" : "down") + '">compras ' + (b.growth_pct > 0 ? "+" : "") + f(b.growth_pct, 0) + "% no último min</small>" : "") +
+          (b.vol_pool_usd != null ? '<br><small class="muted">volume US$ ' + f(b.vol_pool_usd, 0) + " em 5 min no pool</small>" : "")) +
+        row("Topo / dump", bmTrk(b.track)) +
+        row("Tendência · queda do topo", (b.trend_pct == null ? "–" : pc(b.trend_pct)) + " · " + (b.drawdown_pct == null ? "–" : pc(-Math.abs(b.drawdown_pct)))) +
+        row("10 maiores detentores", b.top10_pct == null ? "–" : f(b.top10_pct, 1) + "%") +
+        (b.result ? row("Resultado do BOOST", sg(b.result.pnl_sol) + " <small>" + pc(b.result.pnl_pct) + "</small>") : "") + "</dl>";
+    } else a = '<p class="small muted">O BOOST não tem mais a análise deste token (passou de 24 h ou nunca entrou). A evolução abaixo continua.</p>';
+    // evolução: preço do BOOST desde a migração + leituras da Observação a cada 30 s
+    const ser = b && b.serie && b.serie.length > 1 ? b.serie : null, bh = b && b.buys_hist && b.buys_hist.length > 1 ? b.buys_hist : null;
+    let ev = '<div class="obs-ev">';
+    if (ser) ev += '<div><span class="small muted">Preço desde a migração (' + hms(ser[ser.length - 1][0]) + ")</span>" + obsSpark(ser.map((p) => p[1]), (ser[ser.length - 1][1] >= ser[0][1] ? "up" : "down")) + "</div>";
+    if (bh) ev += '<div><span class="small muted">Compras (verde) × vendas (vermelho) em 5 min, no BOOST</span>' + obsSpark2(bh.map((p) => p[1]), bh.map((p) => p[2])) + '<span class="small muted">agora ' + bh[bh.length - 1][1] + " × " + (bh[bh.length - 1][2] || 0) + " · antes " + bh[0][1] + " × " + (bh[0][2] || 0) + "</span></div>";
+    if (H.length > 1) ev += '<div><span class="small muted">Preço desde que observou (' + H.length + " leituras)</span>" + obsSpark(H.map((h) => h.px), ((H[H.length - 1].px || 0) >= (H[0].px || 0) ? "up" : "down")) + "</div>";
+    ev += "</div>";
+    const p0 = (H.find((h) => h.px) || {}).px, last = H.slice(-8).reverse();
+    const tb = last.length ? '<div class="obs-tw"><table class="obs-tb nocard"><thead><tr><th>Hora</th><th>Preço</th><th>MC (SOL)</th><th>Compras × vendas</th><th>Volume 5 min</th><th>DEV real</th></tr></thead><tbody>' +
+      last.map((h) => "<tr><td>" + obsHr(h.t) + "</td><td>" + (h.px && p0 ? pc((h.px / p0 - 1) * 100) : "–") + "</td><td>" + (h.mc == null ? "–" : f(h.mc, 0)) + "</td><td>" +
+        (h.b == null ? "–" : h.b + " × " + (h.s || 0)) + "</td><td>" + (h.v == null ? "–" : "US$ " + f(h.v, 0)) + "</td><td>" + (h.dev == null ? "–" : f(h.dev, 1) + "%") + "</td></tr>").join("") + "</tbody></table></div>" : "";
+    return '<details class="obs-x" data-obsx="' + esc(x.mint) + '"' + (OBS_OPEN.has(x.mint) ? " open" : "") + ' data-novo-ate="2026-12-20"><summary>Análise do BOOST e evolução</summary>' + a +
+      '<h4 class="obs-h4">Evolução</h4>' + ev + tb + '<p class="small muted">Leituras a cada 30 s com o que o sistema já acompanha (sem consulta nova). Compras × vendas e volume só mudam enquanto o BOOST conta o token.</p></details>';
+  }
+  const OBS_OPEN = new Set();
+  document.addEventListener("toggle", (e) => { const d = e.target; if (d && d.dataset && d.dataset.obsx) { if (d.open) OBS_OPEN.add(d.dataset.obsx); else OBS_OPEN.delete(d.dataset.obsx); } }, true);
   function renderObs() {
     const G = $("obsGrid"); if (!G || VIEW !== "observacao") return;
     const L = OBS.itens || [];
@@ -222,7 +267,7 @@
         "<div><dt>Observando desde</dt><dd>" + dt(x.t) + "</dd></div></dl>" +
         (pr ? '<div class="obs-ps">' + pr + "</div>" : '<p class="muted small">sem posição aberta</p>') +
         '<div class="obs-a"><button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") + '" data-orig="obs_btn">Comprar</button>' +
-        btn("Remover da Observação", "obsrm", { mint: x.mint, sym: x.symbol || "" }, "ghost") + "</div></article>";
+        btn("Remover da Observação", "obsrm", { mint: x.mint, sym: x.symbol || "" }, "ghost") + "</div>" + obsDet(x) + "</article>";
     };
     const h = L.length ? L.map(card).join("") : '<p class="muted">Nada em Observação. No BOOST, aperte <b>👁 Observar</b> num token para ele aparecer aqui.</p>';
     if (G.dataset.h !== h) { G.dataset.h = h; G.innerHTML = h; }

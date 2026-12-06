@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-12-06",
     "timezone": "Europe/Dublin",
-    "repository_reference": "6469d02a25c023bd8fff33ffb83ddaca88724dd8",
-    "application_version": "0.32.592 · 2026-12-06 · Observação: comprar, vender e tirar à mão (BOOST)",
+    "repository_reference": "00f916b7c04655bc312309d8f22430a0136a5407",
+    "application_version": "0.32.593 · 2026-12-06 · Observação: análise do BOOST e evolução no cartão",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "c320dcdec3db6224c9696211cecc4f5b8706e279a8b5bd9f8eb1d38f5096071e",
+      "app/version.py": "29e9e5d3167e90baa9c10e71c17bf147944777825e0f7369480a9238c6b45fc0",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "ecca9580b41794c9f382907d09c78efa4b0c2726024891bcc829bb0f306544b3"
+  "pdf_sha256": "8b502218714cd87d2419825aa7902013d98c845f1c5cc85b7d3fc457c44b631a"
 }
