@@ -3418,7 +3418,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   function mascMood() {
     if (!D || Date.now() < M.until) return;
     const rm = realMode(), Wt = (rm ? D.real_wallet : D.wallet) || {}, RP = D.rpc || {};
-    if (!RP.ws) return mascShow("bravo", "m-pensa", "Monitor parado", "sem o monitor eu não vejo os traders; já tentando reconectar");
+    if (!rpcLive(RP)) return mascShow("bravo", "m-pensa", "Monitor parado", "sem o monitor eu não vejo os traders; já tentando reconectar");
     let pct = null;
     if (rm) { const base = W && W.sol ? W.sol : 0; const day = D.real_curve || []; const since = Date.now() - 86400000; let d = 0; day.forEach((p, i) => { if (new Date(p[0]) >= since) d += p[1] - (i ? day[i - 1][1] : 0); }); if (base) pct = (d / base) * 100; }
     else if (Wt.start_sol) pct = (Wt.pnl_sol / Wt.start_sol) * 100;
@@ -3556,6 +3556,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     toast(x.adm ? "Cole a nova URL/chave e clique em Salvar. Vale para todo o robô." : "Cole a sua chave nova e clique em Salvar.");
   }
   document.addEventListener("click", (e) => { const t = e.target.closest && e.target.closest("[data-sysfix]"); if (t) { e.preventDefault(); sysFix(t.dataset.sysfix); } });
+  // 0.32.595 (dono, 06/12: "troquei a chave e continua não ok"): desde a 0.32.591 não existe mais a conexão WebSocket das carteiras
+  // copiadas, então RP.ws fica sempre falso. O RPC está de pé quando as leituras de preço on-chain (curva/pool) estão saindo.
+  const rpcPxAge = (RP) => { const t = RP && RP.rpc_ok_t ? RP.rpc_ok_t * 1000 : NaN; return isFinite(t) ? Math.max(0, (Date.now() - t) / 1000) : null; };
+  // ok = a última leitura deu certo (uma recusa depois dela = não ok) e foi nos últimos 10 min (o BOOST lê o tempo todo)
+  const rpcLive = (RP) => !!(RP && (RP.ws || (rpcPxAge(RP) != null && rpcPxAge(RP) < 600 && !((RP.rpc_err_t || 0) > (RP.rpc_ok_t || 0)))));
   function sysDetail(D, RP, PPs, A, RL, up, perH, okb, ago) {
     const row = (k, st, v) => "<tr><td><b>" + k + "</b></td><td>" + st + "</td><td>" + v + "</td></tr>";
     // 0.32.7 (pedido do dono): cada linha do funil abre a lista do que aconteceu
@@ -3565,8 +3570,11 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     return '<div class="tbl-wrap"><table class="systbl"><thead><tr><th>Serviço</th><th>Situação</th><th>Detalhe</th></tr></thead><tbody>' +
       // 0.32.235 (pedido do dono: "o RPC estourou e o status ficou ok"): conectado não basta; estourou o limite grátis, recusando
       // leituras ou nenhuma leitura virando trade = vermelho, com o motivo
-      row("Solana RPC", (!RP.ws ? okb(false, RP.error) : AR.ok === false ? '<span class="down">' + (AR.estourou ? "estourou" : "não ok") + "</span>" : okb(true)) + (RP.ws && AR.ok !== false ? "" : fixBtn("rpc")),
-        (RP.ws ? (RP.subs || 0) + " carteiras · " + (RP.parsed || 0) + " trades" + perH(RP.parsed) + " · último " + ago(RP.last_event) : esc(RP.error || "aguardando o monitor compartilhado") + rpcWhy(RP.error)) +
+      row("Solana RPC", (!rpcLive(RP) ? okb(false, RP.error || RP.price_error) : AR.ok === false ? '<span class="down">' + (AR.estourou ? "estourou" : "não ok") + "</span>" : okb(true)) + (rpcLive(RP) && AR.ok !== false ? "" : fixBtn("rpc")),
+        (RP.ws ? (RP.subs || 0) + " carteiras · " + (RP.parsed || 0) + " trades" + perH(RP.parsed) + " · último " + ago(RP.last_event)
+          : rpcLive(RP) ? "leituras on-chain ok · última há " + hms(rpcPxAge(RP)) + '<br><span class="muted small">a conexão das carteiras copiadas saiu na reformulação (0.32.591); o BOOST e as posições leem pelo RPC</span>'
+          : rpcPxAge(RP) != null ? '<span class="down">última leitura boa do RPC há ' + hms(rpcPxAge(RP)) + "</span>" + (RP.rpc_err ? "<br>" + esc(RP.rpc_err) + rpcWhy(RP.rpc_err) : "")
+          : esc(RP.rpc_err || RP.error || "aguardando a primeira leitura do RPC") + rpcWhy(RP.rpc_err || RP.error)) +
         (AR.motivos || []).map((m) => '<br><span class="down">⚠ ' + esc(m) + "</span>").join("") +
         (RP.prov ? '<br><span class="muted small">usando: <b>' + esc(RP.prov) + "</b> · " + esc(RP.fonte || "") + "</span>" : "") +
         (D.rpc_prio && D.rpc_prio.operacoes_real ? '<br><span class="muted small">prioridade da REAL: ' + D.rpc_prio.operacoes_real + " operação(ões) REAL · " + D.rpc_prio.esperas + " consulta(s) esperaram (média " + String(D.rpc_prio.espera_media_s).replace(".", ",") + " s)</span>" : "") +
@@ -3709,8 +3717,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     $("nbPos").textContent = (D.positions || []).filter((p) => !!p.real === rm).length || "";
     if ($("tbPos")) $("tbPos").textContent = $("nbPos").textContent;
     $("nbReal").textContent = R.enabled ? "ON" : "";
-    $("sysDot").className = "dot " + (RP.ws ? "on" : "off");
-    $("sysT").textContent = "Monitor " + (RP.ws ? "ON" : "OFF");
+    $("sysDot").className = "dot " + (rpcLive(RP) ? "on" : "off");
+    $("sysT").textContent = "Monitor " + (rpcLive(RP) ? "ON" : "OFF");
     // 0.31.83 (sugestão do Bruxo): status completo do monitor embaixo do menu
     const PPs = D.status || {}, ago = (t) => t ? "há " + hms(Math.max(0, Date.now() / 1000 - t)) : "–";
     // 0.32.3 (sugestão do Bruxo, comparação com a plataforma antiga): os contadores recomeçam a cada atualização do sistema,
@@ -3719,7 +3727,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     const okb = (ok, why) => (ok ? '<span class="up">ok</span>' : '<span class="down" title="' + esc(why || "") + '">não ok</span>');
     const A = D.apis || {}, RL = D.real || {};
     // 0.32.4 (pedido do dono: "está horrível ali"): no menu fica só uma linha; o status completo abre numa janela
-    const probs = [["Solana RPC", RP.ws && (A.rpc || {}).ok !== false], ["PumpPortal", PPs.ws], ["Preços", !RP.price_error], ["Jupiter", (A.jupiter || {}).ok !== false],
+    const probs = [["Solana RPC", rpcLive(RP) && (A.rpc || {}).ok !== false], ["PumpPortal", PPs.ws], ["Preços", !RP.price_error], ["Jupiter", (A.jupiter || {}).ok !== false],
       ["Solana Tracker", (A.solana_tracker || {}).ok], ["Banco", (A.banco || {}).ok !== false]].filter((x) => !x[1]).map((x) => x[0]);
     $("sysS").innerHTML = (RP.ws ? (RP.subs || 0) + " carteiras · " : "") + (probs.length ? '<span class="down">' + probs.length + " com problema</span>" : '<span class="up">tudo ok</span>') + (LA ? "" : " · detalhes");
     $("sysBox").title = probs.length ? "Com problema: " + probs.join(", ") : "Tudo ok · clique para ver o status completo";
@@ -4528,7 +4536,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       ["Trades fechados", String(Wt.count || 0), '<span class="up">' + (Wt.wins || 0) + " ganhos</span> · <span class=\"down\">" + (Wt.losses || 0) + " perdas</span>", "tr", "", "ov_trades"],
       ["Taxa de acerto", Wt.win_rate == null ? "–" : f(Wt.win_rate * 100, 0) + "%", "ganhos " + s4(Wt.gains_sol) + " · perdas " + s4(Wt.losses_sol), "hit", "", "ov_acerto"],
       ["Traders copiados", String(st0.followed || 0), (D.paused || []).length ? D.paused.length + " pausados" : (st0.wallets_seen || 0) + " carteiras vistas", "usr", "", "ov_traders"],
-      ["Monitor", RP.ws ? '<span class="up">ON</span>' : '<span class="down">OFF</span>', RP.ws ? (RP.subs || 0) + " carteiras · real " + (R.enabled ? "LIGADO" : "OFF") : esc(RP.error || "aguardando"), "mon", "", "ov_monitor"],
+      ["Monitor", rpcLive(RP) ? '<span class="up">ON</span>' : '<span class="down">OFF</span>', rpcLive(RP) ? (RP.ws ? (RP.subs || 0) + " carteiras · " : "leituras on-chain ok · ") + "real " + (R.enabled ? "LIGADO" : "OFF") : esc(RP.error || "aguardando"), "mon", "", "ov_monitor"],
       ["Execução real", R.enabled ? '<span class="up">LIGADA</span>' : '<span class="down">DESLIGADA</span>', (R.enabled ? (R.on_at ? "desde " + dt(R.on_at) : "ligada") : (R.off_at ? "desde " + dt(R.off_at) : "nenhuma compra real")) +
         '<br><button type="button" class="btn sm tgl sw ' + (R.enabled ? "on" : "off") + '" id="realAll" role="switch" aria-checked="' + !!R.enabled + '" aria-label="Execução real em todas as abas">' + (R.enabled ? "Ligado" : "Desligado") + "</button>", "wallet", "", "ov_real"],
     ]);
@@ -5549,9 +5557,9 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
   async function loadAdmin() {
     const A = (ADMIN = await BB.api("/api/admin/status")); if (A.error) return;
     const m = A.monitor || {}, rpc = m.rpc || {}, pp = m.pumpportal || {}, j = m.jupiter || {};
-    { const ruim = !rpc.ws || (A.db_errors || []).length > 0; admBadge("admTnS", ruim ? "⚠" : "ok", ruim ? "down" : "up"); }   // 0.32.528
+    { const ruim = !rpcLive(rpc) || (A.db_errors || []).length > 0; admBadge("admTnS", ruim ? "⚠" : "ok", ruim ? "down" : "up"); }   // 0.32.528
     $("adminS").innerHTML = [["Usuários cadastrados", A.users_total], ["Motores carregados", A.users_loaded], ["Com execução real ON", A.real_on], ["Trava do real (.env)", A.real_allowed ? "liberado" : "travado"],
-      ["Monitor Solana", rpc.ws ? "conectado · " + (rpc.subs || 0) + " carteiras" : rpc.error || "desconectado"], ["Trades lidos / erros", (rpc.parsed || 0) + " / " + (rpc.tx_errors || 0)], ["PumpPortal (tokens novos)", pp.ws ? "conectado · " + (pp.new_tokens || 0) : pp.error || "desconectado"],
+      ["Monitor Solana", rpc.ws ? "conectado · " + (rpc.subs || 0) + " carteiras" : rpcLive(rpc) ? "leituras on-chain ok (sem cópia de carteiras desde a 0.32.591)" : rpc.error || rpc.price_error || "sem leituras on-chain"], ["Trades lidos / erros", (rpc.parsed || 0) + " / " + (rpc.tx_errors || 0)], ["PumpPortal (tokens novos)", pp.ws ? "conectado · " + (pp.new_tokens || 0) : pp.error || "desconectado"],
       ["Jupiter", j && j.on ? "ok " + (j.latency_ms || "") + " ms" : (j && j.error) || "–"], ["Preço do SOL", m.sol_usd ? "$" + f(m.sol_usd, 2) : "–"], ["Chaves do sistema", Object.entries(A.system_keys || {}).filter((x) => x[1]).map((x) => ({ solanatracker_api_key: "Solana Tracker", pumpportal_api_key: "PumpPortal", jupiter_api_key: "Jupiter", rpc_url: "RPC próprio", jev_api_key: "Jev", alchemy_api_key: "Alchemy" }[x[0]])).join(", ") || "nenhuma"], ["No ar há", hms(A.uptime_s)],
       ["Erros de gravação no banco", (A.db_errors || []).length ? A.db_errors.map((e) => e.user + ": " + (e.error || e.queued + " gravações na fila")).join(" · ") : "nenhum"],
       // 0.32.225: histórico no Postgres da VPS (erro completo em Administração → Logs)

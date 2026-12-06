@@ -4380,6 +4380,12 @@ class PumpFun:
                                          timeout=6)
                 vals = ((r.json() or {}).get("result") or {}).get("value")
                 if vals is not None:
+                    mk = getattr(self, "market", None) or self
+                    try:                                # 0.32.595: última leitura boa do RPC (Status do sistema)
+                        mk.rpc_status["rpc_ok_t"] = time.time()
+                        mk.rpc_ok_at = time.time()
+                    except Exception:
+                        pass
                     return vals
             except Exception:
                 continue

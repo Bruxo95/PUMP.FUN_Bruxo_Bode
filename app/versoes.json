@@ -3725,6 +3725,11 @@
    "versao": "0.32.594",
    "inicio": "2026-12-06T16:24:08+00:00",
    "titulo": "Compra manual (BOOST e Observação) sem as regras da carteira REAL"
+  },
+  {
+   "versao": "0.32.595",
+   "inicio": "2026-12-06T18:32:07+00:00",
+   "titulo": "Status: Solana RPC pelas leituras on-chain"
   }
  ]
 }

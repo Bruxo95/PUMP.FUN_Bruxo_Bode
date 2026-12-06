@@ -74,6 +74,7 @@ def montar():
         b0 = hub.bm.on_migration({"mint": "GeLatoMint".ljust(44, "1"), "pool": "pump-amm", "symbol": "GELATO"}, time.time() - 40)
         b0["symbol"] = "GELATO"
         _n = time.time()
+        hub.market.rpc_status["rpc_ok_t"] = _n           # 0.32.595: prévia com o RPC lendo
         b0.update({"buys_m5": 84, "sells_m5": 51, "top10_pct": 28.4, "trend_pct": 6.2, "drawdown_pct": 3.1, "dev_n": 1, "creator": "DevGeLato".ljust(44, "1"),
                    "serie": [[i * 2, 2e-7 * (1 + 0.004 * i * (1 if i % 7 else -2))] for i in range(20)],
                    "buys_hist": [[_n - 40 + i * 2, 30 + i * 3, 20 + i * 2] for i in range(20)]})

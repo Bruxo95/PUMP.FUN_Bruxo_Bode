@@ -1149,8 +1149,18 @@ class PumpHub:
         try:
             r = await self.http.post(u, timeout=8, json={"jsonrpc": "2.0", "id": "bm", "method": "getMultipleAccounts",
                                                        "params": [keys, {"encoding": enc, "commitment": "confirmed"}]})
-            return ((r.json() or {}).get("result") or {}).get("value")
-        except Exception:
+            js = r.json() or {}
+            v = (js.get("result") or {}).get("value")
+            st = self.market.rpc_status                 # 0.32.595: o Status do sistema mostra se as leituras do RPC estão saindo
+            if v is not None:
+                st["rpc_ok_t"], st["rpc_err"] = time.time(), None
+                self.market.rpc_ok_at = time.time()
+            else:
+                st["rpc_err"], st["rpc_err_t"] = (f"HTTP {r.status_code}" + (" (limite de pedidos)" if r.status_code == 429 else "")
+                                                  + (" · " + str(js.get("error"))[:100] if js.get("error") else "")), time.time()
+            return v
+        except Exception as e:
+            self.market.rpc_status.update(rpc_err=f"{type(e).__name__}: {str(e)[:100]}", rpc_err_t=time.time())
             return None
 
     def bm_dev(self, creator: str) -> dict:
@@ -3114,7 +3124,7 @@ class PumpHub:
                 "real_allowed": self.real_allowed,
                 "real_on": sum(1 for p in self.engines.values() if p.cfg.pump_real_enabled),
                 "monitor": {"rpc": {k: m.rpc_status.get(k) for k in ("ws", "error", "subs", "parsed", "notifs",
-                                                                       "tx_errors", "price_at", "price_error")},
+                                                                       "tx_errors", "price_at", "price_error", "rpc_ok_t", "rpc_err", "rpc_err_t")},
                             "pumpportal": {k: m.status.get(k) for k in ("ws", "error", "new_tokens")},
                             "jupiter": m.jup.status if m.jup else None, "sol_usd": m.sol_usd,
                             "tokens": len(m.tokens), "wallets_seen": len(m.wallets)},
