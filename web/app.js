@@ -191,6 +191,42 @@
   const btn = (label, act, data, extra) => '<button class="btn sm ' + (extra || "") + '" data-act="' + act + '"' + Object.entries(data || {}).map(([k, v]) => " data-" + k + '="' + esc(v) + '"').join("") + ">" + label + "</button>";
   // 0.32.582 (pedido do dono, 01/12): botão "Saída automática" (verde ON / vermelho OFF) de uma posição aberta; com ela OFF aparece
   // o "Vender agora" — nenhuma regra vende, só você. Usado no BOOST e nas Posições.
+  // 0.32.592 (pedido do dono, 06/12): Observação — tokens marcados no BOOST; comprar, vender e tirar daqui é sempre manual
+  let OBS = { itens: [], at: 0, busy: false }, OBS_M = new Set();
+  const obsBtn = (x) => !(ME && ME.role === "admin") || (ME && ME.view_by) || !x || !x.mint ? "" : OBS_M.has(x.mint)
+    ? '<a class="tag neutral obstag" href="#observacao" title="já está em Observação">👁 observando</a>'
+    : btn("👁 Observar", "obsadd", { mint: x.mint, sym: x.symbol || "" }, "obsbtn");
+  async function loadObs(force) {
+    if (!(ME && ME.role === "admin") || OBS.busy || (!force && Date.now() - OBS.at < 3000)) return;
+    OBS.busy = true;
+    let r; try { r = await BB.api("/api/pump/obs", { quiet: true }); } catch (e) { r = null; } finally { OBS.busy = false; }
+    if (!r || r.error) return;
+    OBS = { ...r, at: Date.now(), busy: false }; OBS_M = new Set((r.itens || []).map((x) => x.mint));
+    if ($("nbObs")) $("nbObs").textContent = (r.itens || []).length || "";
+    renderObs();
+  }
+  function renderObs() {
+    const G = $("obsGrid"); if (!G || VIEW !== "observacao") return;
+    const L = OBS.itens || [];
+    $("obsSub").textContent = L.length + " de " + (OBS.max || 30) + " token(s) · Comprar usa " + (OBS.sol_manual ?? "–") + " SOL na FICTÍCIA" +
+      (OBS.real_on ? " e até " + (OBS.sol_real ?? "–") + " SOL na REAL" : " (REAL desligada)") + " · comprar, vender e tirar daqui é sempre você";
+    const card = (x) => {
+      const pos = x.posicoes || [], tag = (p) => '<span class="tag ' + (p.real ? "real" : "sim") + '">' + (p.real ? "REAL" : "FICTÍCIA") + "</span>";
+      const pr = pos.map((p) => '<div class="obs-p">' + tag(p) + ' <b class="' + ((p.chg_pct || 0) >= 0 ? "up" : "down") + '">' + (p.chg_pct == null ? "–" : pc(p.chg_pct)) + "</b>" +
+        (p.selling ? ' <span class="tag pause">Vendendo…</span>' : " " + btn("Vender", "close", { id: p.id, real: p.real ? 1 : 0, frac: 1 }, "pill no")) +
+        (p.manual_exit ? "" : ' <small class="muted">saída automática ligada</small>') + "</div>").join("");
+      return '<article class="obs-c"><header class="obs-h"><div class="obs-n">' + pfM(x.mint, x.symbol || "") + (x.name ? ' <small class="muted">' + esc(x.name) + "</small>" : "") + "</div>" +
+        (x.boost ? '<span class="tag neutral">BOOST ' + f(x.boost.progress, 0) + "%</span>" : "") + "</header>" +
+        '<dl class="obs-g"><div><dt>Desde que observou</dt><dd class="' + ((x.chg_pct || 0) >= 0 ? "up" : "down") + '">' + (x.chg_pct == null ? "–" : pc(x.chg_pct)) + "</dd></div>" +
+        "<div><dt>Market cap</dt><dd>" + (x.mcap_sol == null ? "–" : f(x.mcap_sol, 0) + " SOL" + usdSub(x.mcap_sol, true)) + "</dd></div>" +
+        "<div><dt>Observando desde</dt><dd>" + dt(x.t) + "</dd></div></dl>" +
+        (pr ? '<div class="obs-ps">' + pr + "</div>" : '<p class="muted small">sem posição aberta</p>') +
+        '<div class="obs-a"><button class="btn sm primary" data-buy="' + esc(x.mint) + '" data-sym="' + esc(x.symbol || "") + '" data-orig="obs_btn">Comprar</button>' +
+        btn("Remover da Observação", "obsrm", { mint: x.mint, sym: x.symbol || "" }, "ghost") + "</div></article>";
+    };
+    const h = L.length ? L.map(card).join("") : '<p class="muted">Nada em Observação. No BOOST, aperte <b>👁 Observar</b> num token para ele aparecer aqui.</p>';
+    if (G.dataset.h !== h) { G.dataset.h = h; G.innerHTML = h; }
+  }
   const autoCtl = (p, semVender) => { if (!p || p.selling) return p && p.selling ? '<span class="tag pause">Vendendo…</span>' : "";
     const off = !!p.manual_exit;
     return '<span class="autoctl" data-novo-ate="2026-12-15">' + btn("Saída automática: " + (off ? "OFF" : "ON"), "prule", { id: p.id, regra: "auto", on: off ? 1 : 0 }, off ? "tgl sw off" : "tgl sw on") +
@@ -450,7 +486,7 @@
   // todas as telas. Em Configurações vira um quadro editável (os botões e campos são os mesmos data-toggle/data-cfg, então
   // salvar aqui é salvar lá); na Visão geral vira um resumo só de leitura, junto com "está copiando alguém?".
   let ALLCFG = null;
-  const ADMIN_VIEWS = ["admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "comparar", "bruxo", "jev", "jevtrade", "boost", "graduando"];
+  const ADMIN_VIEWS = ["observacao", "admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "comparar", "bruxo", "jev", "jevtrade", "boost", "graduando"];
   function cfgItems() {
     if (ALLCFG) return ALLCFG;
     // 0.32.550 (dono, 29/11: "confirma que tudo do BOOST e das Carteiras é monitorado se o Bruxo trocar"): as regras da REAL do
@@ -981,13 +1017,13 @@
     if ($("bmAct")) {
       const card = (x) => { const c = bmCells(x), u = x.sua || {}, E = BM_EST[u.estado] || [u.estado || "analisando", "neutral"];
         const row = (i) => '<div class="bmtk-r"><dt>' + BM_COLS[i] + "</dt><dd>" + c[i] + "</dd></div>";
-        return '<article class="bmtk ' + esc(E[1]) + '"><header class="bmtk-h"><div class="bmtk-n">' + c[0] + '</div><span class="tag ' + E[1] + '">' + esc(E[0]) + "</span></header>" +
+        return '<article class="bmtk ' + esc(E[1]) + '"><header class="bmtk-h"><div class="bmtk-n">' + c[0] + '</div>' + obsBtn(x) + '<span class="tag ' + E[1] + '">' + esc(E[0]) + "</span></header>" +
           '<div class="bmtk-b">' + c[2] + '<div class="bmtk-t small muted">' + c[1] + "</div></div>" +
           bmPosRow(x) + '<dl class="bmtk-g">' + [3, 4, 5, 6, 7, 8, 9, 10].map(row).join("") + "</dl></article>"; };
       const h = ativosL.map(card).join("") || '<p class="muted bmtk-vz">Nenhum token em análise agora. Os que migrarem aparecem aqui na hora; os que ficarem fora vão para "Descartados".</p>';
       if ($("bmAct").dataset.h !== h) { $("bmAct").dataset.h = h; $("bmAct").innerHTML = h; }
     }
-    table("bmT", BM_COLS, desc.slice(0, 150).map(bmCells), (r.itens || []).length ? "Nenhum token descartado neste filtro." : "Nenhum token nas últimas 24 h ainda. Aparecem aqui os que migram para a PumpSwap e os novos (curva) que passam do volume mínimo.");
+    table("bmT", BM_COLS, desc.slice(0, 150).map((x) => { const c = bmCells(x); c[0] += " " + obsBtn(x); return c; }), (r.itens || []).length ? "Nenhum token descartado neste filtro." : "Nenhum token nas últimas 24 h ainda. Aparecem aqui os que migram para a PumpSwap e os novos (curva) que passam do volume mínimo.");
     // 0.32.401 (pedido do dono): os trades do BOOST da REAL e da FICTÍCIA não se misturam — segue o botão FICTÍCIA / REAL do topo
     const bmTrs = (r.trades || []).filter((t) => !!t.real === RM); BM_TRS = bmTrs;
     if ($("bmTrSub")) $("bmTrSub").textContent = (RM ? "Só a carteira REAL" : "Só a carteira FICTÍCIA") + " · resultado líquido (já com taxas) · troque no botão Fictícia / Real do topo";
@@ -2515,7 +2551,7 @@
       const regras = "Stop −" + c0.pump_manual_stop_pct + "% · alvo " + (c0.pump_manual_tp_pct > 0 ? "+" + c0.pump_manual_tp_pct + "%" : "sem alvo") + (c0.pump_manual_trail_on ? " · stop móvel em +" + c0.pump_manual_trail_start + "% (−" + c0.pump_manual_trail_dist + " pts)" : "") + (c0.pump_manual_boost_on ? " · com Boost ON vende em +" + c0.pump_manual_boost_tp + "%" : "");
       BUY_MINT = t.dataset.buy; BUY_ORIG = t.dataset.orig || ""; BUY_ALL = null;
       $("buyMT").textContent = "Comprar " + (t.dataset.sym || "este token");
-      $("buyMS").textContent = BUY_ORIG === "boost_btn" ? "Compra manual do BOOST: saída automática DESLIGADA (sem stop de perda, stop móvel, alvo ou tempo). Vai para Posições; lá você vende ou liga a saída automática." : regras;
+      $("buyMS").textContent = BUY_ORIG === "boost_btn" || BUY_ORIG === "obs_btn" ? "Compra manual do BOOST: saída automática DESLIGADA (sem stop de perda, stop móvel, alvo ou tempo). Vai para Posições; lá você vende ou liga a saída automática." : regras;
       $("buyMB").innerHTML = "<p>Carteira fictícia: <b>" + c0.pump_manual_sol + " SOL</b></p><p>Carteira REAL: " + (real ? "<b>até " + c0.pump_real_max_sol + " SOL</b> (execução real ligada)" : '<span class="down">execução real desligada</span>') + "</p>";
       $("buyReal").disabled = $("buyBoth").disabled = !real;
       $("buyM").hidden = false; return;
@@ -2844,7 +2880,7 @@
   const realMode = () => (MODE ? MODE === "real" : !!(D && D.real && D.real.enabled));
 
   // ------------------------------------------------------------------ navegação
-  const TITLES = { visao: ["Visão geral", "sua carteira e o que o bot fez"], traders: ["Top traders", "quem está sendo copiado e por quê"], posicoes: ["Posições", "o que está aberto agora"],
+  const TITLES = { visao: ["Visão geral", "sua carteira e o que o bot fez"], traders: ["Top traders", "quem está sendo copiado e por quê"], posicoes: ["Posições", "o que está aberto agora"], observacao: ["Observação", "tokens marcados no BOOST: comprar, vender e tirar é sempre você"],
     historico: ["Histórico", "trades fechados, líquidos de taxas"], relatorios: ["Relatórios", "o que está dando certo e errado nas cópias"],
     aprendizado: ["Aprendizado diário", "o que os top traders fazem e o que dá para ajustar"],
     tradershist: ["Traders copiados", "todo o histórico de cada trader que você copiou: ganhos, perdas e cada trade"], semanas: ["Semana × fim de semana", "o resultado de segunda a sexta comparado com sábado e domingo, guardado"], abas: ["Abas de trades", "liga e desliga as compras de cada aba em um clique"], igual: ["Copiar igual", "toda compra e venda das carteiras da lista, sem filtros e sem espera"], elite: ["Maiores traders", "o que os maiores ganhadores fazem, sinais, estudo e compra automática"], explorar: ["Explorar", "novos, quase graduando, graduados e os que mais sobem"], basegeral: ["Base geral", "o cérebro do robô: o que aprendeu com todas as contas, maturidade e evolução"], logs: ["Logs dos robôs", "o que cada robô analisou, fez e por que não fez · guardado sem prazo"], calls: ["Calls quentes", "compras de quem chama, veredito e nota de cada caller"], bruxo: ["Aba do Bruxo", "top trader comprou moeda nova: entrar junto, sair rápido"], jevtrade: ["Jev Trade", "o Jev decide entrada, stop, venda parcial e saída nos tokens novos, em simulação"], boost: ["BOOST da migração", "token graduou para a PumpSwap: entra no começo dos ~5 min de compra e sai antes do fim"], jev: ["JEV (modo sombra)", "cada decisão do Jev nos sinais da Aba do Bruxo e o que teria dado"], base: ["Base da pump.fun", "a vida de cada token novo, criadores e mercado por hora"], listanegra: ["Lista negra", "criadores e carteiras que ninguém copia"], fantasma: ["Estratégias fantasma", "várias regras de saída testadas ao mesmo tempo, só no simulado"], novas: ["Opções novas de cópia", "em teste: ligue para usar ou deixe desligado para descartar"], estudo: ["Carteiras em estudo", "entender o que as carteiras fazem e quanto ganham"], radar: ["Radar de KOLs", "ondas de compras e primeiras vendas nas carteiras em estudo"],
@@ -3000,7 +3036,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (LA && !laMenus().includes(v)) { if (v && v !== "visao") toast("Essa tela só existe no tema Clássico (troque no menu da sua foto)."); v = laMenus()[0]; try { history.replaceState(null, "", "#" + v); } catch (e) { /* */ } }
     VIEW = TITLES[v] ? v : "visao";
     // Administração e o menu "Usar ou descartar" (0.17.3, pedido do dono em 2026-10-25) são só do admin
-    if (["admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "igual", "comparar", "basegeral", "abas", "logs", "calls", "bruxo", "graduando"].includes(VIEW) && !(ME && ME.role === "admin")) VIEW = "visao";
+    if (["observacao", "admin", "novidades", "estudo", "radar", "relatorios", "aprendizado", "novas", "fantasma", "listanegra", "base", "explorar", "elite", "igual", "comparar", "basegeral", "abas", "logs", "calls", "bruxo", "graduando"].includes(VIEW) && !(ME && ME.role === "admin")) VIEW = "visao";
     document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== VIEW));
     document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.v === VIEW)); navFeedMark();
     document.querySelectorAll("#tabbar [data-tv]").forEach((a) => a.classList.toggle("on", a.dataset.tv === VIEW));
@@ -3020,6 +3056,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     if (VIEW === "sistema") { sysTab(); openSys(); }
          // 0.32.583: web/graduando.js
     if (VIEW === "boost") { bmTab(); loadBm(); }
+    if (VIEW === "observacao") loadObs(true);
     render();
     laAviso();
     window.scrollTo(0, 0);
@@ -3664,6 +3701,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     $("foot").textContent = "versão " + (D.version || "") + (D.started_at ? " · no ar desde " + D.started_at : "") + " · SOL $" + f(D.sol_usd, 2);
     if (VIEW === "visao") { renderOverview(); renderSummary(); if (DAY_MODE !== null && DAY_MODE !== realMode()) loadDaily(); loadWk(); loadRealWhy(); }
     if (VIEW === "carteiras") { renderAllCfgCopy(); renderReal(); renderSimW(); renderRealSync(); drawTabGate(); }
+    else if (VIEW === "observacao") loadObs(false);
     else if (VIEW === "posicoes") renderPositions();
     else if (VIEW === "historico") { renderHistory(); renderErrs(); renderHMon(); renderFeed(); }
     if (LA && laPosView() !== "boost" && VIEW === laPosView()) renderPositions();   // posições no A: só para quem não tem o BOOST
@@ -5648,6 +5686,12 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     }
     if (a === "u-trades") return openUserTrades(t.dataset.uid, "win");
     if (a === "u-audit") { $("aAudUser").value = t.dataset.uid; LGT = "contas"; location.hash = "#loggeral"; return; }
+    if (a === "obsadd" || a === "obsrm") {                   // 0.32.592: Observação
+      if (a === "obsrm" && !confirm("Tirar " + (t.dataset.sym || "este token") + " da Observação? (posição aberta dele continua em Posições)")) return;
+      t.disabled = true;
+      const r = await BB.api("/api/pump/obs", { body: { mint: t.dataset.mint, symbol: t.dataset.sym || "", action: a === "obsadd" ? "add" : "remove" } });
+      toast(r.error || (a === "obsadd" ? "Em Observação · veja no menu Observação" : "Saiu da Observação")); await loadObs(true); if (VIEW === "boost" && BM) renderBm(); return;
+    }
     if (a === "close") {
       const fr = +(t.dataset.frac || 1), pct = Math.round(fr * 100), real = t.dataset.real === "1";
       const q = fr >= 1 ? (real ? "VENDER de verdade esta posição REAL agora (100%)?" : "Fechar esta posição fictícia agora no preço atual?")
@@ -5772,6 +5816,8 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
     $("simB").onclick = simToggle;
     $("navAdmin").hidden = ME.role !== "admin";
     if ($("navBoost")) $("navBoost").hidden = ME.role !== "admin";      // 0.32.373: menu BOOST (admin)
+    ["navObs", "tbBoost", "tbObs"].forEach((id) => { if ($(id)) $(id).hidden = ME.role !== "admin"; });   // 0.32.592: Observação (admin)
+    if (ME.role === "admin") loadObs(true);
     if ($("navExp")) $("navExp").hidden = ME.role !== "admin";            // 0.32.186: foi para o Usar ou descartar
     if ($("navBaseG")) $("navBaseG").hidden = ME.role !== "admin";
     if ($("navAbas")) $("navAbas").hidden = ME.role !== "admin";

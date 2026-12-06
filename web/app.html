@@ -51,6 +51,7 @@
       </div></div>
       <div class="navg" data-g="trading"><button type="button" class="navgh" data-navg="trading" aria-expanded="true"><span>Trading</span><i aria-hidden="true">▾</i></button><div class="navgb">
         <a href="#posicoes" data-v="posicoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>Posições <b class="nb" id="nbPos"></b></a>
+        <a href="#observacao" data-v="observacao" id="navObs" hidden data-novo-ate="2026-12-20"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Observação<b class="nb" id="nbObs"></b></a>
         <a href="#boost" data-v="boost" id="navBoost" hidden data-novo-ate="2026-12-03"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c3 3 4.5 6.5 4.5 10.5L12 17l-4.5-4.5C7.5 8.5 9 5 12 2z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7.5 12.5L5 15l2.5 1M16.5 12.5L19 15l-2.5 1M10 19l2 3 2-3"/></svg>BOOST</a>
         <div class="navsub" id="navBoostSub" aria-label="Partes do BOOST"><a href="#boost" data-bmgo="tokens">BOOST</a><a href="#boost" data-bmgo="trades">Seus trades</a><a href="#boost" data-bmgo="regras">Regras</a><a href="#boost" data-bmgo="dev">DEV status</a><a href="#boost" data-bmgo="hist">Histórico e análise</a><a href="#boost" data-bmgo="como">Como funciona</a></div>
         <a href="#historico" data-v="historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6"/><path d="M4.5 15A8 8 0 1 0 6 6.5L4 10"/><path d="M12 8v4l3 2"/></svg>Histórico</a>
@@ -76,8 +77,9 @@
   <!-- 0.32.75: barra de abas embaixo, só no celular (no PC fica escondida) -->
   <nav class="tabbar" id="tabbar" aria-label="Atalhos">
     <a class="so-classico" href="#visao" data-tv="visao"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/></svg><span>Início</span></a>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Traders</span>
+    <a class="so-classico" href="#boost" data-tv="boost" id="tbBoost" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c3 3 4.5 6.5 4.5 10.5L12 17l-4.5-4.5C7.5 8.5 9 5 12 2z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7.5 13.5 5 16l2 1M16.5 13.5 19 16l-2 1M10 18l2 4 2-4"/></svg><span>BOOST</span></a>
     <a class="so-classico" href="#posicoes" data-tv="posicoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg><span>Posições</span><b class="tb-nb" id="tbPos"></b></a>
+    <a class="so-classico" href="#observacao" data-tv="observacao" id="tbObs" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Observação</span></a>
     <a class="so-classico" href="#historico" data-tv="historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6"/><path d="M4.5 15A8 8 0 1 0 6 6.5L4 10"/><path d="M12 8v4l3 2"/></svg><span>Histórico</span></a>
     <a class="so-a" href="#boost" data-tv="boost" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c3 3 4.5 6.5 4.5 10.5L12 17l-4.5-4.5C7.5 8.5 9 5 12 2z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7.5 12.5L5 15l2.5 1M16.5 12.5L19 15l-2.5 1M10 19l2 3 2-3"/></svg><span>BOOST</span></a>
     <a class="so-a" href="#historico" data-tv="historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6"/><path d="M4.5 15A8 8 0 1 0 6 6.5L4 10"/><path d="M12 8v4l3 2"/></svg><span>Histórico</span></a>
@@ -245,7 +247,7 @@
 
       <!-- ========================================================= POSIÇÕES -->
       <section class="view" data-view="posicoes" hidden>
-        <div class="card"><header><div><h2 data-novo-ate="2026-11-12" title="novo: posições em cards">Posições copiadas <span class="tag sim" data-mtag>FICTÍCIA</span></h2><div class="sub" id="posSub"></div></div></header>
+        <div class="card"><header><div><h2 data-novo-ate="2026-11-12" title="novo: posições em cards">Posições <span class="tag sim" data-mtag>FICTÍCIA</span></h2><div class="sub" id="posSub"></div></div></header>
           <div class="posbar" data-novo-ate="2026-11-14">
             <input class="in" id="posQ" type="search" placeholder="Buscar token, símbolo ou carteira" aria-label="Buscar posição">
             <select class="in" id="posSort" aria-label="Ordenar">
@@ -648,6 +650,13 @@
       </section>
 
       <!-- ========================================================= NOVIDADES (web/novidades.json) -->
+      <!-- 0.32.592 (pedido do dono, 06/12): Observação — tokens marcados no BOOST para comprar e vender à mão -->
+      <section class="view" data-view="observacao" hidden>
+        <div class="card"><header><div><h2>Observação</h2><div class="sub" id="obsSub">tokens que você marcou com Observar no BOOST · comprar, vender e tirar daqui é sempre você</div></div></header>
+          <div class="help"><p>O <b>Comprar</b> daqui compra o valor de <b>Carteiras → Valem para as duas → Compra manual</b> e a posição nasce com a <b>saída automática desligada</b>: nenhum stop, alvo ou tempo vende. Ela aparece em Posições como as outras e só sai quando você apertar <b>Vender</b>.</p></div>
+          <div class="obsgrid" id="obsGrid"><p class="muted">carregando…</p></div>
+        </div>
+      </section>
       <section class="view" data-view="boost" hidden>
         <!-- 0.32.545 (pedido do dono, 29/11): submenu do BOOST no topo da tela (o mesmo do menu lateral) --><!-- 0.32.560 (pedido do dono, 29/11: "tirar esse menu"): as partes do BOOST ficam só no menu lateral; a barra continua no código, escondida, porque as trocas de parte passam por ela -->
         <nav class="seg ctabs bmtabs" id="bmTabs" aria-label="Partes do BOOST" hidden><button data-bmt="tokens">BOOST</button><button data-bmt="trades">Seus trades do BOOST</button><button data-bmt="regras">Regras do BOOST</button><button data-bmt="dev">DEV status</button><button data-bmt="hist">Histórico e análise</button><button data-bmt="como">Como funciona</button></nav>

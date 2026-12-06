@@ -13,7 +13,7 @@ TELAS_FORA = ["abas", "ajuda", "aprendizado", "base", "basegeral", "bruxo", "cal
 def test_telas_da_limpeza_e_graduando_sairam():
     html = pathlib.Path("web/app.html").read_text(encoding="utf-8")
     vistas = set(re.findall(r'data-view="([a-z]+)"', html))
-    assert vistas == {"sistema", "visao", "posicoes", "historico", "carteiras", "loggeral", "admin", "boost"}
+    assert vistas == {"sistema", "visao", "posicoes", "observacao", "historico", "carteiras", "loggeral", "admin", "boost"}
     assert not any(f'href="#{v}"' in html for v in TELAS_FORA)
     assert not pathlib.Path("app/graduando.py").exists() and not pathlib.Path("web/graduando.js").exists()
     for m in ("bruxo", "jev", "jevtrade", "calls", "elite", "explore", "study", "tokenlab", "radar", "autotune", "autostudy"):

@@ -3710,6 +3710,11 @@
    "versao": "0.32.591",
    "inicio": "2026-12-06T14:11:39+00:00",
    "titulo": "Reformulação: sem Graduando e sem Limpeza, painel mais leve"
+  },
+  {
+   "versao": "0.32.592",
+   "inicio": "2026-12-06T15:42:10+00:00",
+   "titulo": "Observação: comprar, vender e tirar à mão (BOOST)"
   }
  ]
 }

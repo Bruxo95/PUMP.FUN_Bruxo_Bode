@@ -465,9 +465,8 @@ class SharedMonitor:
             trader += list(_gm(e))                        # estratégias fantasma (0.18.0) seguem o preço também
             from .auto_trades import follow_mints
             trader += list(follow_mints(getattr(e, "auto_rows", {}), time.time()))
-        el = getattr(self.hub, "elite", None)
-        if el is not None:
-            trader += list(el.open_mints())               # sinais dos maiores traders: 60 min de preço (0.31.2)
+        for e in self.engines():                          # 0.32.592: tokens em Observação seguem com preço ao vivo
+            trader += [x["mint"] for x in (getattr(e, "obs", None) or [])]
         for e in self.engines():                          # 0.32.33: tokens das posições que acabaram de fechar (depois da saída)
             trader += e.post_watch_mints()
         for e in self.engines():                          # 0.32.22: barrados do Explorar (entrar cedo) com preço ao vivo

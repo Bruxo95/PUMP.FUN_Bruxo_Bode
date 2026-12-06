@@ -201,7 +201,7 @@ arquivo não pesar em toda sessão. Para saber como algo funciona: `grep` pelo n
 - **Menu lateral (0.32.558):** link novo do menu entra dentro do grupo certo (`.navg` → `.navgb`: Painel, Trading, Carteiras e configurações,
   Monitoramento, Mais telas e sistema).
 - **Reformulação 0.32.591 (pedido do dono, 06/12: "retira o graduando… remova a limpeza e tudo o que está nela… boa performance"):**
-  ficaram só Visão geral, Posições, BOOST, Histórico, Carteiras, Log geral, Status, Administração e a Sala (as outras redes seguem à
+  ficaram só Visão geral, Posições, Observação (0.32.592), BOOST, Histórico, Carteiras, Log geral, Status, Administração e a Sala (as outras redes seguem à
   parte). Graduando, Limpeza, Usar ou descartar e as 23 telas delas (Cópia de traders, Explorar, Base, Bruxo, Jev, Calls, Estudo,
   Maiores traders, Copiar igual, Relatórios, Aprendizado, Fantasma, Lista negra etc.) saíram com rotas, laços e módulos; os dados no
   banco ficaram. As consultas delas ficam sempre desligadas (`consultas.REMOVIDAS`). Não religar esses laços nem recolocar telas sem o

@@ -145,6 +145,7 @@ class PumpHub:
         for k, attr in (("_sim_only", "sim_only_list"), ("_ia_added", "ia_added"), ("_real_ok", "real_ok_list")):   # 0.32.17/0.32.38
             if isinstance(saved.get(k), list):
                 setattr(pf, attr, [str(w) for w in saved[k]][:100])
+        pf.obs = [dict(x) for x in (saved.get("_obs") or []) if isinstance(x, dict) and x.get("mint")][:self.OBS_MAX]   # 0.32.592
         if isinstance(saved.get("_ov_user"), dict):                     # 0.32.56: opções que a pessoa mudou na tela (quando)
             pf._ov_user = {str(k): str(v) for k, v in saved["_ov_user"].items()}
         if isinstance(saved.get("_copy_equal"), list):                  # 0.32.4: Copiar igual (lista colada pelo dono)
@@ -508,7 +509,8 @@ class PumpHub:
         bm.enter_max = self.bm_enter_max()                # 0.32.447: janela de 1 s antes do limite de entrada
         # 0.32.578: o preço do pool continua sendo lido enquanto alguém tiver posição do BOOST aberta no token (mesma régua da
         # entrada para os stops) — memória, sem banco
-        bm.keep = {p["mint"] for e in list(self.engines.values()) for p in e.positions() if p.get("origem") == "boostmig"}                  # 0.32.432: tokens novos (curva)
+        bm.keep = ({p["mint"] for e in list(self.engines.values()) for p in e.positions() if p.get("origem") == "boostmig"}
+                   | {x["mint"] for e in list(self.engines.values()) for x in (getattr(e, "obs", None) or [])})   # 0.32.592: Observação                  # 0.32.432: tokens novos (curva)
         bm.q = {"novos": consultas.on("pump_q_boost_novos"), "ativo": consultas.on("pump_q_boost_ativo"),
                 "migrou": consultas.on("pump_q_boost_migrou"), "fluxo": consultas.on("pump_q_boost_fluxo")}   # 0.32.435 / 0.32.458
         await bm.tick(now)
@@ -1744,6 +1746,55 @@ class PumpHub:
         return {"enabled": bool(getattr(pf.cfg, "pump_real_enabled", False)), "on_at": getattr(pf, "real_on_at", None), "off_at": getattr(pf, "real_off_at", None),
                 "abertas": sum(1 for p in pf.positions() if p.get("real")), "lugares": rows}
 
+    # ------------------------------------------------------------------ 0.32.592: Observação (pedido do dono, 06/12)
+    OBS_MAX = 30
+
+    async def obs_set(self, pf: PumpFun, mint: str, action: str, symbol: str = "") -> dict:
+        """Põe ou tira um token da Observação da conta. Na lista só se compra e vende à mão (Comprar = saída automática OFF)."""
+        mint = str(mint or "").strip()
+        if not pf.valid_addr(mint):
+            return {"error": "endereço de token inválido"}
+        L = list(getattr(pf, "obs", None) or [])
+        if action == "remove":
+            L = [x for x in L if x.get("mint") != mint]
+        elif action == "add":
+            if not any(x.get("mint") == mint for x in L):
+                if len(L) >= self.OBS_MAX:
+                    return {"error": f"a Observação já tem {self.OBS_MAX} tokens; tire um antes"}
+                tk = self.market.tokens.get(mint) or {}
+                b = self.bm.items.get(mint) or {}
+                L.insert(0, {"mint": mint, "symbol": str(symbol or tk.get("symbol") or b.get("symbol") or "")[:40],
+                             "t": time.time(), "px0": tk.get("price"), "mc0": tk.get("mcap_sol")})
+        else:
+            return {"error": "ação inválida"}
+        pf.obs = L
+        await self.save_settings(pf)
+        return {"ok": True, "n": len(L)}
+
+    def obs_view(self, pf: PumpFun) -> dict:
+        now, pos, itens = time.time(), pf.positions(), []
+        for x in list(getattr(pf, "obs", None) or []):
+            m = x["mint"]
+            tk, b = self.market.tokens.get(m) or {}, self.bm.items.get(m) or {}
+            px = tk.get("price")
+            bpx = tk.get("bm_px") if tk.get("bm_px") and now - float(tk.get("bm_px_t") or 0) < 30 else None   # preço do pool (BOOST)
+            px = bpx or px
+            P = [p for p in pos if p["mint"] == m]
+            pv = []
+            for p in P:
+                ppx = pf._bm_px(p, tk.get("price")) or px
+                d = {"id": p["id"], "real": bool(p.get("real")), "manual_exit": bool(p.get("manual_exit")), "selling": bool(p.get("selling")),
+                     "sol_in": p.get("sol_in"), "opened_at": p.get("opened_at")}
+                if ppx:
+                    d["chg_pct"] = round(pf._chg_pct(p, ppx), 2)
+                pv.append(d)
+            itens.append({**x, "symbol": x.get("symbol") or tk.get("symbol") or b.get("symbol") or "", "name": tk.get("name") or b.get("name"),
+                          "price": px, "price_at": tk.get("last_t"), "mcap_sol": tk.get("mcap_sol") or b.get("mcap_sol"),
+                          "chg_pct": round((px / x["px0"] - 1) * 100, 2) if px and x.get("px0") else None,
+                          "boost": ({"progress": round(self.bm.progress(b, now), 1)} if b else None), "posicoes": pv})
+        return {"itens": itens, "max": self.OBS_MAX, "sol_manual": getattr(pf.cfg, "pump_manual_sol", None),
+                "sol_real": getattr(pf.cfg, "pump_real_max_sol", None), "real_on": bool(getattr(pf.cfg, "pump_real_enabled", False))}
+
     async def save_settings(self, pf: PumpFun) -> None:
         s = pf.cfg.user_dict()
         if getattr(pf.cfg, "pump_real_enabled", False):
@@ -1762,6 +1813,8 @@ class PumpHub:
                 s[k] = list(getattr(pf, attr))
         if getattr(pf, "_ov_user", None):
             s["_ov_user"] = dict(pf._ov_user)          # 0.32.56: a pessoa mudou estas opções (o ajuste do chat não volta)
+        if getattr(pf, "obs", None):
+            s["_obs"] = [dict(x) for x in pf.obs][:self.OBS_MAX]   # 0.32.592: tokens em Observação
         if getattr(pf, "_saidas_v", None):
             s["_saidas_v"] = pf._saidas_v              # 0.32.323: esta conta já recebeu o ajuste das saídas
         if list(getattr(pf, "copy_equal", None) or []) != list(EQ_SEED):

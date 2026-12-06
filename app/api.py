@@ -500,13 +500,22 @@ def create_app(hub, auth, cfg) -> FastAPI:
         orig = str(body.get("origem") or "")
         # 0.32.590 (pedido do dono, 02/12): o Comprar do cartão do BOOST compra o valor da carteira (botão Comprar) e a posição
         # nasce com a saída automática DESLIGADA — compra manual, só sai quando ele vender em Posições
-        bm_btn = orig == "boost_btn"
+        bm_btn = orig in ("boost_btn", "obs_btn")          # 0.32.592: Comprar da Observação também nasce sem saída automática
         orig = orig if orig in ("barrado_btn", "lancamento") else ""   # 0.32.78: Comprar do Lançamento sem trader         # 0.32.29: rótulo "barrado que subiu (você comprou)"
         rules = {**pf.manual_rules(), "manual_exit": True, "bm_btn": True} if bm_btn else None
         r = pf.manual_buy(mint, target=target, origem=orig, pos_rules=rules)  # 0.32.21: Comprar na fictícia, na real ou nas duas
         if not r.get("error"):
             await audit(hub.db, pf.user_id, "compra manual", f"{mint[:6]}… · fictícia: {r.get('sim')} · real: {r.get('real') or 'desligada'}")
         return r
+
+    # 0.32.592 (pedido do dono, 06/12): Observação — tokens que ele marcou no BOOST para comprar e vender à mão
+    @app.get("/api/pump/obs")
+    async def obs_list(pf=Depends(admin_engine)):
+        return hub.obs_view(pf)
+
+    @app.post("/api/pump/obs")
+    async def obs_change(body: dict, pf=Depends(admin_engine)):
+        return await hub.obs_set(pf, str(body.get("mint") or ""), str(body.get("action") or ""), str(body.get("symbol") or ""))
 
     @app.post("/api/pump/telegram/test")
     async def telegram_test(pf=Depends(admin_engine)):

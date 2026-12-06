@@ -814,7 +814,7 @@ tr.flash td{background:rgba(34,197,94,.18);transition:background .3s}
   .modal-box::before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:#3a3a40;margin:0 auto 10px}
   .modal-box > header{position:sticky;top:-10px;background:var(--card);padding-top:4px;z-index:2;flex-wrap:wrap}
   /* barra de abas */
-  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;
+  .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;
     padding:6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     background:rgba(8,8,10,.9);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);border-top:1px solid #1d1d22}
   .tabbar a,.tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:50px;
@@ -1702,3 +1702,20 @@ tr[data-grtrade]:hover td{background:var(--card2)}
 .tag.bmtipo.curva{background:rgba(245,158,11,.16);color:#f5b544;border-color:rgba(245,158,11,.45)}
 .tag.bmtipo.ativo{background:rgba(34,197,94,.14);color:#4ade80;border-color:rgba(34,197,94,.45)}
 .tag.bmtipo.migrado{background:rgba(148,163,184,.14);color:#cbd5e1;border-color:rgba(148,163,184,.4)}
+
+/* 0.32.592: Observação (cards) e botão Observar do BOOST */
+.obsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin-top:10px}
+.obs-c{border:1px solid var(--line,#2a2f3a);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--panel2,#121216)}
+.obs-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.obs-n{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.obs-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.obs-g dt{font-size:11px;color:var(--muted,#8b8f9a)}.obs-g dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.obs-ps{display:flex;flex-direction:column;gap:6px}.obs-p{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.obs-a{display:flex;flex-wrap:wrap;gap:8px}
+.bmtk-h .obsbtn,.bmtk-h .obstag{margin-left:auto;white-space:nowrap}
+.bmtk-h .obstag+.tag,.bmtk-h .obsbtn+.tag{margin-left:6px}
+@media (max-width:560px){.obs-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bmtk-h{flex-wrap:wrap}
+/* 0.32.592: no celular a etiqueta longa (ex.: "BOOST da migração (automática)") quebra a linha em vez de sair do cartão */
+@media (max-width:760px){.pc-sub{white-space:normal;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}table:not(.nocard) td .tag,.obs-c .tag,.bmtk .tag,.pc-sub .tag{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:left}}
+.obsgrid>p{grid-column:1/-1}
