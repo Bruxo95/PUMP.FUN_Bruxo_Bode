@@ -252,6 +252,23 @@
   .sact.sell{background:var(--red);border-color:var(--red);color:#fff}
   .sact.wait{border-color:var(--yellow);color:var(--yellow);cursor:default}
   .sact:disabled{opacity:.6}
+  /* 0.32.596: Tokens em análise agora (janela de Posições sem posição e telas ABERTAS/LOG do celular) e o passo do robô no log */
+  .anabox{padding:2px 0 6px}
+  .anah{color:#3df2c4;font-size:.72em;letter-spacing:.04em;margin:6px 0 4px;display:flex;align-items:center;gap:6px}
+  .anah.dh{color:#ff8a95;margin-top:10px}
+  .anah .scan{display:inline-block;width:6px;height:6px;background:#3df2c4;animation:anapisca 1s steps(2) infinite}
+  @keyframes anapisca{50%{opacity:0}}
+  .ana{display:grid;grid-template-columns:minmax(0,1fr) 48px auto;gap:2px 6px;align-items:center;padding:4px 2px;border-bottom:1px dashed rgba(143,163,209,.18);font-size:.86em}
+  .ana .an{color:#f5d0fe;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .ana .abar{height:5px;background:#0b2233;position:relative}.ana .abar i{position:absolute;left:0;top:0;bottom:0;background:#ffd23f}
+  .ana.ok .abar i{background:#3ee66b}.ana.no .abar i{background:#ff4d5e}
+  .ana .av{font-size:.85em;color:#ffd23f}.ana.ok .av{color:#3ee66b}.ana.no .av{color:#ff4d5e}
+  .ana .ast{grid-column:1/-1;color:#7fa58c;font-size:.85em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ana .awhy{grid-column:1/-1;color:#ff8a95;font-size:.85em;min-width:0;overflow-wrap:anywhere}
+  .ana.dsc{grid-template-columns:minmax(0,1fr) auto}
+  .log .ll.one .lstp{color:#3df2c4;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .log .ll.one .bk.dk{background:#ff4d5e;color:#fff}
+  .log .ll.one.dsc .lmot{color:#ff8a95}
 </style>
 </head>
 <body>

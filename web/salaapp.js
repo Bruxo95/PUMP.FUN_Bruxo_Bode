@@ -93,13 +93,13 @@
   // ------------------------------------------------------------------ ABERTAS
   function drawAbertas() {
     const s = S(), P = (s.positions || []).slice().sort((a, b) => (b.pnl_now_pct || 0) - (a.pnl_now_pct || 0));
-    const sig = P.map((p) => SA().pid(p) + ":" + (p.pnl_now_pct || 0).toFixed(1) + (p.manual_exit ? "m" : "") + (p.selling ? "s" : "")).join(",") + "|" + s.real + "|" + Math.floor(Date.now() / 15000);
+    const sig = (P.length ? "" : (SA().anaSig ? SA().anaSig() : "")) + P.map((p) => SA().pid(p) + ":" + (p.pnl_now_pct || 0).toFixed(1) + (p.manual_exit ? "m" : "") + (p.selling ? "s" : "")).join(",") + "|" + s.real + "|" + Math.floor(Date.now() / 15000);
     if (SIG.ab === sig) return; SIG.ab = sig;
     let inv = 0, now = 0;
     P.forEach((p) => { inv += +p.sol_in || 0; now += +p.pnl_now_sol || 0; });
     const head = '<div class="sakpis in">' + kpi("ABERTAS", P.length) + kpi("INVESTIDO", amt(inv)) + kpi("AGORA", amt(now, true), cls(now)) +
       kpi("%", pct(inv ? now / inv * 100 : null), cls(now)) + "</div>";
-    const list = !P.length ? '<p class="saempty">Nenhuma posição aberta agora na carteira ' + (s.real ? "REAL" : "FICTÍCIA") + ".</p>" :
+    const list = !P.length ? '<p class="saempty">Nenhuma posição aberta agora na carteira ' + (s.real ? "REAL" : "FICTÍCIA") + ".</p>" + (SA().anaHtml ? SA().anaHtml(false) : "") :
       P.map((p) => {
         const id = "p" + SA().pid(p); DET[id] = { k: "pos", x: p };
         const t = tms(p.opened_at), ins = +p.sol_in || 0;
@@ -177,13 +177,13 @@
   const LK = { todos: null, compra: ["ok"], venda: ["sell"], nao: ["no", "wait"], real: ["real", "bad"] };
   function drawLog() {
     const L = (S().log || []).filter((x) => { const k = LK[LF]; return !k || k.indexOf(SA().logKind(x.a)) >= 0; });
-    const sig = L.length + "|" + (L[0] ? L[0].k : "") + "|" + LF;
+    const sig = L.length + "|" + (L[0] ? L[0].k : "") + "|" + LF + "|" + (SA().anaSig ? SA().anaSig() : "");   // 0.32.596
     if (SIG.lg === sig) return; SIG.lg = sig;
     const rows = L.slice(0, 300).map((x) => { const k = SA().logKind(x.a);
       return '<div class="sall ' + k + '"><span class="lt">' + esc(x.h) + "</span> <b>" + esc(String(x.a || "").toUpperCase()) + "</b> " + esc(x.s || "") +
         (x.r ? '<span class="lr">' + esc(String(x.r).slice(0, 160)) + "</span>" : "") + "</div>"; }).join("");
     $("pg_log").innerHTML = box("LOG DO ROBÔ", "bot", chips("lf", [["todos", "TUDO"], ["compra", "COMPRAS"], ["venda", "VENDAS"], ["nao", "NÃO COPIOU"], ["real", "REAL / ERROS"]], LF) +
-      '<div class="salog">' + (rows || '<p class="saempty">Sem decisões com esse filtro.</p>') + '<div class="cur">&gt; _</div></div>');
+      (SA().anaHtml ? SA().anaHtml(true) : "") + '<div class="salog">' + (rows || '<p class="saempty">Sem decisões com esse filtro.</p>') + '<div class="cur">&gt; _</div></div>');
   }
 
   // ------------------------------------------------------------------ MENU

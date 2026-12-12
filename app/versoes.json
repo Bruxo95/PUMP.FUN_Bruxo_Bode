@@ -3730,6 +3730,11 @@
    "versao": "0.32.595",
    "inicio": "2026-12-06T18:32:07+00:00",
    "titulo": "Status: Solana RPC pelas leituras on-chain"
+  },
+  {
+   "versao": "0.32.596",
+   "inicio": "2026-12-12T13:23:28+00:00",
+   "titulo": "Sala: tokens em análise agora e descartes com o motivo"
   }
  ]
 }

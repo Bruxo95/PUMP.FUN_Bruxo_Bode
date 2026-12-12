@@ -49,7 +49,8 @@ def dados(db: FakeREST) -> None:
             "sol_out": round(0.1 * (1 + pct / 100), 6), "pnl_sol": round(0.001 * pct, 6), "pnl_pct": pct, "fees_sol": 0.0018,
             "gross_sol": round(0.001 * pct + 0.0018, 6), "price_in": 1e-7, "price_out": 1e-7 * (1 + pct / 100), "reason": why,
             "hold_s": 60 + i * 35, "opened_at": iso(23 + i * 47), "closed_at": iso(20 + i * 47)}})
-    db.tables["pump_positions"].append({"id": "p1", "user_id": UID, "real": False, "data": {
+    if not os.environ.get("PREVIA_SEMPOS"):    # 0.32.596: PREVIA_SEMPOS=1 = sem posição aberta (Sala mostra os tokens em análise)
+      db.tables["pump_positions"].append({"id": "p1", "user_id": UID, "real": False, "data": {
         "symbol": "BISCOITO", "mint": "BiscoitoMint".ljust(44, "1"), "wallet": "manual", "origem": "boostmig", "auto": "BOOST da migração",
         "sol_in": 0.1, "tokens": 1000000, "tokens_left": 1000000, "price_in": 1e-7, "price_now": 1.238e-7, "proceeds": 0.0,
         "fees_sol": 0.001, "opened_at": iso(2), "open_t": time.time() - 100, "best_pct": 31.0, "worst_pct": -2.0, "bm_tipo": "curva"}})
@@ -78,6 +79,9 @@ def montar():
         b0.update({"buys_m5": 84, "sells_m5": 51, "top10_pct": 28.4, "trend_pct": 6.2, "drawdown_pct": 3.1, "dev_n": 1, "creator": "DevGeLato".ljust(44, "1"),
                    "serie": [[i * 2, 2e-7 * (1 + 0.004 * i * (1 if i % 7 else -2))] for i in range(20)],
                    "buys_hist": [[_n - 40 + i * 2, 30 + i * 3, 20 + i * 2] for i in range(20)]})
+        for k, (sy, extra) in enumerate([("MOCHI", {"buys_m5": 12, "sells_m5": 30, "dev_scam": {"why": "exemplo da prévia"}}), ("TAPIOCA", {"buys_m5": 40, "sells_m5": 22, "safety_ok": True})]):
+            bx = hub.bm.on_migration({"mint": (sy[:3] + "Mint").ljust(44, "1"), "pool": "pump-amm", "symbol": sy}, time.time() - 70 - k * 30)
+            bx.update({"symbol": sy, "creator": ("Dev" + sy[:3]).ljust(44, "1"), "dev_n": 2 + k, **extra})
         hub.market.tokens["GeLatoMint".ljust(44, "1")] = {"price": 2e-7, "symbol": "GELATO", "mcap_sol": 200.0, "last_t": time.time() + 86400}
 
     token = jwt.encode({"sub": UID, "email": "voce@exemplo.com", "aud": "authenticated", "role": "authenticated",

@@ -615,6 +615,22 @@
     if (P.length) {
       if (P.length === 1) { slot(P[0], tr("ABERTA", "OPEN"), 31, "#ffd23f", f); TXT(tr("SO 1 POSICAO", "ONLY 1 POSITION"), 180, 80, "#8fa3d1", 8); }
       else { slot(P[0], tr("MELHOR", "BEST"), 31, "#3ee66b", f); slot(P[P.length - 1], tr("PIOR", "WORST"), 72, "#ff4d5e", f); }
+    } else if (BOOST.ana.length && !C().botlive) {
+      TXT(tr("EM ANALISE AGORA", "ANALYZING NOW"), 178, 32, "#3df2c4", 8);
+      const A = BOOST.ana.slice(0, 6), off = A.length > 5 ? Math.floor(f / 40) % A.length : 0;
+      for (let i = 0; i < Math.min(5, A.length); i++) {
+        const a = A[(i + off) % A.length], y = 45 + i * 12, col = a.v.k === "ok" ? "#3ee66b" : a.v.k === "no" ? "#ff4d5e" : "#ffd23f";
+        TXT(String(a.s).toUpperCase().slice(0, 8), 178, y, "#f5d0fe", 5);
+        const pg = Math.max(0, Math.min(1, (+a.x.progress || 0) / 100));
+        R(224, y + 1, 30, 3, "#0b2233"); R(224, y + 1, Math.max(1, 30 * pg), 3, col);
+        const b = a.x.buys_m5 != null ? a.x.buys_m5 + "x" + (a.x.sells_m5 ?? 0) : "...";
+        TXT(b, 258, y, "#8fa3d1", 5);
+        const c = a.v.c === "ANALISANDO" ? (f % 20 < 10 ? "?" : " ") : a.v.c === "ENTREI" ? "OK" : a.v.c === "FORA" ? "X" : "..";
+        TXT(c, 307 - TW(c, 5), y, col, 5);
+      }
+      const dn = BOOST.desc[0];
+      if (dn && dn.fresh && Date.now() - dn.t < 9000 && f % 16 < 12) TXT((tr("DESCARTEI ", "DROPPED ") + dn.s).toUpperCase().slice(0, 24), 178, 106, "#ff4d5e", 5);
+      const sy = 44 + (f * 2) % 62; R(176, sy, 132, 1, "rgba(61,242,196,.22)");          // linha de varredura
     } else {
       TXT(tr("CARTEIRA AO VIVO", "LIVE WALLET"), 178, 32, "#3df2c4", 8);
       for (let x = 178; x < 307; x += 10) R(x, 42, 1, 68, "#0b2233");
@@ -1203,7 +1219,7 @@
   // 0.32.451 (pedido do dono): na Sala da pump.fun (Solana) o LOG DO ROBÔ mostra os tokens do BOOST ativo — "analisando", o % do BOOST,
   // compras × vendas, o DEV, a trava de venda e a decisão do VOCÊ (entrou, fora, esperando) — e o robozinho fala o nome do token
   // e a resposta. Lê a mesma rota da tela do BOOST (só admin; para quem não é admin a lista fica vazia e o log segue como antes).
-  const BOOST = { list: [], raw: [], i: 0, seen: null, said: {}, q: [], hold: 0, off: false };
+  const BOOST = { list: [], raw: [], i: 0, seen: null, said: {}, q: [], hold: 0, off: false, ana: [], desc: [], prev: null };
   const bmSym = (x) => String(x.symbol || x.name || (x.mint || "").slice(0, 6) || "?");
   function bmVerdict(x) {
     const u = (S.real ? x.sua_real : x.sua) || {}, e = String(u.estado || "");
@@ -1281,6 +1297,7 @@
     if (!d) { let k; do { k = Math.floor(Math.random() * CH_IDLE.length); } while (CH_IDLE.length > 1 && "i" + k === CHAT.last); CHAT.last = "i" + k; d = CH_IDLE[k]; }
     CHAT.q = d.slice(); CHAT.t = now;
   }
+  window.__salaAna = (itens) => { anaUpdate(itens, false); renderLog(); if (S.ok) render(); };   // só para conferir no teste (0.32.596)
   window.__salaChat = (n) => { if (n != null) BOOST.raw = n; CHAT.next = 0; CHAT.q = []; };   // só para conferir no teste
   async function loadBoost() {
     if (HOOD || C().botlive || BOOST.off || document.hidden) return;
@@ -1288,6 +1305,7 @@
     try { r = await BB._api("/api/pump/boost-migracao"); } catch (e) { return; }
     if (r.error) { if (/403|admin|permiss/i.test(String(r.error))) BOOST.off = true; BOOST.list = []; return; }
     BOOST.raw = (r.itens || []).filter((x) => /BOOST ativo|token novo/i.test(String(x.status || "")));
+    anaUpdate(r.itens || [], BOOST.prev === null);
     const L = (r.itens || []).filter((x) => /BOOST ativo|token novo/i.test(String(x.status || "")) && !x.dev_scam && x.safety_ok !== false);
     const first = BOOST.seen === null;
     BOOST.seen = BOOST.seen || new Set();
@@ -1306,14 +1324,87 @@
     BOOST.list = L.map((x) => ({ s: bmSym(x), v: bmVerdict(x), info: bmInfo(x) }));
     renderLog();
   }
+  // 0.32.596 (pedido do dono, 12/12): "Tokens em análise agora" na Sala — a lista dos tokens que o robô está olhando (telão,
+  // janela de Posições sem posição e aba LOG/ABERTAS do celular), o log do robô em movimento (o que ele está conferindo em cada
+  // token) e, quando um token é descartado, uma mensagem com o motivo. Usa a mesma leitura do BOOST (só admin); não chama API nova.
+  function anaWhy(x) {
+    const u = (S.real ? x.sua_real : x.sua) || {};
+    if ((x.scam || x.dev_scam)) return "DEV marcado como scam";
+    if (x.safety_ok === false) return "venda travada" + (x.safety_why ? " (" + String(x.safety_why).slice(0, 60) + ")" : "");
+    return String(u.motivo || "").slice(0, 120) || "não passou nos filtros";
+  }
+  function anaVerd(x) {
+    const v = bmVerdict(x);
+    if ((x.scam || x.dev_scam) || x.safety_ok === false) return { c: "FORA", k: "no", m: anaWhy(x) };
+    return v;
+  }
+  function anaSteps(x) {
+    const out = [];
+    out.push(x.buys_m5 != null ? "contando compras: " + x.buys_m5 + " × " + (x.sells_m5 ?? 0) + " vendas" : "contando compras");
+    out.push(x.creator ? "lendo o DEV: " + ((x.scam || x.dev_scam) ? "SCAM" : (x.dev_n ?? "?") + " token(s) em 24 h") : "lendo o DEV");
+    out.push("conferindo a venda: " + (x.safety_ok === false ? "TRAVADA" : x.safety_ok ? "livre" : "testando"));
+    out.push(x.sybil && x.sybil.nivel ? "carteiras do DEV: " + x.sybil.nivel : "procurando carteiras do DEV");
+    if (x.top10_pct != null) out.push("10 maiores: " + Math.round(x.top10_pct) + "%");
+    if (x.track && x.track.top_pct != null) out.push("topo " + (x.track.top_pct > 0 ? "+" : "") + Math.round(x.track.top_pct) + "%");
+    out.push(x.kind === "novo" ? "token novo na curva" : Math.round(+x.progress || 0) + "% do BOOST");
+    return out;
+  }
+  function anaUpdate(itens, first) {
+    const now = Date.now(), act = itens.filter((x) => /BOOST ativo|token novo/i.test(String(x.status || "")));
+    const prev = BOOST.prev || {}, cur = {};
+    const push = (x, why, fresh) => {
+      if (BOOST.desc.some((d) => d.mint === x.mint)) return;
+      BOOST.desc.unshift({ mint: x.mint, s: bmSym(x), why, t: fresh ? now : (+x.t0 || 0) * 1000 || now, fresh });
+      BOOST.desc = BOOST.desc.slice(0, 30);
+      if (fresh) { BOOST.q.push(tr("DESCARTEI ", "DROPPED ") + bmSym(x).toUpperCase().slice(0, 10)); BOOST.hold = 0; }
+    };
+    act.forEach((x) => {
+      const v = anaVerd(x); cur[x.mint] = v.c;
+      if (v.c === "FORA" && prev[x.mint] !== "FORA") push(x, anaWhy(x), !first);
+    });
+    Object.keys(prev).forEach((m) => {                         // saiu da análise sem a gente entrar = terminou sem comprar
+      if (cur[m] || prev[m] === "ENTREI" || prev[m] === "FORA") return;
+      const x = itens.find((y) => y.mint === m);
+      if (x) push(x, "terminou o BOOST sem entrar" + (((S.real ? x.sua_real : x.sua) || {}).motivo ? " · " + anaWhy(x) : ""), true);
+    });
+    if (first) itens.filter((x) => !cur[x.mint] && ((S.real ? x.sua_real : x.sua) || {}).estado === "fora").slice(0, 8)
+      .forEach((x) => push(x, anaWhy(x), false));            // ao abrir: os últimos descartados, para o log não começar vazio
+    BOOST.prev = cur;
+    BOOST.ana = act.filter((x) => cur[x.mint] !== "FORA").slice().sort((a, b) => (+b.progress || 0) - (+a.progress || 0)).map((x) => ({ mint: x.mint, s: bmSym(x), x, v: anaVerd(x), steps: anaSteps(x) }));
+  }
+  function anaStep(a, i) {                                     // o passo que o robô "está fazendo" agora, digitando
+    const st = a.steps, n = Date.now(), k = Math.floor(n / 1600 + i) % st.length, txt = st[k], q = Math.min(1, (n % 1600) / 900);
+    return txt.slice(0, Math.max(3, Math.round(txt.length * q))) + (q < 1 ? "▌" : "");
+  }
+  function anaHtml(full) {
+    const A = BOOST.ana, D = BOOST.desc;
+    if (!A.length && !D.length) return "";
+    const row = (a, i) => '<div class="ana ' + a.v.k + '"><span class="an">' + esc(a.s) + '</span><span class="abar"><i style="width:' + Math.max(3, Math.min(100, Math.round(+a.x.progress || 0))) + '%"></i></span>' +
+      '<b class="av">' + esc(a.v.c) + '</b><span class="ast" data-ana="' + i + '">' + esc(anaStep(a, i)) + "</span>" + (a.v.c === "FORA" ? '<span class="awhy">' + esc(a.v.m || "") + "</span>" : "") + "</div>";
+    const drow = (d) => '<div class="ana no dsc"><span class="an">' + esc(d.s) + '</span><b class="av">' + tr("DESCARTADO", "DROPPED") + '</b><span class="awhy">' + esc(d.why) + "</span></div>";
+    return '<div class="anabox"><div class="anah pf">' + tr("TOKENS EM ANÁLISE AGORA", "TOKENS BEING ANALYZED") + " (" + A.length + ')<i class="scan"></i></div>' +
+      (A.length ? A.slice(0, full ? 30 : 6).map(row).join("") : '<div class="empty">' + tr("nenhum token no BOOST agora · esperando a próxima migração", "no token in BOOST right now") + "</div>") +
+      (D.length ? '<div class="anah pf dh">' + tr("DESCARTADOS AGORA", "JUST DROPPED") + "</div>" + D.slice(0, full ? 20 : 4).map(drow).join("") : "") + "</div>";
+  }
+  setInterval(() => {                                           // o passo de cada token "digita" sozinho (sem redesenhar a lista)
+    document.querySelectorAll(".ast[data-ana]").forEach((el) => { const a = BOOST.ana[+el.dataset.ana]; if (a) el.textContent = anaStep(a, +el.dataset.ana); });
+    const st = $("bmStp"); if (st && BOOST.list.length) { const a = BOOST.ana.find((y) => y.s === BOOST.list[BOOST.i % BOOST.list.length].s); if (a) st.textContent = anaStep(a, 0); }
+  }, 250);
   function bmLine() {
     const x = BOOST.list[BOOST.i % BOOST.list.length], v = x.v;
+    const a = BOOST.ana.find((y) => y.s === x.s);
     return '<div class="ll one ' + v.k + ' bst" title="' + esc(x.info + (v.m ? " · VOCÊ: " + v.m : "")) + '"><span class="bk">BOOST</span>' +
-      '<span class="tk">' + esc(x.s) + '</span><b>' + v.c + "</b>" +
+      '<span class="tk">' + esc(x.s) + '</span><b>' + v.c + "</b>" + (a && v.c === "ANALISANDO" ? '<span class="lstp" id="bmStp">' + esc(anaStep(a, 0)) + "</span>" : "") +
       '<span class="lmot">· ' + esc(x.info) + (v.m ? " · VOCÊ: " + esc(v.m) : "") + "</span></div>";
   }
   function renderLog() {
     const L = S.log.slice(0, 40), box = $("log");
+    const dn = BOOST.desc[0];                                     // 0.32.596: descarte novo aparece 7 s com o motivo
+    if (dn && dn.fresh && Date.now() - dn.t < 7000 && box.classList.contains("logline") && !C().botlive) {
+      box.innerHTML = '<div class="ll one no bst dsc"><span class="bk dk">' + tr("DESCARTE", "DROP") + '</span><span class="tk">' + esc(dn.s) + "</span><b>" +
+        tr("DESCARTADO", "DROPPED") + '</b><span class="lmot">· ' + esc(dn.why) + "</span></div>";
+      return;
+    }
     if (BOOST.list.length && box.classList.contains("logline") && !C().botlive && !(L[0] && L[0].fresh && Date.now() < BOOST.hold)) {
       $("logN").textContent = "(" + BOOST.list.length + " no BOOST)";
       box.innerHTML = bmLine() + '<div class="cur">&gt; _</div>';
@@ -1389,7 +1480,8 @@
       if (moeda !== "usd") return Number(solv).toFixed(DEC);           // moeda da rede, sem a sigla (o botão aceso já diz qual é)
       return usd ? "$" + (solv * usd).toFixed(solv * usd >= 100 ? 0 : 2) : Number(solv).toFixed(DEC) + " " + U;
     };
-    if (!P.length) { box.innerHTML = '<div class="empty">' + tr("nenhuma posição aberta agora", "no open positions right now") + "</div>"; }
+    if (!P.length) { const an = anaHtml(false), sg = "ana|" + an.replace(/<span class="ast"[^>]*>[^<]*<\/span>/g, "");
+      if (box.dataset.sg !== sg) { box.dataset.sg = sg; box.innerHTML = '<div class="empty">' + tr("nenhuma posição aberta agora", "no open positions right now") + "</div>" + an; } }
     else {
       const sorted = P.slice().sort((a, b) => (b.pnl_now_pct || 0) - (a.pnl_now_pct || 0));
       // 0.32.300 (pedido do dono): coluna Hora com o horário de entrada
@@ -1581,6 +1673,8 @@
     setMode, rerender: () => { if (S.ok) render(); renderLog(); },
     // 0.32.479: o modo app do celular (salaapp.js) lê os mesmos dados e desenha as próprias telas
     rede: REDE, unit: U, dec: DEC, hood: HOOD, forex: FOREX, icon, pid, tid, autoCtl, mcLine, logKind };
+  // 0.32.596: o modo celular mostra os tokens em análise e os descartes (mesma lista da Sala)
+  Object.assign(window.SALA, { anaHtml, anaSig: () => BOOST.ana.map((a) => a.mint + a.v.c + Math.round(+a.x.progress || 0)).join() + "|" + BOOST.desc.map((d) => d.mint).join() });
   // ícones nos títulos das janelas do painel
   document.querySelectorAll("[data-ico]").forEach((el) => { el.insertAdjacentHTML("afterbegin", icon(el.getAttribute("data-ico"), 2)); });
 
