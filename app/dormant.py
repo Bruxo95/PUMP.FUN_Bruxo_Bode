@@ -155,6 +155,42 @@ def tg_text(alertas: list[dict]) -> str:
     return f"Dormant: {len(alertas)} alerta" + ("s" if len(alertas) > 1 else "") + "\n" + "\n".join(linhas)
 
 
+def tg_card(a: dict, redes: list[str] | None = None) -> str:
+    """0.32.600 (dono, 13/12: "mandar mensagem para cada token separado e indicar o projeto… para sabermos de onde vem a
+    análise"): um aviso por moeda, em HTML do Telegram, com o projeto (Dormant), a rede, o motivo e os links."""
+    import html as _h
+    e = lambda v: _h.escape(str(v if v is not None else ""))       # noqa: E731
+    nomes = {"acordando": "⏰ ACORDANDO", "pump": "🚀 PUMP", "dump": "🔻 DUMP", "acordou_chain": "⛓ ACORDOU NA REDE"}
+
+    def pc(v):
+        try:
+            return f"{float(v):+.1f}%"
+        except (TypeError, ValueError):
+            return "–"
+    por = a.get("por") or []
+    por = por if isinstance(por, list) else [por]
+    px = a.get("preco")
+    cid = a.get("id") or ""
+    linhas = ["🌙 <b>DORMANT</b> · moedas paradas (CoinGecko)",
+              f"<b>{e(a.get('simbolo'))}</b> — {e(a.get('nome') or cid)}",
+              f"<b>{e(nomes.get(a.get('para'), str(a.get('para') or '').upper()))}</b>"
+              + (f" · ${px:.6g}" if isinstance(px, (int, float)) else "") + f" · 1 h {e(pc(a.get('h1')))} · 24 h {e(pc(a.get('h24')))}"]
+    if isinstance(a.get("vol24"), (int, float)):
+        linhas.append(f"Volume 24 h: US$ {float(a['vol24']):,.0f}")
+    for x in por[:3]:
+        linhas.append("• " + e(x))
+    if redes:
+        linhas.append("Rede: " + e(", ".join(chain_name(r) for r in redes[:4])) + (f" (+{len(redes) - 4})" if len(redes) > 4 else ""))
+    lk = []
+    if cid and not str(cid).startswith("cmc"):
+        lk.append(f'<a href="https://www.coingecko.com/pt/moedas/{e(cid)}">CoinGecko</a>')
+    if a.get("simbolo"):
+        lk.append(f'<a href="https://dexscreener.com/search?q={e(a.get("simbolo"))}">DexScreener</a>')
+    if lk:
+        linhas.append(" · ".join(lk))
+    return "\n".join(linhas)
+
+
 def clean_cfg(raw: dict | None) -> dict:
     out = dict(CFG_DEFAULT)
     for k, v in (raw or {}).items():

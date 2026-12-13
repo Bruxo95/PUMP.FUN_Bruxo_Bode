@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-12-13",
     "timezone": "Europe/Dublin",
-    "repository_reference": "2f8670429a815358fd250aa59e5f9241cb12981c",
-    "application_version": "0.32.599 · 2026-12-13 · Telegram: aviso completo de compra e venda (token, DEV, valores e links)",
+    "repository_reference": "83a47aa037037490f2108d2a4fdb67f069f8d619",
+    "application_version": "0.32.600 · 2026-12-13 · Telegram: projeto em cada aviso e Dormant um aviso por moeda",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "9f1ce7c509f3f34844fe1aae878a6de765c6126ecea1621a77d43743df4521b2",
+      "app/version.py": "2ad653e6ab530a2d9221e0f3cf509ca56c624b9fcb4f4b37b70a6c0ebd02a495",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "390add92c1300050c978fb7e3eee6b54743b660c02730c6082f0d45da94e79f3"
+  "pdf_sha256": "7bae0aab67a686d9a51f6a8bc6f61d235ff33df07ffc04b8c395f28ae2cfd7d5"
 }

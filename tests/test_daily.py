@@ -55,7 +55,7 @@ def test_hub_saves_points_and_closes_previous_day_with_telegram(env):
     assert asyncio.run(hub.save_daily(now + 60)) == 1
     rows = {r["dia"]: r["data"] for r in db.tables["daily_report"]}
     assert len(rows[day_of(now)]["points"]) == 2 and rows[prev]["closed"] is True
-    assert len(sent) == 1 and sent[0]["text"].startswith("PUMP FUN COPY · relatório de " + prev)
+    assert len(sent) == 1 and sent[0]["text"].startswith("🚀 PUMP.FUN · Solana\nPUMP FUN COPY · relatório de " + prev)
     r = c.get("/api/pump/daily", headers=tok(UA)).json()
     assert r["today"] == day_of(time.time()) and len(r["report"]["points"]) >= 2 and r["report"]["suggestions"]
     assert any(d["dia"] == prev and d["closed"] for d in r["days"])

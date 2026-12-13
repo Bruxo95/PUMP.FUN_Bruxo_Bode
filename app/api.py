@@ -523,7 +523,7 @@ def create_app(hub, auth, cfg) -> FastAPI:
 
     @app.post("/api/pump/telegram/test")
     async def telegram_test(pf=Depends(admin_engine)):
-        ok, err = await hub.tg_send_now(pf, "PUMP FUN COPY: teste de aviso no Telegram ✅", force=True)
+        ok, err = await hub.tg_send_now(pf, "🚀 PUMP.FUN · Solana\nPUMP FUN COPY: teste de aviso no Telegram ✅ (compras, vendas e alertas da pump.fun chegam aqui)", force=True)
         return {"ok": True} if ok else {"error": err}
 
 

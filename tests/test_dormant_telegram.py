@@ -42,7 +42,7 @@ class FakeHub:
     async def engine(self, uid):
         return uid
 
-    async def tg_send_now(self, pf, msg, force=False):
+    async def tg_send_now(self, pf, msg, force=False, html_mode=False):
         self.sent.append((pf, msg))
         return True, ""
 
@@ -62,3 +62,21 @@ def test_tick_sends_only_new_alerts_of_chosen_types_to_admins_who_turned_it_on()
     assert [(u, "NEW" in m, "DMP" in m) for u, m in h.sent] == [("a", True, False), ("d", False, True)]
     h.sent.clear()
     assert run(PumpHub.dormant_tg_tick(h, last)) == 200 and not h.sent
+
+
+def test_um_aviso_por_moeda_com_projeto_rede_e_links():
+    """0.32.600 (dono, 13/12): cada moeda numa mensagem separada, dizendo que é do Dormant, a rede e os links."""
+    from app.dormant import tg_card
+    al = [{"t": 300, "para": "acordando", "simbolo": "KSP", "nome": "KlaySwap Protocol", "id": "klayswap-protocol", "preco": 0.00459,
+           "h1": 0.4, "h24": 16.9, "por": ["volume 10.6× a mediana dos 7 dias"]},
+          {"t": 301, "para": "pump", "simbolo": "GLC", "nome": "Goldcoin", "id": "goldcoin", "preco": 6.7e-05, "h1": -1.2, "h24": 550.5}]
+    h = FakeHub([], [{"user_id": "a", "cfg": {"tg_on": True}}], {"a": "admin"})
+    h.dormant.cgnames = {"klayswap-protocol": ("KlaySwap", "ksp", ["klay-token"], {})}
+    last = run(PumpHub.dormant_tg_tick(h, None))
+    h.dormant.alertas = al
+    run(PumpHub.dormant_tg_tick(h, last))
+    assert len(h.sent) == 2 and "KSP" in h.sent[0][1] and "GLC" in h.sent[1][1] and "GLC" not in h.sent[0][1]
+    t = h.sent[0][1]
+    assert t.startswith("🌙 <b>DORMANT</b>") and "Rede: Kaia" in t and "coingecko.com/pt/moedas/klayswap-protocol" in t
+    assert "⏰ ACORDANDO" in t and "volume 10.6×" in t
+    assert "Rede:" not in tg_card(al[1], [])

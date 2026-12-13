@@ -161,6 +161,7 @@ def test_aviso_completo_de_compra_e_venda_no_telegram(env):
     txts = [s["text"] for s in sent]
     assert len(txts) == 2, txts                                           # uma compra + uma venda, sem a linha simples repetida
     compra, venda = txts
+    assert compra.startswith("🚀 <b>PUMP.FUN · Solana</b>") and venda.startswith("🚀 <b>PUMP.FUN · Solana</b>")   # 0.32.600
     assert "COMPRA" in compra and "🧪 FICTÍCIA" in compra and "<b>TGC</b> — Token Teste" in compra and "manual (você)" in compra
     assert f"https://pump.fun/coin/{M}" in compra and f"dexscreener.com/solana/{M}" in compra and "solscan.io/account/Dev" in compra
     assert "3 token(s) em 24 h" in compra and "50 compras × 20 vendas" in compra

@@ -388,7 +388,7 @@ def add_routes(app, get_watch, admin_only, db, hub=None) -> None:
         async def go():
             b = body if isinstance(body, dict) else {}
             if b.get("teste"):
-                ok, why = await hub.tg_send_now(await hub.engine(u["id"]), "Dormant: teste do aviso no Telegram. Os alertas de moedas chegam assim.", force=True)
+                ok, why = await hub.tg_send_now(await hub.engine(u["id"]), "🌙 DORMANT · moedas paradas (CoinGecko)\nteste do aviso no Telegram. Cada alerta de moeda chega numa mensagem separada, com a rede e os links.", force=True)
                 return {"ok": ok, "error": None if ok else why}
             c = await buyer().save_tg(u["id"], b.get("on"), b.get("tipos"))
             await audit(db, u["id"], "Dormant: aviso no Telegram", ("ligado: " + ", ".join(c["tg_tipos"])) if c["tg_on"] else "desligado")

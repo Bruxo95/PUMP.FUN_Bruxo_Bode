@@ -2342,6 +2342,7 @@ class PumpHub:
             return
         if not self.tg_wanted(pf, msg):
             return
+        msg = "🚀 PUMP.FUN · Solana\n" + msg                 # 0.32.600: todo aviso diz de qual projeto vem
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -2391,7 +2392,7 @@ class PumpHub:
                     log.warning("Dormant: venda automática falhou (%s): %s", type(e).__name__, str(e)[:120])
 
     async def dormant_tg_tick(self, last: float | None) -> float | None:
-        from .dormant import tg_text
+        from .dormant import tg_card, tg_text
         from .dormant_buy import TG_TIPOS
         w = getattr(self, "dormant", None)
         if w is None:
@@ -2414,9 +2415,17 @@ class PumpHub:
             prof = await self.db.select("profiles", {"user_id": r["user_id"]}, columns="role,bloqueado")
             if not prof or prof[0].get("role") != "admin" or prof[0].get("bloqueado"):
                 continue
-            ok, why = await self.tg_send_now(await self.engine(r["user_id"]), tg_text(xs))
-            if not ok:
-                log.info("Dormant: Telegram de %s… não foi: %s", str(r["user_id"])[:8], why)
+            pf = await self.engine(r["user_id"])
+            # 0.32.600 (dono, 13/12): um aviso por moeda, com o projeto e a rede; mais de 8 de uma vez = os 8 primeiros + um resumo
+            cg = getattr(w, "cgnames", None) or {}
+            for a in xs[:8]:
+                redes = list((cg.get(a.get("id")) or ("", "", []))[2] or [])
+                ok, why = await self.tg_send_now(pf, tg_card(a, redes), force=True, html_mode=True)
+                if not ok:
+                    log.info("Dormant: Telegram de %s… não foi: %s", str(r["user_id"])[:8], why)
+                    break
+            if len(xs) > 8:
+                await self.tg_send_now(pf, "🌙 Dormant: " + tg_text(xs[8:]).split("\n", 1)[0].replace("Dormant: ", "mais ") + " — veja no painel (/dormant)", force=True)
         return top
 
     def tg_card_wanted(self, pf, kind: str, p: dict, x: dict) -> bool:
@@ -2446,7 +2455,7 @@ class PumpHub:
             orig = (orig or "BOOST") + f" · {p['bm_tipo']}"
         if not orig:
             orig = "manual (você)" if p.get("manual") or p.get("wallet") == "manual" else f"cópia de {str(p.get('wallet') or '')[:4]}…"
-        linhas = []
+        linhas = ["🚀 <b>PUMP.FUN · Solana</b>" + (" · BOOST" if p.get("origem") == "boostmig" else "")]   # 0.32.600: de onde vem
         if kind == "buy":
             linhas.append(f"🟢 <b>COMPRA</b> · {cart}")
             linhas.append(f"<b>{e(p.get('symbol'))}</b>" + (f" — {e(nome)}" if nome else ""))
@@ -2620,7 +2629,7 @@ class PumpHub:
                                                               "atualizado_em": datetime.now(timezone.utc).isoformat()},
                                              upsert=True, on_conflict="user_id,dia")
                         if getattr(pf.cfg, "pump_tg_on", False):
-                            await self.tg_send_now(pf, telegram_text(rep), force=True)
+                            await self.tg_send_now(pf, "🚀 PUMP.FUN · Solana\n" + telegram_text(rep), force=True)
                     pf._daily_closed = prev
                 n += 1
             except Exception as e:

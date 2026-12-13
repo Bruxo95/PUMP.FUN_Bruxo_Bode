@@ -3750,6 +3750,11 @@
    "versao": "0.32.599",
    "inicio": "2026-12-13T17:28:00+00:00",
    "titulo": "Telegram: aviso completo de compra e venda"
+  },
+  {
+   "versao": "0.32.600",
+   "inicio": "2026-12-13T17:39:37+00:00",
+   "titulo": "Telegram: projeto em cada aviso e Dormant um aviso por moeda"
   }
  ]
 }
