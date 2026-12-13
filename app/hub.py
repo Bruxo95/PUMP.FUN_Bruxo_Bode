@@ -2411,10 +2411,37 @@ class PumpHub:
                 log.info("Dormant: Telegram de %s… não foi: %s", str(r["user_id"])[:8], why)
         return top
 
+    @staticmethod
+    def tg_why(r) -> str:
+        """0.32.597 (dono, 13/12: "não está funcionando… tem canais"): o motivo que o Telegram deu, em português."""
+        try:
+            d = str((r.json() or {}).get("description") or "")
+        except Exception:
+            d = ""
+        low = d.lower()
+        if r.status_code in (401, 404) and ("unauthorized" in low or "not found" in low and "chat" not in low):
+            why = "o token do bot está errado (copie de novo do @BotFather)"
+        elif "chat not found" in low:
+            why = ("o chat não foi encontrado: confira o ID (canal e grupo começam com -100) e, se for seu chat, mande /start para o bot; "
+                   "se for canal, o bot precisa ser administrador dele")
+        elif "not a member" in low or "not enough rights" in low or "need administrator" in low or "have no rights" in low:
+            why = "o bot não pode publicar aí: adicione o bot como administrador do canal (com permissão de publicar) ou como membro do grupo"
+        elif "bot was blocked" in low:
+            why = "você bloqueou o bot no Telegram: desbloqueie e mande /start"
+        elif "can't initiate conversation" in low or "bot can't initiate" in low:
+            why = "mande /start para o bot no Telegram antes (o bot não pode puxar conversa)"
+        elif "upgraded to a supergroup" in low:
+            why = "o grupo virou supergrupo e ganhou um ID novo (começa com -100): pegue o ID de novo"
+        elif r.status_code == 429:
+            why = "o Telegram pediu para esperar (muitos avisos seguidos)"
+        else:
+            why = "confira o token e o ID do chat"
+        return f"o Telegram recusou (HTTP {r.status_code}): {why}" + (f" · resposta: {d[:120]}" if d else "")
+
     async def tg_send_now(self, pf, msg: str, force: bool = False) -> tuple[bool, str]:
         tok, chat = pf.keys.get("telegram_bot_token"), pf.keys.get("telegram_chat_id")
         if not tok or not chat:
-            return False, "configure o token do bot e o ID do chat em Configurações → Chaves pessoais"
+            return False, "configure o token do bot e o ID do chat em Carteiras → Valem para as duas → Chaves (Chaves pessoais)"
         now = time.time()
         sent = [x for x in getattr(pf, "_tg_sent", []) if now - x < 60]
         if len(sent) >= 20 and not force:                       # no máx. 20 avisos por minuto por pessoa
@@ -2426,7 +2453,7 @@ class PumpHub:
                                      timeout=10)
             if r.status_code == 200:
                 return True, ""
-            return False, f"o Telegram recusou (HTTP {r.status_code}) — confira o token e se você mandou /start ao bot"
+            return False, self.tg_why(r)
         except Exception as e:
             return False, "não consegui falar com o Telegram: " + type(e).__name__
 

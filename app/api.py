@@ -800,8 +800,9 @@ def create_app(hub, auth, cfg) -> FastAPI:
             elif name == "rpc_url":
                 value = check_rpc_url(value)
             elif name == "telegram_chat_id":
-                if not __import__("re").fullmatch(r"-?\d{3,20}", value):
-                    raise ValueError("ID do chat inválido (só números, ex.: 123456789)")
+                value = value.strip()
+                if not __import__("re").fullmatch(r"-?\d{3,20}|@[A-Za-z][A-Za-z0-9_]{3,31}", value):   # 0.32.597: canal público por @nome
+                    raise ValueError("ID do chat inválido (números, ex.: 123456789 ou -100… para canal/grupo, ou @nome do canal)")
             elif name == "telegram_bot_token":
                 if not __import__("re").fullmatch(r"\d{5,15}:[A-Za-z0-9_-]{30,60}", value):
                     raise ValueError("token do bot inválido (formato 123456:ABC…)")

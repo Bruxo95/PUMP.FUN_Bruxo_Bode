@@ -5354,7 +5354,7 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
 
   // ------------------------------------------------------------------ chaves / admin / auditoria
   const KEY_HINT = { telegram_bot_token: "Crie um bot no Telegram com o @BotFather e cole o token aqui. Usado só para mandar os avisos para você.",
-    telegram_chat_id: "Mande uma mensagem para o @userinfobot e cole o número (Id). Depois mande /start para o seu bot.", solanatracker_api_key: "Grátis em solanatracker.io → Data API. Usada para o ranking oficial dos top traders.",
+    telegram_chat_id: "Seu chat: mande uma mensagem para o @userinfobot, cole o número (Id) e mande /start para o seu bot. Canal ou grupo: adicione o bot como administrador do canal (ou membro do grupo) e cole o ID que começa com -100 (encaminhe uma mensagem do canal para o @userinfobot ou o @RawDataBot), ou o @nome do canal público.", solanatracker_api_key: "Grátis em solanatracker.io → Data API. Usada para o ranking oficial dos top traders.",
     pumpportal_api_key: "Opcional. Só para dados extras pagos da PumpPortal.",
     wallet_private_key: "Chave privada (base58 da Phantom/Solflare ou os 64 números do id.json) de uma carteira NOVA só para o bot. Fica criptografada e só é usada no servidor para assinar.",
     rpc_url: "Opcional. Endereço https:// de um RPC próprio (Helius, QuickNode…) — mais rápido e sem limite do público.",
@@ -5401,8 +5401,10 @@ usar: ["Usar ou descartar", "telas novas em teste: abra cada uma e decida se fic
       passos: ["Clique em \"Criar minha chave →\" (abre o site da TypeSafe AI).", "Entre com a sua conta e abra a parte de API keys.", "Crie uma chave nova e copie na hora.",
         "Cole no campo abaixo e clique em Salvar. A chave fica criptografada e nunca volta para a tela.", "Na aba JEV, os tokens começam a aparecer no próximo sinal da Aba do Bruxo."] },
     telegram_chat_id: { custo: "Grátis.", ganha: "Diz ao bot para quem mandar os avisos.",
-      passos: ["Clique no link (abre o @userinfobot no Telegram) e toque em Iniciar.", "Ele responde com o seu Id (só números).",
-        "Copie o número, cole no campo abaixo e clique em Salvar.", "Com as duas chaves salvas (token e Id), os avisos podem ser ligados."] },
+      passos: ["Para receber no SEU chat: clique no link (abre o @userinfobot no Telegram) e toque em Iniciar. Ele responde com o seu Id (só números). Mande /start para o seu bot.",
+        "Para receber num CANAL: no canal, Administradores → Adicionar administrador → o seu bot (com permissão de publicar). Encaminhe uma mensagem do canal para o @userinfobot (ou o @RawDataBot): o Id do canal começa com -100. Canal público também aceita o @nome.",
+        "Para receber num GRUPO: adicione o bot ao grupo e pegue o Id do grupo do mesmo jeito (também começa com -100 ou com -).",
+        "Cole o Id (ou @nome) no campo abaixo e clique em Salvar. Depois, em Valem para as duas → Compra manual, segurança e avisos, ligue Avisos no Telegram e aperte Enviar teste."] },
   };
   function keyHow(k) {
     const h = KEY_HOW[k]; if (!h) return "";

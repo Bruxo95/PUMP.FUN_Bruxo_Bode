@@ -1736,3 +1736,4 @@ tr[data-grtrade]:hover td{background:var(--card2)}
 .obs-tb th{color:var(--muted,#8b8f9a);font-weight:500}
 @media (max-width:560px){.obs-r{grid-template-columns:1fr;gap:2px}}
 .obs-sp.duo polyline.up{stroke:var(--up,#22c55e)}.obs-sp.duo polyline.down{stroke:var(--down,#ef4444)}
+.tgrow{justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:nowrap}.tgrow>span{flex:1;min-width:0}.tgrow>span small{display:block;font-size:11px}

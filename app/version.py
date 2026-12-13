@@ -1,2 +1,2 @@
 """Versão mostrada no rodapé do painel e em /health (para conferir se o redeploy pegou)."""
-VERSION = "0.32.596 · 2026-12-12 · Sala: tokens em análise agora e descartes com o motivo"
+VERSION = "0.32.597 · 2026-12-13 · Telegram: quadro sempre aberto, canal e grupo, motivo da recusa"

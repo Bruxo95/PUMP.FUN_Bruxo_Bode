@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
-Emissão: **2026-12-12**; revisão documental **2.0**.
-Aplicação: **0.32.596 · 2026-12-12 · Sala: tokens em análise agora e descartes com o motivo**.
-Referência Git na emissão: `6ed245683197373fa8ef231074dadebdcf344adb`; fontes locais identificadas por SHA-256 no JSON.
+Emissão: **2026-12-13**; revisão documental **2.0**.
+Aplicação: **0.32.597 · 2026-12-13 · Telegram: quadro sempre aberto, canal e grupo, motivo da recusa**.
+Referência Git na emissão: `10d3875b6b2a54adb9b89114863f61ead39c31b9`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

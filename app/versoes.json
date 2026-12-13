@@ -3735,6 +3735,11 @@
    "versao": "0.32.596",
    "inicio": "2026-12-12T13:23:28+00:00",
    "titulo": "Sala: tokens em análise agora e descartes com o motivo"
+  },
+  {
+   "versao": "0.32.597",
+   "inicio": "2026-12-13T16:38:47+00:00",
+   "titulo": "Telegram: quadro aberto, canal/grupo e motivo da recusa"
   }
  ]
 }

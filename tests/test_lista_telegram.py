@@ -81,3 +81,24 @@ def test_telegram_send_uses_the_users_bot_and_chat(env):
     assert seen[0][1]["chat_id"] == "987654321" and seen[0][1]["text"] == "aviso"
     r = env["c"].post("/api/pump/telegram/test", headers=tok(UA)).json()
     assert r == {"ok": True} and "teste de aviso" in seen[-1][1]["text"]
+
+
+def test_telegram_canal_por_nome_e_motivo_da_recusa_em_portugues(env):
+    """0.32.597 (dono, 13/12: "não está funcionando… tem canais"): aceita o @nome do canal público e o ID -100…, e o teste
+    diz o motivo que o Telegram deu (bot não é admin do canal, chat não encontrado, token errado)."""
+    c, hub = env["c"], env["hub"]
+    A = tok(UA)
+    assert c.post("/api/secrets", json={"name": "telegram_chat_id", "value": "@meu_canal_pump"}, headers=A).json()["ok"]
+    assert c.post("/api/secrets", json={"name": "telegram_chat_id", "value": "-1001234567890"}, headers=A).json()["ok"]
+    assert c.post("/api/secrets", json={"name": "telegram_chat_id", "value": "@x y"}, headers=A).json()["error"]
+    pf = hub.engines[UA]
+    pf.keys.set("telegram_bot_token", _BOT)
+    pf.keys.set("telegram_chat_id", "-1001234567890")
+    casos = [(403, "Forbidden: bot is not a member of the channel chat", "administrador do canal"),
+             (400, "Bad Request: chat not found", "começam com -100"),
+             (401, "Unauthorized", "token do bot está errado"),
+             (403, "Forbidden: bot was blocked by the user", "bloqueou o bot")]
+    for code, desc, esperado in casos:
+        hub.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda req, c_=code, d_=desc: httpx.Response(c_, json={"ok": False, "description": d_})))
+        ok, err = asyncio.run(hub.tg_send_now(pf, "x", force=True))
+        assert not ok and esperado in err, err
