@@ -9,7 +9,9 @@ import asyncio
 import copy
 import json
 import logging
+import html
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -139,6 +141,7 @@ class PumpHub:
         pf.study = []                              # 0.32.591: Carteiras em estudo e Estratégias fantasma saíram
         self._wire_wallet(pf)
         pf.tg = lambda msg, _pf=pf: self.tg_queue(_pf, msg)
+        pf.tg_card = lambda kind, p, x, _pf=pf: self.tg_card_queue(_pf, kind, p, x)   # 0.32.599: compra/venda completas
         pf.follow_user = str(saved.get("_follow_user") or "")        # 0.31.61: copiar os trades de outro usuário
         if isinstance(saved.get("_study_copy"), list):                  # 0.32.11: aprovadas copiadas (só fictícia)
             pf.study_copy = [str(w) for w in saved["_study_copy"]][:50]
@@ -2330,8 +2333,13 @@ class PumpHub:
         low = msg.lower()
         return any(k in low for k in self.TG_KEYS)
 
+    # 0.32.599: estas linhas viram o aviso completo (tg_card); a linha simples não vai junto para não repetir
+    TG_CARD_RX = re.compile(r"^\[PUMP (SIM|REAL)\] (compra (automática|manual):|comprou |fechou |.+?: vendeu \d+% \()")
+
     def tg_queue(self, pf, msg: str) -> None:
         """Chamado por pf._emit: envia em segundo plano, sem travar o motor (fora de um loop, não faz nada)."""
+        if self.TG_CARD_RX.match(msg or ""):
+            return
         if not self.tg_wanted(pf, msg):
             return
         try:
@@ -2411,6 +2419,93 @@ class PumpHub:
                 log.info("Dormant: Telegram de %s… não foi: %s", str(r["user_id"])[:8], why)
         return top
 
+    def tg_card_wanted(self, pf, kind: str, p: dict, x: dict) -> bool:
+        """Mesmo filtro de antes: com "Mandar tudo" vai tudo; sem, vão REAL, compras automáticas e stop de perda."""
+        if not getattr(pf.cfg, "pump_tg_on", False):
+            return False
+        if getattr(pf.cfg, "pump_tg_all", False) or p.get("real"):
+            return True
+        if kind == "buy":
+            return bool(x.get("auto"))
+        return "stop de perda" in str(x.get("why") or "").lower()
+
+    def tg_card_text(self, pf, kind: str, p: dict, x: dict) -> str:
+        """0.32.599 (dono, 13/12: "mensagens personalizadas… compra, venda, token, dev… para quem estiver vendo entrar e ver a
+        transação"): o aviso em HTML do Telegram, com token, carteira, valores, DEV, BOOST e links. Nada de chave ou carteira."""
+        e = lambda v: html.escape(str(v if v is not None else ""))     # noqa: E731
+        m = p.get("mint") or ""
+        tk, b = self.market.tokens.get(m) or {}, self.bm.items.get(m) or {}
+        usd = float(getattr(pf, "sol_usd", 0) or 0)
+        sol = lambda v, n=4: (f"{float(v):.{n}f} SOL" + (f" (US$ {float(v) * usd:,.2f})" if usd else "")) if v is not None else "–"   # noqa: E731
+        mc = lambda v: (f"{float(v):,.0f} SOL" + (f" · US$ {float(v) * usd:,.0f}" if usd else "")) if v else "–"   # noqa: E731
+        real = bool(p.get("real"))
+        cart = "💰 REAL" if real else "🧪 FICTÍCIA"
+        nome = tk.get("name") or b.get("name") or ""
+        orig = {"boostmig": "BOOST da migração"}.get(p.get("origem") or "", "")
+        if p.get("bm_tipo"):
+            orig = (orig or "BOOST") + f" · {p['bm_tipo']}"
+        if not orig:
+            orig = "manual (você)" if p.get("manual") or p.get("wallet") == "manual" else f"cópia de {str(p.get('wallet') or '')[:4]}…"
+        linhas = []
+        if kind == "buy":
+            linhas.append(f"🟢 <b>COMPRA</b> · {cart}")
+            linhas.append(f"<b>{e(p.get('symbol'))}</b>" + (f" — {e(nome)}" if nome else ""))
+            linhas.append(f"Valor: <b>{e(sol(x.get('spent') if x.get('spent') is not None else p.get('sol_in')))}</b>")
+            px = p.get("px_pago") or p.get("price_in")
+            linhas.append(f"Preço: {e(f'{float(px):.3e}' if px else '–')} · MC: {e(mc(p.get('mcap_in') or tk.get('mcap_sol')))}")
+            linhas.append(f"Entrada: {e(orig)}" + (" · saída automática DESLIGADA (só vende à mão)" if p.get("manual_exit") else ""))
+        else:
+            tr = x.get("tr") or {}
+            if kind == "close":
+                pnl, pct = tr.get("pnl_sol"), tr.get("pnl_pct")
+                ok = (pnl or 0) >= 0
+                linhas.append(f"{'✅' if ok else '🔻'} <b>VENDA</b> · {cart}")
+                linhas.append(f"<b>{e(p.get('symbol'))}</b>" + (f" — {e(nome)}" if nome else ""))
+                linhas.append(f"Resultado: <b>{e(f'{float(pnl):+.4f} SOL' if pnl is not None else '–')}</b> ({e(f'{float(pct):+.1f}%' if pct is not None else '–')})"
+                              + (f" · US$ {float(pnl) * usd:+,.2f}" if usd and pnl is not None else ""))
+                linhas.append(f"Entrou: {e(sol(tr.get('sol_in')))} → saiu: {e(sol(tr.get('sol_out')))}")
+                hs = int(tr.get("hold_s") or 0)
+                linhas.append(f"Tempo no token: {hs // 60} min {hs % 60:02d} s · MC: {e(mc(tr.get('mcap_in')))} → {e(mc(tr.get('mcap_out')))}")
+            else:
+                linhas.append(f"🟡 <b>VENDA PARCIAL</b> · {cart}")
+                linhas.append(f"<b>{e(p.get('symbol'))}</b> vendeu {float(x.get('frac') or 0) * 100:.0f}% → {e(sol(x.get('got')))}")
+            linhas.append(f"Motivo: {e(x.get('why') or '–')}")
+            linhas.append(f"Entrada: {e(orig)}")
+        dev = b.get("creator") or tk.get("creator")
+        if dev:
+            st = self.bm.dev_stats(dev) or {}
+            marca = " 💀 scam" if dev in self.bm.scam_devs else " 👑 VIP" if st.get("vip") else ""
+            linhas.append(f'DEV: <a href="https://solscan.io/account/{e(dev)}">{e(dev[:4])}…{e(dev[-4:])}</a>'
+                          + (f" · {int(b['dev_n'])} token(s) em 24 h" if b.get("dev_n") else "") + marca)
+        if b and kind == "buy":
+            extra = [f"BOOST {float(self.bm.progress(b, time.time())):.0f}%"]
+            if b.get("buys_m5") is not None:
+                extra.append(f"{b['buys_m5']} compras × {b.get('sells_m5') or 0} vendas em 5 min")
+            if b.get("top10_pct") is not None:
+                extra.append(f"10 maiores {float(b['top10_pct']):.0f}%")
+            linhas.append(" · ".join(e(z) for z in extra))
+        linhas.append(f"Token: <code>{e(m)}</code>")
+        lk = [f'<a href="https://pump.fun/coin/{e(m)}">pump.fun</a>', f'<a href="https://dexscreener.com/solana/{e(m)}">DexScreener</a>',
+              f'<a href="https://solscan.io/token/{e(m)}">Solscan</a>']
+        if x.get("sig"):
+            lk.append(f'<a href="https://solscan.io/tx/{e(x["sig"])}">transação</a>')
+        linhas.append(" · ".join(lk))
+        return "\n".join(linhas)
+
+    def tg_card_queue(self, pf, kind: str, p: dict, x: dict) -> None:
+        if not self.tg_card_wanted(pf, kind, p, x):
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        try:
+            txt = self.tg_card_text(pf, kind, p, x)
+        except Exception as ex:
+            log.warning("aviso do Telegram (montar): %s", str(ex)[:160])
+            return
+        loop.create_task(self.tg_send_now(pf, txt, html_mode=True))
+
     @staticmethod
     def tg_why(r) -> str:
         """0.32.597 (dono, 13/12: "não está funcionando… tem canais"): o motivo que o Telegram deu, em português."""
@@ -2470,7 +2565,7 @@ class PumpHub:
         await self.set_secret(pf, "telegram_chat_id", escolhido["id"])
         return {"ok": True, "chat": escolhido, "outros": lista[:-1][-4:]}
 
-    async def tg_send_now(self, pf, msg: str, force: bool = False) -> tuple[bool, str]:
+    async def tg_send_now(self, pf, msg: str, force: bool = False, html_mode: bool = False) -> tuple[bool, str]:
         tok, chat = pf.keys.get("telegram_bot_token"), pf.keys.get("telegram_chat_id")
         if not tok or not chat:
             return False, "configure o token do bot e o ID do chat em Carteiras → Valem para as duas → Chaves (Chaves pessoais)"
@@ -2480,9 +2575,10 @@ class PumpHub:
             return False, "limite de avisos por minuto"
         pf._tg_sent = sent + [now]
         try:
-            r = await self.http.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                                     json={"chat_id": chat, "text": msg[:3500], "disable_web_page_preview": True},
-                                     timeout=10)
+            body = {"chat_id": chat, "text": msg[:3500], "disable_web_page_preview": True}
+            if html_mode:
+                body["parse_mode"] = "HTML"                    # 0.32.599: aviso completo com negrito e links
+            r = await self.http.post(f"https://api.telegram.org/bot{tok}/sendMessage", json=body, timeout=10)
             if r.status_code == 200:
                 return True, ""
             return False, self.tg_why(r)

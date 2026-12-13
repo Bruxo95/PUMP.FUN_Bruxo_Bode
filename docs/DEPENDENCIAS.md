@@ -1,8 +1,8 @@
 # Inventário de dependências - PUMP FUN COPY
 
 Emissão: **2026-12-13**; revisão documental **2.0**.
-Aplicação: **0.32.598 · 2026-12-13 · Telegram: botão Descobrir o chat**.
-Referência Git na emissão: `7efcc5bcff78927079895fc955cfea9837d5a527`; fontes locais identificadas por SHA-256 no JSON.
+Aplicação: **0.32.599 · 2026-12-13 · Telegram: aviso completo de compra e venda (token, DEV, valores e links)**.
+Referência Git na emissão: `2f8670429a815358fd250aa59e5f9241cb12981c`; fontes locais identificadas por SHA-256 no JSON.
 Emissão: OpenAI Codex, família GPT-6; identificador exato do modelo não exposto nesta sessão. Auditoria original: OpenAI Codex, família GPT-6.
 
 ## Quantidade e significado

@@ -129,3 +129,47 @@ def test_descobrir_o_chat_pelo_start_mandado_ao_bot(env):
     assert pf.keys.get("telegram_chat_id") == "-1009876543210" and "/getUpdates" in seen[0]
     assert _BOT not in json.dumps(r)                                     # o token nunca volta na resposta
     assert c.post("/api/pump/telegram/descobrir", headers=tok(UB, "b@x.com")).status_code == 403
+
+
+def test_aviso_completo_de_compra_e_venda_no_telegram(env):
+    """0.32.599 (dono, 13/12): compra e venda vão como um aviso só, com token, carteira, valores, DEV e links
+    (pump.fun, DexScreener, Solscan); a linha simples não vai junto. Sem "Mandar tudo", venda normal da fictícia não vai."""
+    c, hub = env["c"], env["hub"]
+    A = tok(UA)
+    c.get("/api/pump", headers=A)
+    pf = hub.engines[UA]
+    pf.keys.set("telegram_bot_token", _BOT)
+    pf.keys.set("telegram_chat_id", "987654321")
+    pf.cfg.pump_tg_on, pf.cfg.pump_tg_all = True, True
+    sent = []
+    hub.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: (sent.append(json.loads(req.content)), httpx.Response(200, json={"ok": True}))[1]))
+    M = "Tgcd".ljust(40, "1") + "pump"
+    now = time.time()
+    b = hub.bm.on_migration({"mint": M, "pool": "pump-amm", "symbol": "TGC"}, now - 60)
+    b.update({"creator": "Dev".ljust(44, "2"), "dev_n": 3, "buys_m5": 50, "sells_m5": 20})
+    hub.market.tokens[M] = {"price": 1e-6, "symbol": "TGC", "name": "Token Teste", "mcap_sol": 80.0, "last_t": now}
+
+    async def go():
+        r = pf.manual_buy(M, target="sim")
+        r = await r if asyncio.iscoroutine(r) else r
+        await asyncio.sleep(0.05)
+        p = next(x for x in pf.positions() if x["mint"] == M)
+        msg = pf._sell(p, 1.0, 1.3e-6, "por você (venda manual)", time.time())
+        pf._emit(msg)
+        await asyncio.sleep(0.05)
+    asyncio.run(go())
+    txts = [s["text"] for s in sent]
+    assert len(txts) == 2, txts                                           # uma compra + uma venda, sem a linha simples repetida
+    compra, venda = txts
+    assert "COMPRA" in compra and "🧪 FICTÍCIA" in compra and "<b>TGC</b> — Token Teste" in compra and "manual (você)" in compra
+    assert f"https://pump.fun/coin/{M}" in compra and f"dexscreener.com/solana/{M}" in compra and "solscan.io/account/Dev" in compra
+    assert "3 token(s) em 24 h" in compra and "50 compras × 20 vendas" in compra
+    assert "VENDA" in venda and "Resultado:" in venda and "Motivo: por você (venda manual)" in venda and "Tempo no token" in venda
+    assert all(s.get("parse_mode") == "HTML" for s in sent) and _BOT not in json.dumps(sent)
+    # sem "Mandar tudo": venda normal da fictícia não vai; stop de perda vai
+    assert not hub.tg_card_wanted(pf, "close", {"real": False}, {"why": "fim do BOOST"}) or pf.cfg.pump_tg_all
+    pf.cfg.pump_tg_all = False
+    assert not hub.tg_card_wanted(pf, "close", {"real": False}, {"why": "fim do BOOST"})
+    assert hub.tg_card_wanted(pf, "close", {"real": False}, {"why": "stop de perda −25%"})
+    assert hub.tg_card_wanted(pf, "close", {"real": True}, {"why": "fim do BOOST"})
+    assert hub.tg_card_wanted(pf, "buy", {"real": False}, {"auto": "BOOST da migração"}) and not hub.tg_card_wanted(pf, "buy", {}, {"auto": None})

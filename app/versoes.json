@@ -3745,6 +3745,11 @@
    "versao": "0.32.598",
    "inicio": "2026-12-13T17:02:39+00:00",
    "titulo": "Telegram: botão Descobrir o chat"
+  },
+  {
+   "versao": "0.32.599",
+   "inicio": "2026-12-13T17:28:00+00:00",
+   "titulo": "Telegram: aviso completo de compra e venda"
   }
  ]
 }

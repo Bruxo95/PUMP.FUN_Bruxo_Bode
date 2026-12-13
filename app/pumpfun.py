@@ -200,6 +200,7 @@ class PumpFun:
             pass
         self._halt_until = 0.0                       # pausa geral por sequência de perdas (0.19.0; só memória)
         self.tg = None                               # avisos no Telegram (0.20.0; ligado pelo hub)
+        self.tg_card = None                          # 0.32.599: aviso de compra/venda completo no Telegram (ligado pelo hub)
         self.auto_rows: dict[str, dict] = {}           # operações próprias; o hub carrega antes de liberar entradas
         self._auto_dirty: set[str] = set()
         self._auto_pending: dict[str, float] = {}      # reservas automáticas na fila real, ainda sem posição
@@ -2045,9 +2046,11 @@ class PumpFun:
             self._after_close(tr)
             self._lead("close", p, why)
             src = self.aba_of(p) if p.get("wallet") == "manual" or p.get("manual") else f"{self.aba_of(p)} · {short(p['wallet'])}"
+            self._tg_card("close", p, tr=tr, why=why)
             return (f"[PUMP SIM] fechou {p['symbol']} copiado de {src} ({why}) → "
                     f"{pnl:+.4f} SOL ({tr['pnl_pct']:+.1f}%)")
         self._save_pos(p)
+        self._tg_card("partial", p, why=why, got=got, frac=frac)
         return f"[PUMP SIM] {p['symbol']}: vendeu {frac * 100:.0f}% ({why}) → {got:.4f} SOL"
 
     def real_twins(self, p: dict) -> list[dict]:
@@ -3739,6 +3742,7 @@ class PumpFun:
             self._feed(**base, sol=round(amt, 4), action="comprou (automático)" if auto else "comprou (manual)",
                        reason=(f"{auto} · " if auto else "você ") + f"comprou {amt:.3f} SOL a {price_in:.3e} · nota {score:.0f}")
             self._emit(f"[PUMP SIM] compra {'automática' if auto else 'manual'}: {sym} {amt:.3f} SOL" + (f" ({auto})" if auto else ""))
+            self._tg_card("buy", p, auto=auto, spent=amt)
             out["sim"] = f"comprou {amt:.3f} SOL na carteira fictícia"
         st = {"tried": False, "sent": False}
         try:
@@ -4589,6 +4593,14 @@ class PumpFun:
         if self.real is not None and self._real_q:
             await self._real_process()
 
+    def _tg_card(self, kind: str, p: dict, **x) -> None:
+        """0.32.599 (dono, 13/12): compra e venda vão para o Telegram com token, DEV, valores e links (o hub monta e filtra)."""
+        if self.tg_card is not None:
+            try:
+                self.tg_card(kind, p, x)
+            except Exception:
+                pass
+
     def _emit(self, msg: str) -> None:
         log.info(msg)
         self._ev_id += 1
@@ -5118,6 +5130,7 @@ class PumpFun:
                        signature=res.get("signature"))
             self._emit(f"[PUMP REAL] comprou {sym}: {spent:.4f} SOL (" + (f"BOOST, pedido {float(it['amt_sol']):g} SOL" if bm_buy and it.get("amt_sol")
                                                                            else f"copiando {short(it['wallet'])}") + ")")
+            self._tg_card("buy", p, spent=spent, sig=res.get("signature"), auto=bm_buy)
         finally:
             self._real_buying.discard(mint)
             self._auto_pending.pop(mint, None)
@@ -5267,10 +5280,12 @@ class PumpFun:
             self._del_pos(p)
             self._after_close(tr)
             self._emit(f"[PUMP REAL] fechou {p['symbol']} ({why}) → {pnl:+.4f} SOL ({tr['pnl_pct']:+.1f}%) líquido")
+            self._tg_card("close", p, tr=tr, why=why, sig=res.get("signature"))
             self._sim_follow(p, frac, got, sold, why, True)     # 0.32.158/0.32.160: a fictícia par sai junto
         else:
             self._save_pos(p)
             self._emit(f"[PUMP REAL] {p['symbol']}: vendeu {frac * 100:.0f}% ({why}) → {got:.4f} SOL")
+            self._tg_card("partial", p, why=why, got=got, frac=frac, sig=res.get("signature"))
             self._sim_follow(p, frac, got, sold, why, False)
 
     def _sim_follow(self, rp: dict, frac: float, got: float, sold: float, why: str, full: bool) -> None:
