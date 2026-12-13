@@ -517,6 +517,10 @@ def create_app(hub, auth, cfg) -> FastAPI:
     async def obs_change(body: dict, pf=Depends(admin_engine)):
         return await hub.obs_set(pf, str(body.get("mint") or ""), str(body.get("action") or ""), str(body.get("symbol") or ""))
 
+    @app.post("/api/pump/telegram/descobrir")
+    async def telegram_find(pf=Depends(admin_engine)):
+        return await hub.tg_find_chat(pf)                  # 0.32.598: acha o ID do chat pelo /start mandado ao bot
+
     @app.post("/api/pump/telegram/test")
     async def telegram_test(pf=Depends(admin_engine)):
         ok, err = await hub.tg_send_now(pf, "PUMP FUN COPY: teste de aviso no Telegram ✅", force=True)

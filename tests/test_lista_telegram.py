@@ -102,3 +102,30 @@ def test_telegram_canal_por_nome_e_motivo_da_recusa_em_portugues(env):
         hub.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda req, c_=code, d_=desc: httpx.Response(c_, json={"ok": False, "description": d_})))
         ok, err = asyncio.run(hub.tg_send_now(pf, "x", force=True))
         assert not ok and esperado in err, err
+
+
+def test_descobrir_o_chat_pelo_start_mandado_ao_bot(env):
+    """0.32.598 (dono, 13/12: "chat not found… como configuro correto"): o botão Descobrir o chat lê as mensagens que o bot
+    recebeu (getUpdates) e grava o chat mais recente como ID; sem mensagem, explica que falta o /start."""
+    c, hub = env["c"], env["hub"]
+    A = tok(UA)
+    c.get("/api/pump", headers=A)
+    pf = hub.engines[UA]
+    assert "token do bot" in c.post("/api/pump/telegram/descobrir", headers=A).json()["error"]
+    pf.keys.set("telegram_bot_token", _BOT)
+    vazio = httpx.MockTransport(lambda req: httpx.Response(200, json={"ok": True, "result": []}))
+    hub.http = httpx.AsyncClient(transport=vazio)
+    assert "/start" in c.post("/api/pump/telegram/descobrir", headers=A).json()["error"]
+    seen = []
+
+    def handler(req):
+        seen.append(str(req.url))
+        return httpx.Response(200, json={"ok": True, "result": [
+            {"update_id": 1, "message": {"chat": {"id": 5551234, "type": "private", "first_name": "Bruno"}, "text": "/start"}},
+            {"update_id": 2, "channel_post": {"chat": {"id": -1009876543210, "type": "channel", "title": "Meu canal"}, "text": "oi"}}]})
+    hub.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    r = c.post("/api/pump/telegram/descobrir", headers=A).json()
+    assert r["ok"] and r["chat"] == {"id": "-1009876543210", "tipo": "canal", "nome": "Meu canal"} and r["outros"][0]["tipo"] == "seu chat"
+    assert pf.keys.get("telegram_chat_id") == "-1009876543210" and "/getUpdates" in seen[0]
+    assert _BOT not in json.dumps(r)                                     # o token nunca volta na resposta
+    assert c.post("/api/pump/telegram/descobrir", headers=tok(UB, "b@x.com")).status_code == 403

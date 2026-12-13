@@ -3740,6 +3740,11 @@
    "versao": "0.32.597",
    "inicio": "2026-12-13T16:38:47+00:00",
    "titulo": "Telegram: quadro aberto, canal/grupo e motivo da recusa"
+  },
+  {
+   "versao": "0.32.598",
+   "inicio": "2026-12-13T17:02:39+00:00",
+   "titulo": "Telegram: botão Descobrir o chat"
   }
  ]
 }

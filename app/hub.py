@@ -2438,6 +2438,38 @@ class PumpHub:
             why = "confira o token e o ID do chat"
         return f"o Telegram recusou (HTTP {r.status_code}): {why}" + (f" · resposta: {d[:120]}" if d else "")
 
+    async def tg_find_chat(self, pf) -> dict:
+        """0.32.598 (dono, 13/12: "chat not found… como configuro correto"): acha o ID do chat sozinho. Lê as últimas mensagens
+        que o SEU bot recebeu (getUpdates) — o /start no chat com o bot, uma mensagem no grupo ou um post no canal em que o bot é
+        administrador — e grava o chat mais recente no lugar do ID. Só usa o token do próprio usuário; não manda nada."""
+        tok = pf.keys.get("telegram_bot_token")
+        if not tok:
+            return {"error": "salve primeiro o token do bot (Carteiras → Valem para as duas → Chaves)"}
+        try:
+            r = await self.http.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"limit": 100, "timeout": 0}, timeout=10)
+        except Exception as e:
+            return {"error": "não consegui falar com o Telegram: " + type(e).__name__}
+        if r.status_code != 200:
+            if r.status_code == 409:
+                return {"error": "este bot tem um webhook ligado (outro sistema usa o bot): use um bot só para avisos ou cole o ID à mão"}
+            return {"error": self.tg_why(r)}
+        achados: dict[str, dict] = {}
+        for u in (r.json() or {}).get("result") or []:
+            for k in ("message", "channel_post", "my_chat_member", "edited_message", "edited_channel_post"):
+                ch = (u.get(k) or {}).get("chat")
+                if ch and ch.get("id") is not None:
+                    nome = ch.get("title") or ("@" + ch["username"] if ch.get("username") else "") or \
+                        " ".join(x for x in (ch.get("first_name"), ch.get("last_name")) if x) or "chat"
+                    achados[str(ch["id"])] = {"id": str(ch["id"]), "tipo": {"private": "seu chat", "group": "grupo", "supergroup": "grupo",
+                                                                          "channel": "canal"}.get(ch.get("type"), ch.get("type") or ""), "nome": nome[:60]}
+        if not achados:
+            return {"error": "o bot ainda não recebeu nada: abra o seu bot no Telegram e mande /start (ou poste algo no canal em que ele é "
+                             "administrador / escreva no grupo em que ele está) e aperte de novo"}
+        lista = list(achados.values())
+        escolhido = lista[-1]                                   # o mais recente
+        await self.set_secret(pf, "telegram_chat_id", escolhido["id"])
+        return {"ok": True, "chat": escolhido, "outros": lista[:-1][-4:]}
+
     async def tg_send_now(self, pf, msg: str, force: bool = False) -> tuple[bool, str]:
         tok, chat = pf.keys.get("telegram_bot_token"), pf.keys.get("telegram_chat_id")
         if not tok or not chat:

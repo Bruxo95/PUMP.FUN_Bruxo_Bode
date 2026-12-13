@@ -2631,6 +2631,11 @@
       toast(r.error ? "Não comprou: " + r.error : "Fictícia: " + r.sim + (r.real ? " · Real: " + r.real : ""));
       await poll(true); markBought(); return;
     }
+    if (t.id === "tgFind") {                                    // 0.32.598: acha o ID do chat pelo /start mandado ao bot
+      t.disabled = true; const r = await BB.api("/api/pump/telegram/descobrir", { body: {} }); t.disabled = false;
+      toast(r.error ? "Não achou: " + r.error : "Chat salvo: " + r.chat.nome + " (" + r.chat.tipo + ")" + ((r.outros || []).length ? " · também vi: " + r.outros.map((x) => x.nome + " (" + x.tipo + ")").join(", ") + " — para usar outro, mande algo nele e aperte de novo" : "") + ". Agora aperte Enviar teste.");
+      return;
+    }
     if (t.id === "tgTest") { const r = await BB.api("/api/pump/telegram/test", { body: {} }); toast(r.error ? "Não enviou: " + r.error : "Enviado. Confira o Telegram."); }
   });
 

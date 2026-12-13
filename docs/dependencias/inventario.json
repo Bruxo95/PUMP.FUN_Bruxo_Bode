@@ -4,8 +4,8 @@
     "document_revision": "2.0",
     "generated_date": "2026-12-13",
     "timezone": "Europe/Dublin",
-    "repository_reference": "10d3875b6b2a54adb9b89114863f61ead39c31b9",
-    "application_version": "0.32.597 · 2026-12-13 · Telegram: quadro sempre aberto, canal e grupo, motivo da recusa",
+    "repository_reference": "7efcc5bcff78927079895fc955cfea9837d5a527",
+    "application_version": "0.32.598 · 2026-12-13 · Telegram: botão Descobrir o chat",
     "reviewer": {
       "agent": "OpenAI Codex",
       "model_family": "GPT-6",
@@ -18,7 +18,7 @@
       ".dockerignore": "00f014fb969bf8fb88d62f24cf2e222cd3ab878dac2f00a43edb5ecc1ce1ed14",
       ".github/workflows/imagem.yml": "70d5bfdd34369aac95dd2da628eef56bccd6edfa250689e660ebe11a2987d5d2",
       "Dockerfile": "c9c6304a412f4c006529289bb2e99af0157511c32a7fdde2fd93ae0f405c8e2a",
-      "app/version.py": "895e509d3dd468240336ab300ec741ed97c081c5a7544f0d206dca83bec8d979",
+      "app/version.py": "6b17e93f0e1f2fb448f2a4daf3a853d93873f48d10bf2abae94db76e6e61c810",
       "constraints.txt": "ab538622d5efa54ceaf29e47179f0f0804994fc6dad4ba49ea48ac30cf6bc750",
       "docs/auditoria/2026-10-25/identificacao-auditoria.json": "887bb8b0e671ded5f0c06770b9f426895882bc085a2c30ba4612631fc3bcdcd9",
       "docs/auditoria/2026-10-25/pacotes-testados.json": "2ca3501cf7518a2c928258dd1fc9bbf91e594ed6f4b64867695cf44b99061ae7",
@@ -34,7 +34,7 @@
       "scripts/inventario_dependencias.py": "3cf2d69d900285e92a1178d9cb06ff070409873a15b13af3d62d37f843ba435d",
       "scripts/pdf_dependencias.py": "0735f544e291bf01f56694ba4f6a24c4ea60d21e3b0b2cc6d83053387dab0cd8",
       "scripts/verificar_triagem_dependencias.py": "8b36735e5b4d8e91ff944647378894e45e8c85a01cd948ddd5b73f026cd5c977",
-      "web/app.html": "8a379416a179a1469ff1975592ea694378eff99e657e13e2642f6a785c895dfa",
+      "web/app.html": "1d0c95bb5d0cb752edb98f00d9aabfdb05921b3cc7aa1a7564a7c56d44d09a82",
       "web/index.html": "adabfe6aefc807d52541f37480a51f41f4d2990244420b05d31052982b8f66a3"
     },
     "python_runtime_direct": [
@@ -8427,5 +8427,5 @@
       "danger": 1
     }
   },
-  "pdf_sha256": "e149b8f86f3fcca6f990ae1d117f2814871bfc812d8038185db9b5ce9907ecb5"
+  "pdf_sha256": "9607f6849831325c17f14ec2690543833d34fd96d6393cd27e3bfd455b52ec8b"
 }
